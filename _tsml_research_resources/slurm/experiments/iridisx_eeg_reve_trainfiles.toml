@@ -1,11 +1,12 @@
-# REVE-FT train files on the 30 core Cognitive problems (29 Nov 2026), to test whether
+# REVE-FT train files on the core 90 (MI, Clinical, Cognitive; 29 Nov 2026), to test whether
 # adding REVE to HC2 (CAWPE over Arsenal, DrCIF-500, STC-aeon and REVE-FT) improves it.
 # CAWPE weights need a train estimate. REVE has none of its own, so it is a 10-fold
 # cross-validation on the training set grouped by subject (--train_cv_groups, needs the
 # tsml-eval commit that adds it): no training case is predicted by a model that saw its
 # subject, and each fold's model gets that fold's train_groups for its validation split.
 # The main REVE-FT test files in ~/Results/EEG are kept; only the train files are built.
-# Settings as the main run (iridisx_eeg_reve_luna.toml). REVE took 1.3 h in all on these.
+# Settings as the main run (iridisx_eeg_reve_luna.toml). REVE took 3.5 h in all on the 90,
+# so the 10-fold estimate is about 40 GPU-hours. Runs from ~/tsml-configs/revetrain.
 
 [experiment]
 name = "eeg-reve-trainfiles-x"
@@ -15,7 +16,7 @@ task = "classification"
 repo_dir = "{home}/Code/tsml-eval-gpu"
 branch = "ajb/slurm-runner"
 data_dir = "{home}/Data/EEG"
-datasets = "{repo}/_tsml_research_resources/dataset_lists/eeg_cognitive30.txt"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/eeg_core90.txt"
 dataset_info = "{repo}/_tsml_research_resources/dataset_lists/eeg_fm_info.csv"
 results_dir = "{home}/Results/EEG"
 resamples = 1
