@@ -1,0 +1,32 @@
+# HC2 components on the Clinical window variants up to 30 s (29 Nov 2026); 120 s and Full
+# are left out as too expensive for STC and DrCIF.
+ZosterNeuralgiaSleep-256Hz-W4s
+ZosterNeuralgiaSleep-256Hz-W10s
+ZosterNeuralgiaSleep-256Hz-W30s
+ParkinsonsRestUCSD-256Hz-W4s
+ParkinsonsRestUCSD-256Hz-W10s
+ParkinsonsRestUCSD-256Hz-W30s
+LearningDifficulties-256Hz-W4s
+LearningDifficulties-256Hz-W10s
+LearningDifficulties-256Hz-W30s
+AlcoholUseBandit-256Hz-W4s
+AlcoholUseBandit-256Hz-W10s
+AlcoholUseBandit-256Hz-W30s
+FamilialAlzheimersRest-256Hz-W4s
+FamilialAlzheimersRest-256Hz-W10s
+FamilialAlzheimersRest-256Hz-W30s
+SchizophreniaConflict-256Hz-W4s
+SchizophreniaConflict-256Hz-W10s
+SchizophreniaConflict-256Hz-W30s
+ParkinsonsPedalling-256Hz-W4s
+ParkinsonsPedalling-256Hz-W10s
+ParkinsonsPedalling-256Hz-W30s
+PsychosisRestCohort2-256Hz-W4s
+PsychosisRestCohort2-256Hz-W10s
+PsychosisRestCohort2-256Hz-W30s
+MigraineRest-256Hz-W4s
+MigraineRest-256Hz-W10s
+MigraineRest-256Hz-W30s
+ParkinsonsRestIowa-256Hz-W4s
+ParkinsonsRestIowa-256Hz-W10s
+ParkinsonsRestIowa-256Hz-W30s

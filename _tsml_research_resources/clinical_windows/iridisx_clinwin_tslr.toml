@@ -1,0 +1,36 @@
+# Clinical window-length case study (29 Nov 2026), TS-LR (TSLR-NB, the Clinical leader) on
+# all 43 window variants, on Iridis X CPU. Same problems as iridisx_clinwin_eegnex.toml.
+# Lives in ~/tsml-configs/clinwin on Iridis (copied from the desktop), so no pull is needed.
+
+[experiment]
+name = "eeg-clinwin-tslr-x"
+cluster = "iridisx"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval"
+branch = "ajb/slurm-runner"
+data_dir = "{home}/DataClinWin"
+datasets = "{home}/tsml-configs/clinwin/clinwin_datasets.txt"
+dataset_info = "{home}/tsml-configs/clinwin/clinwin_info.csv"
+results_dir = "{home}/Results/EEG-ClinWin"
+resamples = 1
+smallest_datasets_first = true
+retry_timeouts = true
+max_attempts = 3
+
+[estimators]
+FeatureBased = ["TSLR-NB"]
+
+[estimator_kwargs."TSLR-NB"]
+sfreq = "{dataset.sfreq}"
+
+[slurm]
+env_name = "tsml-eval"
+memory_gb = [16, 32, 64, 128, 230]
+# TSLR-NB needs aeon_neuro.classification.experimental, which this env's aeon-neuro lacks,
+# so the aeon-neuro-fm-20261119 snapshot goes first on PYTHONPATH (as the MI within-subject run).
+setup = [
+  'export PYTHONNOUSERSITE=1',
+  'export PYTHONPATH=/home/ajb2u23/Code/aeon-neuro-fm-20261119:$PYTHONPATH',
+  'cd /home/ajb2u23/Code/aeon-neuro-fm-20261119 && sha256sum --quiet -c SNAPSHOT.sha256',
+]
