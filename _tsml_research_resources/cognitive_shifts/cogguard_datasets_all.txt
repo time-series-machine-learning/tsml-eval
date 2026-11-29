@@ -1,0 +1,36 @@
+# Cognitive case study, revised design (29 Nov 2026): windows of the epoch minus 0.2 s,
+# ShiftG (random +-0.1 s per trial) and Fix* (fixed offsets -100..+100 ms), built by
+# build_cognitive_guarded.py into ~/DataCogShift.
+# plus the Surr/SurrIndep surrogates (for the GPU models)
+SemanticTargets-ShiftG
+SemanticTargets-Fix0
+SemanticTargets-FixM100
+SemanticTargets-FixM50
+SemanticTargets-FixP50
+SemanticTargets-FixP100
+StylisedFaceEmotion-ShiftG
+StylisedFaceEmotion-Fix0
+StylisedFaceEmotion-FixM100
+StylisedFaceEmotion-FixM50
+StylisedFaceEmotion-FixP50
+StylisedFaceEmotion-FixP100
+WordRelatedness-ShiftG
+WordRelatedness-Fix0
+WordRelatedness-FixM100
+WordRelatedness-FixM50
+WordRelatedness-FixP50
+WordRelatedness-FixP100
+FaceStimuli-ShiftG
+FaceStimuli-Fix0
+FaceStimuli-FixM100
+FaceStimuli-FixM50
+FaceStimuli-FixP50
+FaceStimuli-FixP100
+SemanticTargets-Surr
+SemanticTargets-SurrIndep
+StylisedFaceEmotion-Surr
+StylisedFaceEmotion-SurrIndep
+WordRelatedness-Surr
+WordRelatedness-SurrIndep
+FaceStimuli-Surr
+FaceStimuli-SurrIndep

@@ -1,0 +1,29 @@
+# Cognitive case study, revised design (29 Nov 2026): HC2 components with train files on
+# the 24 guarded-shift and fixed-position variants (build_cognitive_guarded.py), Iridis X CPU.
+# The Orig, Shift50S and Surr results for these classifiers are from Hali (first design).
+# Lives in ~/tsml-configs/cogguard on Iridis, so no pull is needed.
+
+[experiment]
+name = "eeg-coggs-hc2-x"
+cluster = "iridisx"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval"
+branch = "ajb/slurm-runner"
+data_dir = "{home}/DataCogShift"
+results_dir = "{home}/Results/EEG-CogShift"
+resamples = 1
+smallest_datasets_first = true
+retry_timeouts = true
+max_attempts = 3
+datasets = "{home}/tsml-configs/cogguard/cogguard_datasets_crop.txt"
+train_files = true
+
+[estimators]
+ConvolutionBased = ["Arsenal"]
+IntervalBased = ["DrCIF-500"]
+ShapeletBased = ["STC-aeon"]
+
+[slurm]
+env_name = "tsml-eval"
+memory_gb = [16, 32, 64, 128, 230]

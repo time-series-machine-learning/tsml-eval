@@ -1,0 +1,37 @@
+# Cognitive case study, revised design (29 Nov 2026): QUANT, MRHydra and TS-LR on the 24
+# guarded-shift and fixed-position variants, Iridis X CPU. TSLR-NB needs the
+# aeon-neuro-fm-20261119 snapshot first on PYTHONPATH.
+# Lives in ~/tsml-configs/cogguard on Iridis, so no pull is needed.
+
+[experiment]
+name = "eeg-coggs-other-x"
+cluster = "iridisx"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval"
+branch = "ajb/slurm-runner"
+data_dir = "{home}/DataCogShift"
+results_dir = "{home}/Results/EEG-CogShift"
+resamples = 1
+smallest_datasets_first = true
+retry_timeouts = true
+max_attempts = 3
+datasets = "{home}/tsml-configs/cogguard/cogguard_datasets_crop.txt"
+dataset_info = "{home}/tsml-configs/cogguard/cogguard_info.csv"
+
+[estimators]
+IntervalBased = ["QUANT"]
+ConvolutionBased = ["MRHydra"]
+FeatureBased = ["TSLR-NB"]
+
+[estimator_kwargs."TSLR-NB"]
+sfreq = "{dataset.sfreq}"
+
+[slurm]
+env_name = "tsml-eval"
+memory_gb = [16, 32, 64, 128, 230]
+setup = [
+  'export PYTHONNOUSERSITE=1',
+  'export PYTHONPATH=/home/ajb2u23/Code/aeon-neuro-fm-20261119:$PYTHONPATH',
+  'cd /home/ajb2u23/Code/aeon-neuro-fm-20261119 && sha256sum --quiet -c SNAPSHOT.sha256',
+]

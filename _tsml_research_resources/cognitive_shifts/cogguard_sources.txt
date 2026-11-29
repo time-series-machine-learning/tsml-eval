@@ -1,0 +1,4 @@
+SemanticTargets 200
+StylisedFaceEmotion 500
+WordRelatedness 1024
+FaceStimuli 1024
