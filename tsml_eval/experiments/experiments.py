@@ -68,6 +68,36 @@ else:
     MEMRECORD_INTERVAL = 5.0
 
 
+def _grouped_cv_predict_proba(classifier, X, y, groups, n_folds, n_classes):
+    """Out-of-fold class probabilities from a group-wise stratified cross-validation.
+
+    Each group's cases are all in one fold, so no case is predicted by a model trained
+    on cases of the same group. A classifier with a ``train_groups`` parameter is given
+    the groups of each fold's training cases. ``y`` is label encoded (0 to
+    ``n_classes - 1``); a fold whose training cases lack a class gets probability 0 for
+    it. Returns the probabilities and the number of folds used.
+    """
+    from sklearn.base import clone
+    from sklearn.model_selection import StratifiedGroupKFold
+
+    n_folds = max(2, min(n_folds, len(np.unique(groups))))
+    cv = StratifiedGroupKFold(n_splits=n_folds, shuffle=True, random_state=0)
+    probs = np.zeros((len(y), n_classes))
+    for train_idx, test_idx in cv.split(np.zeros(len(y)), y, groups):
+        est = clone(classifier)
+        if "train_groups" in est.get_params(deep=False):
+            est.set_params(train_groups=list(groups[train_idx]))
+        X_fold = (
+            [X[i] for i in train_idx] if isinstance(X, list) else X[train_idx]
+        )
+        X_out = [X[i] for i in test_idx] if isinstance(X, list) else X[test_idx]
+        est.fit(X_fold, y[train_idx])
+        p = est.predict_proba(X_out)
+        cols = np.asarray(est.classes_).astype(int)
+        probs[np.ix_(test_idx, cols)] = p
+    return probs, n_folds
+
+
 def run_classification_experiment(
     X_train: np.ndarray | list,
     y_train: np.ndarray,
@@ -88,6 +118,8 @@ def run_classification_experiment(
     benchmark_time=True,
     checkpoint_path=None,
     checkpoint_interval=None,
+    train_estimate_groups=None,
+    train_estimate_folds=10,
 ):
     """Run a classification experiment and save the results to file.
 
@@ -144,6 +176,14 @@ def run_classification_experiment(
     benchmark_time : bool, default=True
         Whether to benchmark the hardware used with a simple function and write the
         results. This will typically take ~2 seconds, but is hardware dependent.
+    train_estimate_groups : array-like or None, default=None
+        Group (subject) of each training case. If given and the train estimate comes
+        from cross-validation (the classifier has no estimate of its own), the folds
+        are grouped: each group's cases are all in one fold (StratifiedGroupKFold), so
+        a classifier is never estimated on subjects it was trained on. A classifier
+        with a ``train_groups`` parameter gets the groups of each fold's training cases.
+    train_estimate_folds : int, default=10
+        Number of folds for a grouped train estimate (at most the number of groups).
     """
     if not build_test_file and not build_train_file:
         raise ValueError(
@@ -153,6 +193,13 @@ def run_classification_experiment(
 
     if classifier_name is None:
         classifier_name = type(classifier).__name__
+    if train_estimate_groups is not None:
+        train_estimate_groups = np.asarray(train_estimate_groups)
+        if len(train_estimate_groups) != get_n_cases(X_train):
+            raise ValueError(
+                f"train_estimate_groups has {len(train_estimate_groups)} entries for "
+                f"{get_n_cases(X_train)} training cases"
+            )
 
     resuming = False
     if checkpoint_path is not None:
@@ -266,6 +313,16 @@ def run_classification_experiment(
             if hasattr(classifier, "fit_time_millis_"):
                 fit_time = classifier.fit_time_millis_
             fit_and_train_time = int(round(time.time() * 1000)) - start
+        elif train_estimate_groups is not None:
+            train_probs, cv_size = _grouped_cv_predict_proba(
+                classifier,
+                X_train,
+                y_train,
+                train_estimate_groups,
+                train_estimate_folds,
+                n_classes,
+            )
+            train_time = int(round(time.time() * 1000)) - start
         else:
             _, counts = np.unique(y_train, return_counts=True)
             cv_size = min(cv_size, max(2, int(np.min(counts))))
@@ -300,7 +357,15 @@ def run_classification_experiment(
             benchmark_time=benchmark,
             memory_usage=mem_usage,
             n_classes=n_classes,
-            train_estimate_method="Custom" if use_fit_predict else f"{cv_size}F-CV",
+            train_estimate_method=(
+                "Custom"
+                if use_fit_predict
+                else (
+                    f"{cv_size}F-GroupCV"
+                    if train_estimate_groups is not None
+                    else f"{cv_size}F-CV"
+                )
+            ),
             train_estimate_time=train_time,
             fit_and_estimate_time=fit_and_train_time,
         )
@@ -415,6 +480,7 @@ def load_and_run_classification_experiment(
     cv_folds=None,
     checkpoint=False,
     checkpoint_interval=None,
+    train_cv_groups=None,
 ):
     """Load a dataset and run a classification experiment.
 
@@ -478,6 +544,12 @@ def load_and_run_classification_experiment(
     checkpoint_interval : float or None, default=None
         Minimum minutes between periodic checkpoints. None saves only at the
         estimator's own fixed points and on completion.
+    train_cv_groups : int or None, default=None
+        If set with ``build_train_file`` and the dataset has subject IDs, a train
+        estimate made by cross-validation uses ``train_cv_groups`` folds grouped by
+        subject (see ``run_classification_experiment``'s ``train_estimate_groups``).
+        Not available with a random resample (``resample_id`` > 0 and no
+        ``cv_folds``), which loses the case order.
     """
     if classifier_name is None:
         classifier_name = type(classifier).__name__
@@ -501,6 +573,19 @@ def load_and_run_classification_experiment(
     X_train, y_train, X_test, y_test, resample = load_experiment_data(
         problem_path, dataset, resample_id, predefined_resample
     )
+
+    train_estimate_groups = None
+    if train_cv_groups is not None and build_train_file:
+        ids = load_subject_ids(problem_path, dataset)
+        if ids is None:
+            raise ValueError(f"train_cv_groups needs subject ID files for {dataset}")
+        if cv_folds is not None:
+            train_idx, _ = cv_fold_indices(y_train, y_test, resample_id, cv_folds, ids)
+            train_estimate_groups = ids[train_idx]
+        elif resample:
+            raise ValueError("train_cv_groups cannot be used with a random resample")
+        else:
+            train_estimate_groups = ids[: len(y_train)]
 
     if cv_folds is not None:
         groups = load_subject_ids(problem_path, dataset)
@@ -555,6 +640,8 @@ def load_and_run_classification_experiment(
             else None
         ),
         checkpoint_interval=checkpoint_interval,
+        train_estimate_groups=train_estimate_groups,
+        train_estimate_folds=train_cv_groups or 10,
     )
 
 

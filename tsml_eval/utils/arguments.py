@@ -189,6 +189,15 @@ def parse_args(args):
         "used in classification (default: %(default)s).",
     )
     parser.add_argument(
+        "--train_cv_groups",
+        type=int,
+        help="with --train_fold, make a cross-validated train estimate with "
+        "{train_cv_groups} folds grouped by subject (from {dataset_name}_id_TRAIN.txt), "
+        "so no case is estimated by a model trained on its own subject. Ignored for "
+        "classifiers with their own train estimate. Only used in classification "
+        "(default: %(default)s).",
+    )
+    parser.add_argument(
         "-ws",
         "--within_subject_folds",
         type=int,

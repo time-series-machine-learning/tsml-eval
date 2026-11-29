@@ -137,6 +137,7 @@ def run_experiment(args):
                 cv_folds=args.cv_folds,
                 checkpoint=args.checkpoint,
                 checkpoint_interval=args.checkpoint_interval,
+                train_cv_groups=args.train_cv_groups,
             )
     # local run (no args)
     else:
