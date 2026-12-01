@@ -1,0 +1,5 @@
+dataset,sfreq,train_groups,input_units,ch_names,ch_names_any_length
+ChildhoodSeizures,200,~/Data/EEG/ChildhoodSeizures/ChildhoodSeizures_id_TRAIN.txt,uV,"AF7,T8,TP7,PO7,AF3,C4,CP3,PO3,C2,CPz,AF4,FC4,CP4,PO4,AF8,FT8,PO8","AF7,T8,TP7,PO7,AF3,C4,CP3,PO3,C2,CPz,AF4,FC4,CP4,PO4,AF8,FT8,PO8"
+ClinicalSleepStages,200,~/Data/EEG/ClinicalSleepStages/ClinicalSleepStages_id_TRAIN.txt,uV,"C3,C4,F3,F4,O1,O2","C3,C4,F3,F4,O1,O2"
+ImaginedHandFeetTongue,200,~/Data/EEG/ImaginedHandFeetTongue/ImaginedHandFeetTongue_id_TRAIN.txt,uV,"Fz,FC3,FC1,FCz,FC2,FC4,C5,C3,C1,Cz,C2,C4,C6,CP3,CP1,CPz,CP2,CP4,P1,Pz,P2,POz","Fz,FC3,FC1,FCz,FC2,FC4,C5,C3,C1,Cz,C2,C4,C6,CP3,CP1,CPz,CP2,CP4,P1,Pz,P2,POz"
+MentalArithmetic,200,~/Data/EEG/MentalArithmetic/MentalArithmetic_id_TRAIN.txt,uV,"Fp1,Fp2,F3,F4,F7,F8,T3,T4,C3,C4,T5,T6,P3,P4,O1,O2,Fz,Cz,Pz","Fp1,Fp2,F3,F4,F7,F8,T3,T4,C3,C4,T5,T6,P3,P4,O1,O2,Fz,Cz,Pz"

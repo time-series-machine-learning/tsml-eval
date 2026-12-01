@@ -1,0 +1,5 @@
+# Problems whose test split is a published foundation-model benchmark split (braindecode HF copies).
+ImaginedHandFeetTongue
+MentalArithmetic
+ChildhoodSeizures
+ClinicalSleepStages

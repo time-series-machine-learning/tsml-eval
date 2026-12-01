@@ -1,0 +1,85 @@
+# Validation of the four foundation-model wrappers against published results (1 Dec 2026).
+# Each problem's TEST split is a published benchmark test split, from braindecode's HF copies
+# (TRAIN = published train + validation subjects): ImaginedHandFeetTongue = BCIC-IV-2a
+# (REVE's split), MentalArithmetic = MAT, ChildhoodSeizures = CHB-MIT, ClinicalSleepStages =
+# ISRUC. Published balanced accuracy (REVE paper Table 2, CBraMod paper Tables 7, 8, 12, 15)
+# is compared in analysis/fm_validation.py.
+#
+# Settings exactly as the main runs (iridisx_eeg_fm_ft.toml, iridisx_eeg_reve_luna.toml,
+# iridisx_eeg_luna.toml), with verbose training logs for all four so the per-epoch loss and
+# validation balanced accuracy can be inspected (the main LaBraM/CBraMod logs were not kept).
+# Results go to a separate directory, so these are fresh runs, not skipped as present.
+# Priority over the CV folds: the CV loops are paused while this runs.
+# Runs from ~/tsml-configs/fmval.
+
+[experiment]
+name = "eeg-fm-validation-x"
+cluster = "iridisx"
+resources = "gpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-gpu"
+branch = "ajb/slurm-runner"
+data_dir = "{home}/Data/EEG"
+datasets = "{home}/tsml-configs/fmval/eeg_fm_validation.txt"
+dataset_info = "{home}/tsml-configs/fmval/eeg_fm_validation_info.csv"  # eeg_fm_info.csv rows, plus ISRUC channel names (active electrodes of C3-M2, C4-M1, F3-M2, F4-M1, O1-M2, O2-M1)
+results_dir = "{home}/Results/EEG-FMval"
+resamples = 1
+smallest_datasets_first = true
+retry_timeouts = true
+max_attempts = 2
+
+[estimators]
+DeepLearning = ["LaBraM-FT", "CBraMod-FT", "REVE-FT", "LUNA-FT"]
+
+[estimator_kwargs."CBraMod-FT"]
+sfreq = "{dataset.sfreq}"
+input_units = "{dataset.input_units}"
+train_groups = "{dataset.train_groups}"
+weights_path = "/home/ajb2u23/hf_models/braindecode--cbramod-pretrained"
+device = "cuda"
+verbose = true
+
+[estimator_kwargs."LaBraM-FT"]
+sfreq = "{dataset.sfreq}"
+input_units = "{dataset.input_units}"
+train_groups = "{dataset.train_groups}"
+ch_names = "{dataset.ch_names}"
+weights_path = "/home/ajb2u23/hf_models/braindecode--labram-pretrained"
+device = "cuda"
+verbose = true
+
+[estimator_kwargs."REVE-FT"]
+sfreq = "{dataset.sfreq}"
+input_units = "{dataset.input_units}"
+train_groups = "{dataset.train_groups}"
+ch_names = "{dataset.ch_names_any_length}"
+weights_path = "/home/ajb2u23/hf_models/brain-bzh--reve-base/pytorch_model.bin"
+batch_size = 8
+device = "cuda"
+verbose = true
+positions_path = "/home/ajb2u23/hf_models/brain-bzh--reve-base/reve_positions.json"
+
+[estimator_kwargs."LUNA-FT"]
+sfreq = "{dataset.sfreq}"
+input_units = "{dataset.input_units}"
+train_groups = "{dataset.train_groups}"
+ch_names = "{dataset.ch_names_any_length}"
+weights_path = "/home/ajb2u23/hf_models/PulpBio--LUNA/LUNA_base.bin"
+batch_size = 64
+device = "cuda"
+verbose = true
+variant = "base"
+
+[slurm]
+env_name = "tsml-eval-torch"
+gpu_check = "torch"
+memory_gb = [64, 128]
+max_active = 16
+setup = [
+  'export PYTHONNOUSERSITE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1',
+  'export PYTHONPATH=/home/ajb2u23/Code/aeon-neuro-fm-20261118:$PYTHONPATH',
+  'cd /home/ajb2u23/Code/aeon-neuro-fm-20261118 && sha256sum --quiet -c SNAPSHOT.sha256',
+]
+
+[supervisor]
+interval_minutes = 10
