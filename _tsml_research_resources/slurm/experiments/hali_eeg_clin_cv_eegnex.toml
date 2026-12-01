@@ -1,0 +1,34 @@
+# Subject-wise CV of EEGNeX-NB on the 30 core Clinical problems (1 Dec 2026), on the Hali
+# GPUs, largest problems first. Same settings as eeg-mi-cv-eegnex (hali_eeg_mi_cv_eegnex.toml)
+# and the same subject folds as the HC2 components. The Iridis X H200 run
+# (iridisx_eeg_clincog_cv_eegnex.toml) works through all 60 smallest first; it is to be cut
+# to the Cognitive 30 when next on the Soton network, so the two meet without overlap.
+# Runs from ~/tsml-configs/clincogcv.
+
+[experiment]
+name = "eeg-clin-cv-eegnex"
+cluster = "hali"
+resources = "gpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval"
+branch = "ajb/slurm-runner"
+data_dir = "{home}/Data/EEG"
+datasets = "{home}/tsml-configs/clincogcv/eeg_clinical30.txt"
+dataset_info = "{repo}/_tsml_research_resources/dataset_lists/eeg_ctnet_info.csv"
+results_dir = "{home}/Results/EEG-CV"
+cv_folds = 10
+smallest_datasets_first = false
+
+[estimators]
+DeepLearning = ["EEGNeX-NB"]
+
+[estimator_kwargs."EEGNeX-NB"]
+sfreq = "{dataset.sfreq}"
+train_groups = "{dataset.train_groups}"
+device = "cuda"
+
+[slurm]
+env_name = "tsml-eval"
+gpu_check = "torch"
+memory_gb = [32, 64, 128]
+max_active = 4  # Hali gpu QoS: 4 GPUs per user
