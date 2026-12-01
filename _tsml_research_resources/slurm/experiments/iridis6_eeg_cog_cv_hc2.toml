@@ -1,0 +1,42 @@
+# Subject-wise cross-validation of the HC2 components (Arsenal, DrCIF-500, STC-aeon) on the
+# 30 core Cognitive problems (1 Dec 2026), on Iridis 6 CPU (batch, 4 nodes of 192 cores,
+# 60 h limit). Same fold scheme and settings as eeg-mi-cv-hc2, without TDE (the paper uses
+# HC2-noTDE-500-pc). Checkpointed: a fold killed at the 60 h limit resumes from its last
+# checkpoint (at least 7 h apart), up to 4 runs. The Clinical 30 run on Hali
+# (hali_eeg_clincog_cv_hc2.toml with eeg_clinical30.txt); the deep learners on the Iridis X
+# H200s (iridisx_eeg_clincog_cv_*.toml), all with the same subject folds.
+# Runs from ~/tsml-configs/clincogcv.
+
+[experiment]
+name = "eeg-cog-cv-hc2-6"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval"
+branch = "ajb/slurm-runner"
+data_dir = "{home}/Data/EEG"
+datasets = "{home}/tsml-configs/clincogcv/eeg_cognitive30.txt"
+results_dir = "{home}/Results/EEG-CV"
+cv_folds = 10
+smallest_datasets_first = true
+train_files = true                   # completion needs train AND test files
+extra_args = ["-ch", "-chi", "420"]  # checkpoint, at least 7 hours apart
+retry_timeouts = true                # a timed-out fold resumes from its checkpoint
+max_attempts = 4
+priority = "dataset"                 # all three components on a dataset together
+
+[estimators]
+ConvolutionBased = ["Arsenal"]
+IntervalBased = ["DrCIF-500"]
+ShapeletBased = ["STC-aeon"]
+
+[estimator_kwargs.Arsenal]
+verbose = 1
+[estimator_kwargs."DrCIF-500"]
+verbose = 1
+[estimator_kwargs."STC-aeon"]
+verbose = 1
+
+[slurm]
+env_name = "tsml-eval"
+memory_gb = [16, 32, 64, 128, 256, 620]

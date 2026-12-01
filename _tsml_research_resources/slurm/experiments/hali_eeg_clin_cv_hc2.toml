@@ -1,8 +1,8 @@
 # Subject-wise cross-validation of the HC2 components (Arsenal, DrCIF-500, STC-aeon) on the
-# 30 core Clinical problems (1 Dec 2026), on Hali CPU. Same fold scheme and settings as
-# eeg-mi-cv-hc2 (hali_eeg_mi_cv_hc2.toml), without TDE (the paper uses HC2-noTDE-500-pc).
-# The Cognitive 30 run on Iridis X (iridisx_eeg_cog_cv_*.toml). Clinical problems are the
-# biggest, hence Hali's 7-day limit and larger memory. Runs from ~/tsml-configs/clincogcv.
+# 30 core Clinical problems (1 Dec 2026), on Hali CPU (Cognitive: iridis6_eeg_cog_cv_hc2.toml). Same fold
+# scheme and settings as eeg-mi-cv-hc2 (hali_eeg_mi_cv_hc2.toml), without TDE (the paper
+# uses HC2-noTDE-500-pc). The deep learners (REVE-FT, EEGNeX-NB) run on the Iridis X H200s
+# with the same folds (iridisx_eeg_clincog_cv_*.toml). Runs from ~/tsml-configs/clincogcv.
 
 [experiment]
 name = "eeg-clin-cv-hc2"
