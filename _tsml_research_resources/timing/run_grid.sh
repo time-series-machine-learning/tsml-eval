@@ -16,7 +16,11 @@ LIMIT=${LIMIT:-3d}
 OUT=${OUT:-$HOME/timing/results.jsonl}
 LOGS=$(dirname "$OUT")/logs
 REAL=${REAL:-}
-PY=${PY:-python}
+PY_CPU=${PY_CPU:-$HOME/.conda/envs/tsml-eval/bin/python}      # main-run env of the CPU classifiers
+PY_TORCH=${PY_TORCH:-$HOME/.conda/envs/tsml-eval-torch/bin/python}  # main-run env of the deep and foundation models
+PP_CPU=${PP_CPU:-$HOME/Code/tsml-eval:$HOME/Code/aeon-neuro-fm-20261119}
+PP_TORCH=${PP_TORCH:-$HOME/Code/tsml-eval-gpu:$HOME/Code/aeon-neuro-fm-20261119}
+export PYTHONNOUSERSITE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
 mkdir -p "$LOGS"
 
 CLASSIFIERS="HC2-noTDE-500-pc MRHydra STC-aeon Arsenal TSLR-NB XdawnTSLR-NB CoSpectraLR-NB DE-LR \
@@ -36,7 +40,9 @@ run_queue() {  # $1 = queue index; runs every NCORES-th job on core FIRST_CORE+$
   for ((i = q; i < ${#jobs[@]}; i += NCORES)); do
     local args=${jobs[$i]} tag
     tag=$(echo "$args" | tr ' /' '__')
-    if ! taskset -c "$core" timeout "$LIMIT" "$PY" -u "$HERE/timing_study.py" $args --out "$OUT" \
+    local py=$PY_CPU pp=$PP_CPU
+    case "$args" in *-NB*|*-FT*) case "$args" in TSLR-NB*|XdawnTSLR-NB*|CoSpectraLR-NB*) ;; *) py=$PY_TORCH; pp=$PP_TORCH ;; esac ;; esac
+    if ! PYTHONPATH=$pp taskset -c "$core" timeout "$LIMIT" "$py" -u "$HERE/timing_study.py" $args --out "$OUT" \
         > "$LOGS/$tag.log" 2>&1; then
       echo "{\"censored\": true, \"args\": \"$args\", \"limit\": \"$LIMIT\"}" >> "$OUT"
     fi
