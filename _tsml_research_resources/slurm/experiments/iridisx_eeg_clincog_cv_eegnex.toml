@@ -1,7 +1,9 @@
 # Subject-wise CV of EEGNeX-NB (the best deep learner trained from scratch) on the 30 core
-# Clinical and 30 core Cognitive problems (1 Dec 2026), on the H200s. Settings as the main
-# run (batch size default 64, as iridisx_eeg_eegnex_gaps.toml); same subject folds as the
-# HC2 components on Hali. Runs from ~/tsml-configs/clincogcv.
+# Cognitive problems (1 Dec 2026), on the H200s. Started on all 60 and cut to Cognitive the
+# same day, before any fold ran: the Clinical 30 run on the Hali GPUs
+# (hali_eeg_clin_cv_eegnex.toml). Settings as the main run (batch size default 64, as
+# iridisx_eeg_eegnex_gaps.toml); same subject folds as the HC2 components.
+# Runs from ~/tsml-configs/clincogcv.
 
 [experiment]
 name = "eeg-clincog-cv-eegnex-x"
@@ -11,7 +13,7 @@ task = "classification"
 repo_dir = "{home}/Code/tsml-eval-gpu"
 branch = "ajb/slurm-runner"
 data_dir = "{home}/Data/EEG"
-datasets = "{home}/tsml-configs/clincogcv/eeg_clincog60.txt"
+datasets = "{home}/tsml-configs/clincogcv/eeg_cognitive30.txt"
 dataset_info = "{repo}/_tsml_research_resources/dataset_lists/eeg_ctnet_info.csv"
 results_dir = "{home}/Results/EEG-CV"
 cv_folds = 10
