@@ -1,0 +1,45 @@
+# Subject-wise cross-validation on the 30 core Cognitive problems (1 Dec 2026), HC2
+# components first as they are the slowest. Same fold scheme as the MI CV (eeg-mi-cv-hc2):
+# split by subject (leave one subject out up to 15 subjects, else about 10 folds), train
+# files written so HC2 can be built per fold, checkpointed so a fold resumes after the
+# time limit. No TDE (the paper uses HC2-noTDE-500-pc).
+#
+# Arsenal and STC-aeon are CPU only, but the Iridis X amd partition is full and capped at
+# 8 nodes, so this runs on swarm_a100 (5-day limit; one GPU held per task, unused).
+# DrCIF-500 is in iridisx_eeg_cog_cv_drcif_gpu.toml (i7_h200), same results directory.
+# Runs from ~/tsml-configs/clincogcv. The Clinical 30 run on Hali (hali_eeg_clin_cv_hc2.toml).
+
+[experiment]
+name = "eeg-cog-cv-hc2-swarm-x"
+cluster = "iridisx"
+resources = "gpu-swarm"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval"
+branch = "ajb/slurm-runner"
+data_dir = "{home}/Data/EEG"
+datasets = "{home}/tsml-configs/clincogcv/eeg_cognitive30.txt"
+results_dir = "{home}/Results/EEG-CV"
+cv_folds = 10
+smallest_datasets_first = true
+train_files = true
+extra_args = ["-ch", "-chi", "420"]
+retry_timeouts = true
+max_attempts = 4
+
+[estimators]
+ConvolutionBased = ["Arsenal"]
+ShapeletBased = ["STC-aeon"]
+
+[estimator_kwargs.Arsenal]
+verbose = 1
+[estimator_kwargs."STC-aeon"]
+verbose = 1
+
+[slurm]
+env_name = "tsml-eval"
+gpu_check = "none"   # CPU estimators: the CPU env has no TensorFlow
+memory_gb = [32, 64, 128]
+max_active = 8
+
+[supervisor]
+interval_minutes = 15
