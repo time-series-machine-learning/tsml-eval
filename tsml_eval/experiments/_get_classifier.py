@@ -117,6 +117,11 @@ neuro_classifiers = [
     "cbramod-ft-random",
     "cbramod-ft-enc",
     "cbramod-ft-enc-random",
+    "cbramod-lp",
+    "labram-lp",
+    "labram-lp-mid16",
+    "reve-lp",
+    "luna-lp",
     "labram-ft",
     "labram-ft-random",
     "labram-ft-mid16",
@@ -691,6 +696,33 @@ def _set_classifier_neuro(c, random_state, n_jobs, kwargs):
             raise ValueError(f"{c} requires pretrained={pretrained}")
         kwargs["pretrained"] = pretrained
         return _cbramod_encoder_output()(random_state=random_state, **kwargs)
+    elif c in ("cbramod-lp", "labram-lp", "labram-lp-mid16", "reve-lp", "luna-lp"):
+        # Linear probes: the -FT classifiers (same preprocessing, mean-token linear head,
+        # NeuralBench recipe, subject-wise early stopping) with the pretrained encoder
+        # frozen, so only the head is trained. CBraMod-LP reads the encoder output
+        # (as cbramod-ft-enc); LaBraM-LP-mid16 crops to the middle 16 s (as
+        # labram-ft-mid16).
+        _read_train_groups(kwargs)
+        if isinstance(kwargs.get("ch_names"), str):
+            kwargs["ch_names"] = [n.strip() for n in kwargs["ch_names"].split(",")]
+        if kwargs.get("pretrained", True) is not True:
+            raise ValueError(f"{c} requires pretrained=True")
+        if c == "cbramod-lp":
+            base = _cbramod_encoder_output()
+        elif c == "labram-lp-mid16":
+            base = _labram_middle_crop(16.0)
+        else:
+            from aeon_neuro.classification import experimental
+
+            base = getattr(
+                experimental,
+                {
+                    "labram": "LabramFineTuneClassifier",
+                    "reve": "REVEFineTuneClassifier",
+                    "luna": "LUNAFineTuneClassifier",
+                }[c.split("-")[0]],
+            )
+        return _frozen_encoder(base)(random_state=random_state, **kwargs)
     elif c == "labram-ft-mid16":
         # LaBraM-FT on the middle 16 s of each case. The pretrained checkpoint has
         # 16 temporal embeddings (1 s patches at 200 Hz), so longer windows cannot
@@ -792,6 +824,37 @@ def _cbramod_encoder_output():
             return network
 
     return CBraModEncoderFineTuneClassifier
+
+
+def _encoder_stays_eval(module, mode=True):
+    """Replacement for a frozen encoder's ``train``: keep it in evaluation mode."""
+    return module
+
+
+def _frozen_encoder(base):
+    """Return a subclass of a foundation fine-tuning classifier with a frozen encoder.
+
+    After the pretrained weights are loaded, the encoder's parameters stop requiring
+    gradients and the encoder is kept in evaluation mode (no dropout), so only the
+    linear head is trained, with the base class's preprocessing, recipe and early
+    stopping. AdamW skips parameters without gradients, so the encoder is unchanged.
+    """
+    import types
+
+    class FrozenEncoderClassifier(base):
+        def _build_network(self, n_channels, n_timepoints, load_weights=True):
+            network = super()._build_network(
+                n_channels, n_timepoints, load_weights=load_weights
+            )
+            encoder = network.encoder
+            for p in encoder.parameters():
+                p.requires_grad_(False)
+            encoder.eval()
+            encoder.train = types.MethodType(_encoder_stays_eval, encoder)
+            return network
+
+    FrozenEncoderClassifier.__name__ = f"Frozen{base.__name__}"
+    return FrozenEncoderClassifier
 
 
 def _labram_middle_crop(seconds):
