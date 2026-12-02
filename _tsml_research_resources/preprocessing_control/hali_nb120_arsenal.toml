@@ -1,0 +1,28 @@
+# Section 5 preprocessing control (2 Dec 2026): Arsenal on the deep learners' input, i.e. the
+# core-90 problems after NeuralBench's preprocessing (demean, 50/60 Hz notches, 120 Hz, training-set
+# robust scaling, clamp 20), built by build_nb120.py into /gpfs/scratch/ajb/DataNB120. Same Arsenal
+# settings as the main run; train files for HC2 later. DrCIF-500 and STC-aeon to follow.
+# Lives in ~/tsml-configs/nb120 on Hali (copied from the desktop), no pull needed.
+
+[experiment]
+name = "eeg-nb120-arsenal"
+cluster = "hali"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval"
+branch = "ajb/slurm-runner"
+data_dir = "/gpfs/scratch/ajb/DataNB120"
+datasets = "{home}/tsml-configs/nb120/nb120_datasets.txt"
+results_dir = "{home}/Results/EEG-NB120"
+resamples = 1
+smallest_datasets_first = true
+train_files = true
+retry_timeouts = true
+max_attempts = 3
+
+[estimators]
+ConvolutionBased = ["Arsenal"]
+
+[slurm]
+env_name = "tsml-eval"
+memory_gb = [16, 32, 64, 128]

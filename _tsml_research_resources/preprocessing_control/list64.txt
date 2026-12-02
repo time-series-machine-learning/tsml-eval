@@ -1,0 +1,9 @@
+ChildhoodSeizures 200 64
+ImaginedFingers 512 64
+ImaginedHandMusicTempo 1000 64
+ImaginedHandsPhysiology 512 64
+ObsessiveCompulsiveSymptoms 500 64
+PostCovidVigilance 1000 64
+PsychosisRestCohort1 1000 64
+PsychosisRestCohort2 1000 64
+VideoEmotions 200 64
