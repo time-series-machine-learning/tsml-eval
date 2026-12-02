@@ -1,6 +1,7 @@
 # Within-subject MI case study: REVE-LP (frozen REVE encoder, head only) with the protocol of
 # iridisx_eeg_mi_within_subject_reve.toml (10 contiguous folds per subject in recording order,
-# one file per subject under WithinSubject), all 19 problems in eeg_mi_within_subject.txt.
+# one file per subject under WithinSubject), on the 18 problems of Section 4.2
+# (eeg_mi_within_subject.txt without ImaginedHandMusicTempo), listed in eeg_mi18.txt.
 
 [experiment]
 name = "eeg-mi-ws-reve-lp-x"
@@ -10,7 +11,7 @@ task = "classification"
 repo_dir = "{home}/Code/tsml-eval-gpu"
 branch = "ajb/slurm-runner"
 data_dir = "{home}/Data/EEG"
-datasets = "{repo}/_tsml_research_resources/dataset_lists/eeg_mi_within_subject.txt"
+datasets = "{repo}/_tsml_research_resources/linear_probe/eeg_mi18.txt"
 dataset_info = "{repo}/_tsml_research_resources/dataset_lists/eeg_fm_info.csv"
 results_dir = "{home}/Results/EEG-WS"
 within_subject_folds = 10
