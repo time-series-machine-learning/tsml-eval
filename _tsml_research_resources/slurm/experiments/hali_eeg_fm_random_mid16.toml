@@ -1,0 +1,35 @@
+# Random-weight control for LaBraM-FT-mid16 (LaBraM on the middle 16 s) on the three core-90
+# problems longer than 16 s (2 Dec 2026). The estimator is LaBraM-FT-mid16 with pretrained=false,
+# written to a separate results tree so it cannot be confused with the pretrained run; renamed
+# LaBraM-FT-mid16-random on the desktop. Settings otherwise as iridisx_eeg_labram_mid16.toml.
+# Lives in ~/tsml-configs/fmrandom on Hali (copied from the desktop), no pull needed.
+
+[experiment]
+name = "eeg-fm-random-mid16"
+cluster = "hali"
+resources = "gpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval"
+branch = "ajb/slurm-runner"
+data_dir = "{home}/Data/EEG"
+datasets = "{home}/tsml-configs/fmrandom/fm_random_mid16.txt"
+dataset_info = "{repo}/_tsml_research_resources/dataset_lists/eeg_fm_info.csv"
+results_dir = "{home}/Results/EEG-mid16-random"
+resamples = 1
+smallest_datasets_first = true
+
+[estimators]
+DeepLearning = ["LaBraM-FT-mid16"]
+
+[estimator_kwargs."LaBraM-FT-mid16"]
+sfreq = "{dataset.sfreq}"
+input_units = "{dataset.input_units}"
+train_groups = "{dataset.train_groups}"
+ch_names = "{dataset.ch_names_any_length}"
+pretrained = false
+device = "cuda"
+
+[slurm]
+env_name = "tsml-eval"
+gpu_check = "torch"
+memory_gb = [32, 64, 128]
