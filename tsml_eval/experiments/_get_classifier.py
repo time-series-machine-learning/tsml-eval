@@ -115,6 +115,8 @@ neuro_classifiers = [
     # fine-tuned foundation models and their random-weight controls
     "cbramod-ft",
     "cbramod-ft-random",
+    "cbramod-ft-enc",
+    "cbramod-ft-enc-random",
     "labram-ft",
     "labram-ft-random",
     "labram-ft-mid16",
@@ -678,6 +680,17 @@ def _set_classifier_neuro(c, random_state, n_jobs, kwargs):
             raise ValueError(f"{c} requires pretrained={pretrained}")
         kwargs["pretrained"] = pretrained
         return cls(random_state=random_state, **kwargs)
+    elif c in ("cbramod-ft-enc", "cbramod-ft-enc-random"):
+        # CBraMod-FT with the head reading the encoder output, as in the authors'
+        # fine-tuning code (proj_out replaced by the identity); see
+        # https://github.com/braindecode/braindecode/issues/1541. Braindecode 2.0.0,
+        # used for CBraMod-FT, applies the pretraining proj_out before the head.
+        _read_train_groups(kwargs)
+        pretrained = not c.endswith("-random")
+        if "pretrained" in kwargs and kwargs["pretrained"] != pretrained:
+            raise ValueError(f"{c} requires pretrained={pretrained}")
+        kwargs["pretrained"] = pretrained
+        return _cbramod_encoder_output()(random_state=random_state, **kwargs)
     elif c == "labram-ft-mid16":
         # LaBraM-FT on the middle 16 s of each case. The pretrained checkpoint has
         # 16 temporal embeddings (1 s patches at 200 Hz), so longer windows cannot
@@ -753,6 +766,32 @@ def _read_train_groups(kwargs):
 
             path = Path(groups).expanduser()
             kwargs["train_groups"] = path.read_text(encoding="utf-8").split()
+
+
+def _cbramod_encoder_output():
+    """Return a CBraModFineTuneClassifier subclass whose head reads the encoder output.
+
+    Braindecode 2.0.0's CBraMod passes the encoder output through ``proj_out``, the
+    pretraining reconstruction layer, before returning it; the CBraMod authors replace
+    ``proj_out`` with the identity for fine-tuning (braindecode issue 1541, fixed in
+    PR 1572). The pretrained weights are loaded first, including ``proj_out``, which
+    is then replaced, so checkpoints load unchanged. d_model and the output dimension
+    are both 200, so the head is unchanged. The subclass keeps CBraMod's constructor,
+    so get_params and cloning behave as for CBraModFineTuneClassifier.
+    """
+    from aeon_neuro.classification.experimental import CBraModFineTuneClassifier
+
+    class CBraModEncoderFineTuneClassifier(CBraModFineTuneClassifier):
+        def _build_network(self, n_channels, n_timepoints, load_weights=True):
+            from torch import nn
+
+            network = super()._build_network(
+                n_channels, n_timepoints, load_weights=load_weights
+            )
+            network.encoder.proj_out = nn.Identity()
+            return network
+
+    return CBraModEncoderFineTuneClassifier
 
 
 def _labram_middle_crop(seconds):
