@@ -1,0 +1,49 @@
+# TRACE (aeon-neuro PR #296, Riemannian interval ensemble) on the Clinical window-length
+# variants (4 Dec 2026): all 43 problems in clinwin_datasets.txt, 256 Hz, 4/10/30/120 s
+# windows and Full recordings. Exploratory side run (TRACE stays out of the paper's main
+# comparison): does an interval-based Riemannian method gain from longer windows?
+#
+# Same settings as the core-90 TRACE run on Hali (hali_eeg_trace.toml): the student's code
+# unchanged, cross_validate = false (intervals = 5, k = 10), test files only (no 10-fold
+# train estimate, which is what timed out on Hali). TRACE has no checkpointing, so a task
+# over Iridis 6's 60 h limit fails and is not retried. Cost is dominated by the convexity
+# weights (all same-class pairs, O(n^2) in Python) on the 4 s variants and by the DTW
+# surprise weights (O(m^2) per interval) on the 120 s and Full variants.
+#
+# The env's installed aeon-neuro lacks TRACE, so the aeon-neuro-fm-20261119 snapshot goes
+# first on PYTHONPATH (as the TSLR-NB clinwin run); its _trace.py is byte-identical to
+# aeon-neuro ajb/eeg-baselines (sha256 6f7d8ad0...), checked 4 Dec 2026.
+# Lives in ~/tsml-configs/clinwin on Iridis (copied from the desktop), so no pull is needed.
+#
+#   python tsml_slurm.py check ~/tsml-configs/clinwin/iridis6_clinwin_trace.toml
+#   python tsml_slurm.py start ~/tsml-configs/clinwin/iridis6_clinwin_trace.toml
+
+[experiment]
+name = "eeg-clinwin-trace-6"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval"
+branch = "ajb/slurm-runner"
+data_dir = "{home}/DataClinWin"
+datasets = "{home}/tsml-configs/clinwin/clinwin_datasets.txt"
+results_dir = "{home}/Results/EEG-ClinWin"
+resamples = 1
+smallest_datasets_first = true
+
+[estimators]
+DistanceBased = ["TRACE"]
+
+[estimator_kwargs."TRACE"]
+cross_validate = false
+
+[slurm]
+env_name = "tsml-eval"
+# One farm, so it shares the four-node cap with eeg-clinwin-hc2-long-6.
+max_jobs = 1
+memory_gb = [16, 32, 64, 128, 256, 620]
+setup = [
+  'export PYTHONNOUSERSITE=1',
+  'export PYTHONPATH=/home/ajb2u23/Code/aeon-neuro-fm-20261119:$PYTHONPATH',
+  'cd /home/ajb2u23/Code/aeon-neuro-fm-20261119 && sha256sum --quiet -c SNAPSHOT.sha256',
+]
