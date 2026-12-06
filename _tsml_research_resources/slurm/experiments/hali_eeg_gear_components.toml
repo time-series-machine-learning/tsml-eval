@@ -1,0 +1,44 @@
+# GEAR + HC2 components on the core 90 (6 Dec 2026), widening the Neurocomputing
+# channel selection paper from its 25 problems to the bake-off's 90. Hali copy of
+# iridis6_eeg_gear_components.toml (moved to Hali for the 7-day limit; Iridis 6 keeps
+# its nodes for eeg-clinwin-hc2-long-6). Run one or the other, not both.
+#
+# Each task fits GEAR (Detach-ROCKET keeps a quarter of the channels, then a guarded
+# cut in series length, guided by a light proxy for the component), then one HC2
+# component with the bake-off settings (Arsenal, DrCIF-500, STC-aeon), all inside one
+# classifier (GEARComponentClassifier), so no reduced data is stored. The train file
+# holds the component's own out-of-bag estimate, so HC2 can be built from the three
+# component files (build_hc2_from_files.py) and compared with HC2-noTDE-500-pc.
+# DetachRocketChannelSelector comes from the env's aeon-neuro.
+#
+# Checkpointing as hali_eeg_hc2_new.toml: saves at least 420 minutes apart, the fitted
+# GEAR reducer included, and a timed-out task resumes from its last checkpoint.
+#
+#   python tsml_slurm.py check experiments/hali_eeg_gear_components.toml
+#   python tsml_slurm.py start experiments/hali_eeg_gear_components.toml
+
+[experiment]
+name = "eeg-gear-components"
+cluster = "hali"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval"
+branch = "ajb/slurm-runner"
+data_dir = "{home}/Data/EEG"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/eeg_core90.txt"
+results_dir = "{home}/Results/EEG-GEAR"
+resamples = 1
+smallest_datasets_first = true
+train_files = true                   # HC2 is built from the train estimates
+extra_args = ["-ch", "-chi", "420"]  # checkpoint, at least 7 hours apart
+retry_timeouts = true
+max_attempts = 4
+priority = "dataset"
+
+[estimators]
+Hybrid = ["GEAR-Arsenal", "GEAR-DrCIF-500", "GEAR-STC-aeon"]
+
+[slurm]
+env_name = "tsml-eval"
+memory_gb = [16, 32, 64, 128, 256, 480]
+max_active = 270
