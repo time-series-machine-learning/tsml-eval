@@ -195,6 +195,14 @@ hybrid_classifiers = [
     ["hivecotev2", "hc2"],
     ["hivecotev2notde", "hc2-notde-500-pc"],
     ["ristclassifier", "rist", "rist-extrat"],
+    # GEAR channel and length reduction, then one HC2 component with its native
+    # train estimate; bandpower- puts aeon-neuro BandPowerSeries first (needs sfreq)
+    "gear-arsenal",
+    "gear-drcif-500",
+    "gear-stc-aeon",
+    "bandpower-gear-arsenal",
+    "bandpower-gear-drcif-500",
+    "bandpower-gear-stc-aeon",
 ]
 interval_based_classifiers = [
     "rstsf-500",
@@ -697,10 +705,10 @@ def _set_classifier_neuro(c, random_state, n_jobs, kwargs):
         kwargs["pretrained"] = pretrained
         return _cbramod_encoder_output()(random_state=random_state, **kwargs)
     elif c in ("cbramod-lp", "labram-lp", "labram-lp-mid16", "reve-lp", "luna-lp"):
-        # Linear probes: the -FT classifiers (same preprocessing, mean-token linear head,
-        # NeuralBench recipe, subject-wise early stopping) with the pretrained encoder
-        # frozen, so only the head is trained. CBraMod-LP reads the encoder output
-        # (as cbramod-ft-enc); LaBraM-LP-mid16 crops to the middle 16 s (as
+        # Linear probes: the -FT classifiers (same preprocessing, mean-token linear
+        # head, NeuralBench recipe, subject-wise early stopping) with the pretrained
+        # encoder frozen, so only the head is trained. CBraMod-LP reads the encoder
+        # output (as cbramod-ft-enc); LaBraM-LP-mid16 crops to the middle 16 s (as
         # labram-ft-mid16).
         _read_train_groups(kwargs)
         if isinstance(kwargs.get("ch_names"), str):
@@ -827,7 +835,7 @@ def _cbramod_encoder_output():
 
 
 def _encoder_stays_eval(module, mode=True):
-    """Replacement for a frozen encoder's ``train``: keep it in evaluation mode."""
+    """Keep a frozen encoder in evaluation mode, replacing its ``train``."""
     return module
 
 
@@ -1165,7 +1173,20 @@ def _set_classifier_feature_based(
 
 
 def _set_classifier_hybrid(c, random_state, n_jobs, fit_contract, checkpoint, kwargs):
-    if c == "hivecotev1" or c == "hc1":
+    if c.startswith(("gear-", "bandpower-gear-")):
+        from tsml_eval.estimators.classification.channel_reduction import (
+            GEARComponentClassifier,
+        )
+
+        transform, _, component = c.partition("gear-")
+        return GEARComponentClassifier(
+            component=component,
+            transform="bandpower" if transform else None,
+            random_state=random_state,
+            n_jobs=n_jobs,
+            **kwargs,
+        )
+    elif c == "hivecotev1" or c == "hc1":
         from aeon.classification.hybrid import HIVECOTEV1
 
         return HIVECOTEV1(random_state=random_state, n_jobs=n_jobs, **kwargs)
