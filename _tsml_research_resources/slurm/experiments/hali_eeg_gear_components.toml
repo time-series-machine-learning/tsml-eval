@@ -11,8 +11,9 @@
 # component files (build_hc2_from_files.py) and compared with HC2-noTDE-500-pc.
 # DetachRocketChannelSelector comes from the env's aeon-neuro.
 #
-# Checkpointing as hali_eeg_hc2_new.toml: saves at least 420 minutes apart, the fitted
-# GEAR reducer included, and a timed-out task resumes from its last checkpoint.
+# Hali's aeon is the 1.6.0 release, without checkpointing, so -ch is ignored and each
+# task must finish inside the 7-day limit (as the Hali HC2 component runs do). On aeon
+# with checkpointing (Iridis), -ch saves the fit, GEAR reducer included.
 #
 #   python tsml_slurm.py check experiments/hali_eeg_gear_components.toml
 #   python tsml_slurm.py start experiments/hali_eeg_gear_components.toml

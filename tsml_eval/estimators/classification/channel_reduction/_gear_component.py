@@ -5,13 +5,23 @@ __all__ = ["GEARComponentClassifier", "make_gear_reducer"]
 import time
 
 import numpy as np
-from aeon.base import CheckpointableMixin
 from aeon.classification import BaseClassifier
 from sklearn.utils import check_random_state
 
 from tsml_eval.estimators.classification.channel_reduction._guarded_multiaxis import (
     GuardedMultiAxisReducer,
 )
+
+try:
+    from aeon.base import CheckpointableMixin
+
+    _CHECKPOINTING = True
+except ImportError:  # released aeon 1.6.0 (Hali): no checkpointing, same fit
+
+    class CheckpointableMixin:
+        """Stand-in when aeon has no checkpointing."""
+
+    _CHECKPOINTING = False
 
 # GEAR's proxy for each component, keyed by the tsml-eval name of the component.
 _COMPONENT_PROXIES = {"arsenal": "arsenal", "drcif-500": "drcif", "stc-aeon": "stc"}
@@ -63,7 +73,8 @@ class GEARComponentClassifier(CheckpointableMixin, BaseClassifier):
     The train estimate is computed after GEAR has seen all the training data, so it
     is slightly optimistic, as in the paper.
 
-    Checkpointing follows aeon: the component is a checkpoint child, so each of its
+    Checkpointing needs an aeon with ``CheckpointableMixin``; with released aeon
+    1.6.0 the classifier fits the same way without it. Checkpointing follows aeon: the component is a checkpoint child, so each of its
     safe boundaries saves this classifier, fitted reducer included. On resume the
     reducer re-applies the saved reduction, and the component checks that the
     reduced data match those it was fitted on.
@@ -91,7 +102,7 @@ class GEARComponentClassifier(CheckpointableMixin, BaseClassifier):
         "X_inner_type": "numpy3D",
         "capability:multivariate": True,
         "capability:train_estimate": True,
-        "capability:checkpointing": True,
+        "capability:checkpointing": _CHECKPOINTING,
         "capability:multithreading": True,
         "python_dependencies": "aeon_neuro",
     }
@@ -170,7 +181,9 @@ class GEARComponentClassifier(CheckpointableMixin, BaseClassifier):
 
     def _attach_component(self):
         self.component_.set_params(n_jobs=self.n_jobs)
-        if self.component_.get_tag("capability:checkpointing", False, False):
+        if _CHECKPOINTING and self.component_.get_tag(
+            "capability:checkpointing", False, False
+        ):
             # the component's boundaries save this classifier, which holds the
             # component and the fitted reducer. It also gets the path and interval,
             # since Arsenal only fits in checkpointable batches when it has both;
@@ -197,7 +210,10 @@ class GEARComponentClassifier(CheckpointableMixin, BaseClassifier):
             out = self.component_._fit_predict_proba(Xc, yc)
         else:
             out = self.component_._fit(Xc, yc)
-        self.component_._fit_complete()
+        if hasattr(self.component_, "_fit_complete"):
+            self.component_._fit_complete()
+        else:  # aeon without checkpointing ends fit this way
+            self.component_.is_fitted = True
         self.component_fit_time_millis_ = (time.perf_counter_ns() - start) / 1e6
         return out
 

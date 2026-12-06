@@ -6,6 +6,9 @@ import pytest
 from tsml_eval.estimators.classification.channel_reduction import (
     GEARComponentClassifier,
 )
+from tsml_eval.estimators.classification.channel_reduction._gear_component import (
+    _CHECKPOINTING,
+)
 from tsml_eval.experiments import get_classifier_by_name
 
 pytest.importorskip("aeon_neuro")
@@ -79,6 +82,7 @@ def test_native_train_estimate_and_reduction():
     assert set(clf.predict(X_test)) <= {"a", "b"}
 
 
+@pytest.mark.skipif(not _CHECKPOINTING, reason="aeon without checkpointing")
 @pytest.mark.parametrize("component", ["Arsenal", "DrCIF-500", "STC-aeon"])
 def test_resume_matches_uninterrupted(tmp_path, component):
     """A fit stopped after its second checkpoint resumes to the same estimates."""
