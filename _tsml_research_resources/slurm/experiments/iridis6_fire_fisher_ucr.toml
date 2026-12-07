@@ -1,0 +1,36 @@
+# July FIRE + PULSAR Fisher feature selection (7 Dec 2026). After the constant
+# filter, columns are ranked by PULSAR's Fisher score and the top 20/40/60 per cent
+# go to the ExtraTrees and Ridge heads (FIREFisher, _wip/classification/_fire_fisher.py).
+# Baselines: July FIRE ("FIRE", in fire-heads) and PULSAR, run here so it covers the
+# same problems and resample. PULSAR is copied unchanged from ajb/drcif.
+#
+# Development run: 142 UCR problems, resample 0 only.
+#
+#   python tsml_slurm.py check experiments/iridis6_fire_fisher_ucr.toml
+#   python tsml_slurm.py start experiments/iridis6_fire_fisher_ucr.toml
+
+[experiment]
+name = "fire-fisher-ucr142"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+branch = "ajb/fire"
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+
+results_dir = "{home}/Results/FIRE/UCR142"
+resamples = [0]
+smallest_datasets_first = true
+max_attempts = 2
+
+[estimators]
+Experimental = [
+    "FIRE-fisher-20",
+    "FIRE-fisher",     # 40 per cent, PULSAR default
+    "FIRE-fisher-60",
+    "PULSAR",
+]
+
+[slurm]
+max_jobs = 1
+

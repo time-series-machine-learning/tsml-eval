@@ -229,7 +229,11 @@ interval_based_classifiers = [
     ["fire-cal", "firecalibrated"],
     "fire-cal-et",
     "fire-cal-ridge",
+    "fire-fisher",
+    "fire-fisher-20",
+    "fire-fisher-60",
     ["fire2", "fire2classifier"],
+    ["pulsar", "pulsarclassifier"],
 ]
 other_classifiers = [
     ["dummyclassifier", "dummy", "dummyclassifier-aeon"],
@@ -1276,6 +1280,17 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
         return FIRECalibrated(
             heads=("ridge",), random_state=random_state, n_jobs=n_jobs, **kwargs
         )
+    # July FIRE with PULSAR's Fisher selection; the suffix is the percentage kept
+    elif c == "fire-fisher" or c.startswith("fire-fisher-"):
+        from tsml_eval._wip.classification._fire_fisher import FIREFisher
+
+        pct = 40 if c == "fire-fisher" else float(c[len("fire-fisher-") :])
+        return FIREFisher(
+            feature_selection_percentage=pct,
+            random_state=random_state,
+            n_jobs=n_jobs,
+            **kwargs,
+        )
 
 
 def _set_classifier_interval_based(
@@ -1283,6 +1298,11 @@ def _set_classifier_interval_based(
 ):
     if c.startswith("fire"):
         return _set_classifier_fire(c, random_state, n_jobs, kwargs)
+    if c == "pulsar" or c == "pulsarclassifier":
+        # baseline, copied unchanged from ajb/drcif
+        from tsml_eval._wip.classification._pulsar import PULSARClassifier
+
+        return PULSARClassifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
     if c == "rstsf-500":
         from aeon.classification.interval_based import RSTSF
 
