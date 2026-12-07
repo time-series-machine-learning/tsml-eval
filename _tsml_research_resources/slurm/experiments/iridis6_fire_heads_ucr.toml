@@ -28,4 +28,4 @@ max_attempts = 2
 Experimental = ["FIRE-cal", "FIRE-cal-et", "FIRE-cal-ridge"]
 
 [slurm]
-max_jobs = 1                        # the other three nodes run the EEG GEAR batch
+max_jobs = 2                        # with Multiverse and TSER at 1 each: the 4-node cap
