@@ -215,3 +215,55 @@ def test_pulsar_head_matches_pulsar_calibration():
         ).fit(X, y_small).predict_proba(X).sum(axis=1),
         1.0,
     )
+
+
+def test_receptive_field_local_series():
+    from tsml_eval._wip.classification._shared_interval_transform import (
+        PULSAR_STATISTICS,
+        local_statistic_series,
+        sample_local_specs,
+    )
+    from tsml_eval.experiments import get_classifier_by_name
+
+    rng = np.random.RandomState(0)
+    specs = sample_local_specs([150, 75], 8, rng)
+    assert len(specs) == 16 and len(set(specs)) == 16
+    for r, w, d, stat in specs:
+        m = (150, 75)[r]
+        assert w in (7, 9, 11) and d in (1, 2, 4, 8, 16) and stat in PULSAR_STATISTICS
+        assert m - (w - 1) * d >= 6
+    X, y = make_example_3d_numpy(
+        n_cases=20, n_channels=2, n_timepoints=60, random_state=0
+    )
+    series = local_statistic_series([X], [(0, 7, 2, "mean")])
+    assert series[0].shape == (20, 2, 60 - 6 * 2)
+    np.testing.assert_allclose(
+        series[0][3, 1, 5], X[3, 1, 5 : 5 + 13 : 2].mean(), rtol=1e-5
+    )
+
+    X, y = make_example_3d_numpy(n_cases=20, n_timepoints=100, random_state=0)
+    kw = dict(
+        representations=("base", "hlocal", "periodogram"),
+        whole_series=True,
+        dilated_intervals=True,
+        max_interval_depth=2,
+        n_estimators=5,
+        random_state=0,
+    )
+    a = FIRE(**kw).fit(X, y)
+    b = FIRE(local_series=4, **kw).fit(X, y)
+    ta, tb = a._transformer, b._transformer
+    n = len(ta.intervals_)
+    assert len(tb.intervals_) == n + len(tb.local_specs_) and tb.local_specs_
+    for ia, ib in zip(ta.intervals_, tb.intervals_[:n]):
+        assert list(ia) == list(ib)  # base intervals unchanged
+    for iv in tb.intervals_[n:]:
+        assert len(iv) == 33 and iv[-1][0] == 0  # 32 random plus whole series
+    np.testing.assert_array_equal(
+        tb.transform(X)[:, : ta.n_features_], ta.transform(X)
+    )
+    np.testing.assert_allclose(b.predict_proba(X).sum(axis=1), 1.0)
+
+    c = get_classifier_by_name("fire-fisher-60-w-d-rf8-r-base+hlocal+periodogram")
+    assert c.local_series == 8 and c.dilated_intervals and c.whole_series
+    assert c.representations == ("base", "hlocal", "periodogram")

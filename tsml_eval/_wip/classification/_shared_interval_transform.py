@@ -354,8 +354,12 @@ class SharedIntervalTransform:
         wide_dilated_intervals=False,
         dyadic_partitions=False,
         partition_depth=4,
+        local_series=0,
+        local_intervals=32,
         random_state=None,
     ):
+        self.local_series = local_series
+        self.local_intervals = local_intervals
         self.whole_series = whole_series
         self.wide_dilated_intervals = wide_dilated_intervals
         self.dyadic_partitions = dyadic_partitions
@@ -430,8 +434,25 @@ class SharedIntervalTransform:
 
     def fit(self, X):
         """Fix the interval sets and column layout from the training shape."""
+        self.local_specs_ = []
         reps = self._representations(X, fit_periodogram=True)
         rng = check_random_state(self.random_state)
+        n_base = len(reps)
+        if self.local_series > 0:
+            # receptive fields: sample (window, dilation, statistic) triples per
+            # base representation from PULSAR's grid, from their own generator
+            rng_local = (
+                np.random.RandomState((self.random_state + 104729) % (2**32))
+                if isinstance(self.random_state, (int, np.integer))
+                else check_random_state(self.random_state)
+            )
+            self.local_specs_ = sample_local_specs(
+                [rep.shape[2] for rep in reps],
+                self.local_series,
+                rng_local,
+                min_positions=2 * self.min_interval_length,
+            )
+            reps = reps + local_statistic_series(reps, self.local_specs_)
         rng_dilated = (
             np.random.RandomState((self.random_state + 7919) % (2**32))
             if isinstance(self.random_state, (int, np.integer))
@@ -445,8 +466,23 @@ class SharedIntervalTransform:
         n_channels = X.shape[1]
 
         self.intervals_ = []
-        for rep in reps:
+        for r, rep in enumerate(reps):
             m = rep.shape[2]
+            if r >= n_base:
+                # a local-statistic series: fewer random intervals plus the whole
+                # series (PULSAR pools every response map over the whole series)
+                self.intervals_.append(
+                    drcif_random_intervals(
+                        m,
+                        self.local_intervals,
+                        rng_local,
+                        self.min_interval_length,
+                        self.max_interval_prop,
+                        False,
+                    )
+                    + [(0, m, 1)]
+                )
+                continue
             dyadic = dyadic_intervals(m, self.min_interval_length, self.max_depth)
             if self.interval_scheme == "dyadic":
                 # normalise to (start, end, dilation=1)
@@ -524,6 +560,8 @@ class SharedIntervalTransform:
     def transform(self, X):
         """Compute the shared feature matrix, float32, NaN/inf replaced by 0."""
         reps = self._representations(X, fit_periodogram=False)
+        if getattr(self, "local_specs_", None):
+            reps = reps + local_statistic_series(reps, self.local_specs_)
 
         cols = []
         for rep, intervals in zip(reps, self.intervals_):
@@ -573,6 +611,59 @@ class SharedIntervalTransform:
                 )
                 reps.append(np.asarray(per))
         return reps
+
+
+PULSAR_WINDOWS = (7, 9, 11)
+PULSAR_STATISTICS = ("mean", "stdev", "slope", "min", "max", "iqr", "median")
+
+
+def sample_local_specs(lengths, k, rng, min_positions=6, max_dilation=16):
+    """Sample k PULSAR receptive fields per representation, without replacement.
+
+    Candidates are PULSAR's (window, power-of-two dilation) configurations for each
+    representation length, crossed with its seven local statistics, keeping those
+    whose response map has at least min_positions positions. Returns a list of
+    (representation_index, window, dilation, statistic) tuples.
+    """
+    from tsml_eval._wip.classification._pulsar import (
+        _generate_interval_configurations,
+    )
+
+    specs = []
+    for r, m in enumerate(lengths):
+        candidates = [
+            (r, w, d, stat)
+            for w, d in _generate_interval_configurations(
+                m, PULSAR_WINDOWS, max_dilation
+            )
+            if m - (w - 1) * d >= min_positions
+            for stat in PULSAR_STATISTICS
+        ]
+        if not candidates:
+            continue
+        chosen = rng.choice(len(candidates), min(k, len(candidates)), replace=False)
+        specs += [candidates[i] for i in sorted(chosen)]
+    return specs
+
+
+def local_statistic_series(reps, specs):
+    """PULSAR response maps: one local statistic over a sliding dilated window.
+
+    For each (representation_index, window, dilation, statistic) spec, the series
+    of that statistic at every valid window position, per channel, using PULSAR's
+    own code. Returns a list of 3D arrays (n_cases, n_channels, n_positions).
+    """
+    from tsml_eval._wip.classification._pulsar import _response_map
+
+    out = []
+    for r, w, d, stat in specs:
+        rep = np.asarray(reps[r], dtype=np.float32)
+        chans = [
+            _response_map(np.ascontiguousarray(rep[:, c, :]), w, d, (stat,))
+            for c in range(rep.shape[1])
+        ]
+        out.append(np.concatenate(chans, axis=1).astype(np.float64))
+    return out
 
 
 def hilbert_transform_3d(X):

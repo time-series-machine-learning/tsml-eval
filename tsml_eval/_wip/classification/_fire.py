@@ -96,6 +96,11 @@ class FIRE(SharedDrCIF):
         calibration when every class has at least 5 cases (a single fit with
         prefit calibration otherwise), Ridge on standardised features. Use with
         ``n_estimators=50`` for PULSAR's forest.
+    local_series : int, default=0
+        Receptive fields: per representation, sample this many PULSAR local
+        statistic series (window 7, 9 or 11, dilation 1 to 16, one of PULSAR's 7
+        statistics) and add each as a representation with 32 random intervals
+        plus the whole series.
     random_state : int, RandomState instance or None, default=None
         Seed for the intervals and heads.
     n_jobs : int, default=1
@@ -120,6 +125,7 @@ class FIRE(SharedDrCIF):
         wide_dilated_intervals=False,
         dyadic_partitions=False,
         pulsar_head=False,
+        local_series=0,
         random_state=None,
         n_jobs=1,
     ):
@@ -129,6 +135,7 @@ class FIRE(SharedDrCIF):
         self.wide_dilated_intervals = wide_dilated_intervals
         self.dyadic_partitions = dyadic_partitions
         self.pulsar_head = pulsar_head
+        self.local_series = local_series
         super().__init__(
             features=features,
             interval_scheme="random",
@@ -209,6 +216,7 @@ class FIRE(SharedDrCIF):
             dilated_intervals=self.dilated_intervals,
             wide_dilated_intervals=self.wide_dilated_intervals,
             dyadic_partitions=self.dyadic_partitions,
+            local_series=self.local_series,
             random_state=self.random_state,
         )
         X_t = self._transformer.fit_transform(X)

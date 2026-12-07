@@ -68,6 +68,7 @@ class FIREFisher(FIRE):
         wide_dilated_intervals=False,
         dyadic_partitions=False,
         pulsar_head=False,
+        local_series=0,
         random_state=None,
         n_jobs=1,
     ):
@@ -89,6 +90,7 @@ class FIREFisher(FIRE):
             wide_dilated_intervals=wide_dilated_intervals,
             dyadic_partitions=dyadic_partitions,
             pulsar_head=pulsar_head,
+            local_series=local_series,
             random_state=random_state,
             n_jobs=n_jobs,
         )
