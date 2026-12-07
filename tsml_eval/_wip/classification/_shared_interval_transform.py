@@ -199,7 +199,13 @@ def drcif_random_intervals(
 
 
 def dilated_intervals(
-    m, n, rng, min_interval_length=3, max_interval_prop=0.5, max_dilation=16
+    m,
+    n,
+    rng,
+    min_interval_length=3,
+    max_interval_prop=0.5,
+    max_dilation=16,
+    min_dilation=2,
 ):
     """Random dilated intervals with PULSAR's power-of-two dilations.
 
@@ -214,7 +220,7 @@ def dilated_intervals(
     dils = [
         2**k
         for k in range(1, int(np.log2(max(max_dilation, 1))) + 1)
-        if (min_l - 1) * 2**k + 1 <= m
+        if 2**k >= min_dilation and (min_l - 1) * 2**k + 1 <= m
     ]
     if not dils:
         return []
@@ -227,6 +233,23 @@ def dilated_intervals(
         span = (length - 1) * d + 1
         start = rng.randint(0, m - span + 1)
         intervals.append((start, start + span, d))
+    return intervals
+
+
+def dyadic_partitions(m, min_interval_length=3, max_depth=4):
+    """PULSAR-style fixed dyadic partitions, depths 1 to max_depth, no half shift.
+
+    Depth d tiles the series with 2**d equal-width intervals (the last absorbs the
+    remainder). Depth 0, the whole series, is left to ``whole_series``. Stops when
+    intervals would be shorter than min_interval_length. Returns (start, end, 1).
+    """
+    intervals = []
+    for d in range(1, max_depth + 1):
+        k = 2**d
+        if m // k < min_interval_length:
+            break
+        edges = [i * m // k for i in range(k)] + [m]
+        intervals += [(edges[i], edges[i + 1], 1) for i in range(k)]
     return intervals
 
 
@@ -328,9 +351,15 @@ class SharedIntervalTransform:
         whole_series=False,
         dilated_intervals=False,
         max_dilation=16,
+        wide_dilated_intervals=False,
+        dyadic_partitions=False,
+        partition_depth=4,
         random_state=None,
     ):
         self.whole_series = whole_series
+        self.wide_dilated_intervals = wide_dilated_intervals
+        self.dyadic_partitions = dyadic_partitions
+        self.partition_depth = partition_depth
         self.dilated_intervals = dilated_intervals
         self.max_dilation = max_dilation
         if features not in ("drcif29", "union35", "minimal"):
@@ -408,6 +437,11 @@ class SharedIntervalTransform:
             if isinstance(self.random_state, (int, np.integer))
             else check_random_state(self.random_state)
         )
+        rng_wide = (
+            np.random.RandomState((self.random_state + 15485863) % (2**32))
+            if isinstance(self.random_state, (int, np.integer))
+            else check_random_state(self.random_state)
+        )
         n_channels = X.shape[1]
 
         self.intervals_ = []
@@ -452,6 +486,23 @@ class SharedIntervalTransform:
                     self.min_interval_length,
                     self.max_interval_prop,
                     self.max_dilation,
+                )
+            if self.wide_dilated_intervals:
+                # a further set with dilations above max_dilation (up to 8x), from
+                # its own generator; empty for series too short for any of them
+                self.intervals_[-1] = list(self.intervals_[-1]) + dilated_intervals(
+                    m,
+                    len(dyadic),
+                    rng_wide,
+                    self.min_interval_length,
+                    self.max_interval_prop,
+                    8 * self.max_dilation,
+                    min_dilation=2 * self.max_dilation,
+                )
+            if self.dyadic_partitions:
+                # fixed aligned partitions, as PULSAR pools over (no randomness)
+                self.intervals_[-1] = list(self.intervals_[-1]) + dyadic_partitions(
+                    m, self.min_interval_length, self.partition_depth
                 )
 
         # column layout (univariate mapping): catch22 (eligible) then stats,

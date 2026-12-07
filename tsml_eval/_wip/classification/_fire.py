@@ -85,6 +85,12 @@ class FIRE(SharedDrCIF):
         Add as many dilated intervals as contiguous ones to each representation,
         with PULSAR's power-of-two dilations from 2 to 16; the contiguous intervals
         are unchanged, so this roughly doubles the features.
+    wide_dilated_intervals : bool, default=False
+        Add a further set of dilated intervals with dilations 32 to 128 (those that
+        leave room for ``min_interval_length`` points), from its own generator.
+    dyadic_partitions : bool, default=False
+        Add PULSAR's fixed dyadic partitions, depths 1 to 4 (30 intervals), to each
+        representation, so features are also pooled over aligned regions.
     random_state : int, RandomState instance or None, default=None
         Seed for the intervals and heads.
     n_jobs : int, default=1
@@ -106,12 +112,16 @@ class FIRE(SharedDrCIF):
         class_weight=None,
         whole_series=False,
         dilated_intervals=False,
+        wide_dilated_intervals=False,
+        dyadic_partitions=False,
         random_state=None,
         n_jobs=1,
     ):
         self.heads = heads
         self.whole_series = whole_series
         self.dilated_intervals = dilated_intervals
+        self.wide_dilated_intervals = wide_dilated_intervals
+        self.dyadic_partitions = dyadic_partitions
         super().__init__(
             features=features,
             interval_scheme="random",
@@ -179,6 +189,8 @@ class FIRE(SharedDrCIF):
             representations=self.representations,
             whole_series=self.whole_series,
             dilated_intervals=self.dilated_intervals,
+            wide_dilated_intervals=self.wide_dilated_intervals,
+            dyadic_partitions=self.dyadic_partitions,
             random_state=self.random_state,
         )
         X_t = self._transformer.fit_transform(X)

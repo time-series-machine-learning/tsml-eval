@@ -130,3 +130,50 @@ def test_dilated_intervals_are_added_and_contiguous_ones_unchanged():
         assert len(ib) > len(ia) and all(d > 1 for _, _, d in ib[len(ia) :])
     assert b._transformer.n_features_ > a._transformer.n_features_
     np.testing.assert_allclose(b.predict_proba(X).sum(axis=1), 1.0)
+
+
+def test_wide_dilated_intervals_and_dyadic_partitions():
+    from tsml_eval._wip.classification._shared_interval_transform import (
+        dilated_intervals,
+        dyadic_partitions,
+    )
+
+    rng = np.random.RandomState(0)
+    wide = dilated_intervals(300, 40, rng, max_dilation=128, min_dilation=32)
+    assert wide and all(d in (32, 64, 128) for _, _, d in wide)
+    assert all(e <= 300 and len(range(s, e, d)) >= 3 for s, e, d in wide)
+    assert dilated_intervals(60, 5, rng, max_dilation=128, min_dilation=32) == []
+
+    parts = dyadic_partitions(100, 3, 4)
+    assert len(parts) == 2 + 4 + 8 + 16
+    for k in (2, 4, 8, 16):  # each depth tiles the series exactly
+        level = [p for p in parts if p[0] == 0][{2: 0, 4: 1, 8: 2, 16: 3}[k]]
+        assert level[1] == 100 // k
+    assert len(dyadic_partitions(20, 3, 4)) == 2 + 4  # depth 3 would be too short
+
+    X, y = make_example_3d_numpy(n_cases=20, n_timepoints=150, random_state=0)
+    kw = dict(
+        representations=("base", "hlocal", "periodogram"),
+        whole_series=True,
+        dilated_intervals=True,
+        max_interval_depth=2,
+        n_estimators=5,
+        random_state=0,
+    )
+    a = FIRE(**kw).fit(X, y)
+    for extra in ("wide_dilated_intervals", "dyadic_partitions"):
+        b = FIRE(**{extra: True}, **kw).fit(X, y)
+        for ia, ib in zip(a._transformer.intervals_, b._transformer.intervals_):
+            assert list(ib[: len(ia)]) == list(ia)  # earlier sets unchanged
+        assert b._transformer.n_features_ > a._transformer.n_features_
+        np.testing.assert_allclose(b.predict_proba(X).sum(axis=1), 1.0)
+
+
+def test_fire_fisher_names_for_wide_dilation_and_partitions():
+    from tsml_eval.experiments import get_classifier_by_name
+
+    c = get_classifier_by_name("fire-fisher-60-w-d-wd-r-base+hlocal+periodogram")
+    assert c.wide_dilated_intervals and not c.dyadic_partitions and c.dilated_intervals
+    c = get_classifier_by_name("fire-fisher-60-w-d-p-r-base+hlocal+periodogram")
+    assert c.dyadic_partitions and not c.wide_dilated_intervals
+    assert c.representations == ("base", "hlocal", "periodogram")
