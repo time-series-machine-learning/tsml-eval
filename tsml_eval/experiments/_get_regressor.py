@@ -168,7 +168,7 @@ def get_regressor_by_name(
         return _set_regressor_vector(
             r, random_state, n_jobs, fit_contract, checkpoint, kwargs
         )
-    elif r.startswith("fire2-"):
+    elif r.startswith("fire2-") or r.startswith("fire2full"):
         return _set_regressor_fire(r, random_state, n_jobs, kwargs)
     else:
         raise ValueError(f"UNKNOWN REGRESSOR: {r} in get_regressor_by_name")
@@ -408,10 +408,14 @@ def _set_regressor_hybrid(r, random_state, n_jobs, fit_contract, checkpoint, kwa
 
 def _set_regressor_fire(r, random_state, n_jobs, kwargs):
     # FIRE rebuilt (tsml_eval/_wip/fire): "fire2" uses every representation,
-    # "fire2-base+diff1+henv" the representations named after the dash
-    if r == "fire2" or r == "fire2regressor" or r.startswith("fire2-"):
+    # "fire2-base+diff1+henv" the representations named after the dash; "fire2full"
+    # and "fire2full-..." predict with a forest refitted on all cases (refit_full)
+    if r == "fire2" or r == "fire2regressor" or r.startswith(("fire2-", "fire2full")):
         from tsml_eval._wip.fire import FIRE2Regressor
 
+        if r.startswith("fire2full"):
+            kwargs = {"refit_full": True, **kwargs}
+            r = "fire2" + r[9:]
         if r.startswith("fire2-"):
             from tsml_eval._wip.fire._fire import check_module_name
 

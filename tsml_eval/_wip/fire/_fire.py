@@ -104,11 +104,17 @@ class _FIRE2Mixin:
         for name in self.representations:
             module = _make_module(name, self)
             features = module.fit(X, rng)
-            est = self._make_estimator(int(rng.integers(np.iinfo(np.int32).max)))
+            seed = int(rng.integers(np.iinfo(np.int32).max))
+            est = self._make_estimator(seed)
             est.fit(features, y)
+            oob.append(self._oob(est))
+            if self.refit_full:
+                # the bagged forest only supplies the OOB estimate; predict with a
+                # forest on every case (seed derived, so the rng stream is unchanged)
+                est = self._make_estimator((seed + 1) % np.iinfo(np.int32).max, False)
+                est.fit(features, y)
             module.estimator = est
             self.modules_.append(module)
-            oob.append(self._oob(est))
         self.module_scores_ = np.array([self._score(o, y) for o in oob])
         self.module_weights_ = self._weights(self.module_scores_)
         self._train_oob = oob
@@ -145,6 +151,10 @@ class FIRE2Classifier(_FIRE2Mixin, BaseClassifier):
         Channels per interval in the "cov" module (all if there are no more).
     embed_dim : int, default=8
         Time-delay embedding dimension the "cov" module uses for univariate series.
+    refit_full : bool, default=False
+        If True, each module fits twice: a bagged forest for the OOB estimate (the
+        weights and the train estimate) and a forest on all cases, without
+        bootstrapping, that makes the predictions.
     random_state : int or None, default=None
     n_jobs : int, default=1
         Threads for each module's forest.
@@ -168,9 +178,11 @@ class FIRE2Classifier(_FIRE2Mixin, BaseClassifier):
         alpha=4,
         max_channels=8,
         embed_dim=8,
+        refit_full=False,
         random_state=None,
         n_jobs=1,
     ):
+        self.refit_full = refit_full
         self.max_channels = max_channels
         self.embed_dim = embed_dim
         self.representations = representations
@@ -184,13 +196,13 @@ class FIRE2Classifier(_FIRE2Mixin, BaseClassifier):
         self.n_jobs = n_jobs
         super().__init__()
 
-    def _make_estimator(self, seed):
+    def _make_estimator(self, seed, bootstrap=True):
         return ExtraTreesClassifier(
             n_estimators=self.n_estimators,
             max_features=self.max_features,
             criterion="entropy",
-            bootstrap=True,
-            oob_score=True,
+            bootstrap=bootstrap,
+            oob_score=bootstrap,
             n_jobs=self._n_jobs,
             random_state=seed,
         )
@@ -271,9 +283,11 @@ class FIRE2Regressor(_FIRE2Mixin, BaseRegressor):
         alpha=4,
         max_channels=8,
         embed_dim=8,
+        refit_full=False,
         random_state=None,
         n_jobs=1,
     ):
+        self.refit_full = refit_full
         self.max_channels = max_channels
         self.embed_dim = embed_dim
         self.representations = representations
@@ -287,12 +301,12 @@ class FIRE2Regressor(_FIRE2Mixin, BaseRegressor):
         self.n_jobs = n_jobs
         super().__init__()
 
-    def _make_estimator(self, seed):
+    def _make_estimator(self, seed, bootstrap=True):
         return ExtraTreesRegressor(
             n_estimators=self.n_estimators,
             max_features=self.max_features,
-            bootstrap=True,
-            oob_score=True,
+            bootstrap=bootstrap,
+            oob_score=bootstrap,
             n_jobs=self._n_jobs,
             random_state=seed,
         )

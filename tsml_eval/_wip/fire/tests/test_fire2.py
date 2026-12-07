@@ -133,3 +133,32 @@ def test_unknown_representation():
     X, y = make_example_3d_numpy(n_cases=10, n_timepoints=20)
     with pytest.raises(ValueError, match="Unknown representation"):
         FIRE2Classifier(representations=("base", "bogus"), **SMALL).fit(X, y)
+
+
+def test_refit_full_keeps_oob_and_predicts_with_full_forest():
+    X, y = make_example_3d_numpy(n_cases=20, n_channels=1, n_timepoints=30)
+    kw = dict(representations=("base", "diff1"), n_intervals=5, n_estimators=10)
+    bag = FIRE2Classifier(random_state=0, **kw).fit(X, y)
+    full = FIRE2Classifier(refit_full=True, random_state=0, **kw).fit(X, y)
+    # same intervals and bagged forests, so the same weights and train estimate
+    np.testing.assert_array_equal(bag.module_weights_, full.module_weights_)
+    for a, b in zip(bag.modules_, full.modules_):
+        np.testing.assert_array_equal(a.intervals, b.intervals)
+        assert b.estimator.bootstrap is False and a.estimator.bootstrap is True
+    np.testing.assert_allclose(
+        FIRE2Classifier(random_state=0, **kw).fit_predict_proba(X, y),
+        FIRE2Classifier(refit_full=True, random_state=0, **kw).fit_predict_proba(X, y),
+    )
+    np.testing.assert_allclose(full.predict_proba(X).sum(axis=1), 1.0)
+
+
+def test_refit_full_regressor():
+    X, y = make_example_3d_numpy(
+        n_cases=20, n_channels=2, n_timepoints=30, regression_target=True
+    )
+    reg = FIRE2Regressor(
+        refit_full=True, n_intervals=5, n_estimators=10, random_state=0,
+        representations=("base", "cov"),
+    ).fit(X, y)
+    assert np.isfinite(reg.predict(X)).all()
+    assert all(m.estimator.bootstrap is False for m in reg.modules_)

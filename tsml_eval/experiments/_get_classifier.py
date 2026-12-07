@@ -365,7 +365,7 @@ def get_classifier_by_name(
         return _set_classifier_neuro_by_class_name(
             c.removeprefix("neuro:"), random_state, n_jobs, kwargs
         )
-    elif c.startswith("fire2-"):
+    elif c.startswith("fire2-") or c.startswith("fire2full"):
         return _set_classifier_fire(c, random_state, n_jobs, kwargs)
     else:
         raise ValueError(f"UNKNOWN CLASSIFIER: {c} in get_classifier_by_name")
@@ -1229,10 +1229,14 @@ def _set_classifier_hybrid(c, random_state, n_jobs, fit_contract, checkpoint, kw
 
 def _set_classifier_fire(c, random_state, n_jobs, kwargs):
     # FIRE rebuilt (tsml_eval/_wip/fire): "fire2" uses every representation,
-    # "fire2-base+diff1+henv" the representations named after the dash
-    if c == "fire2" or c == "fire2classifier" or c.startswith("fire2-"):
+    # "fire2-base+diff1+henv" the representations named after the dash; "fire2full"
+    # and "fire2full-..." predict with a forest refitted on all cases (refit_full)
+    if c == "fire2" or c == "fire2classifier" or c.startswith(("fire2-", "fire2full")):
         from tsml_eval._wip.fire import FIRE2Classifier
 
+        if c.startswith("fire2full"):
+            kwargs = {"refit_full": True, **kwargs}
+            c = "fire2" + c[9:]
         if c.startswith("fire2-"):
             from tsml_eval._wip.fire._fire import check_module_name
 

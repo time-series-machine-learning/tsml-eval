@@ -1,0 +1,36 @@
+# FIRE rebuilt: fit twice (7 Dec 2026). Each module keeps its bagged forest for the
+# OOB weights and train estimate, and predicts with a second forest fitted on every
+# case without bootstrapping (refit_full=True, the "FIRE2full" names). Intervals and
+# bagged forests are identical to the FIRE2-... arms of fire2-reps and fire2-cov, so
+# any difference is the predicting forest. Motivation: the FIRE2 control was 1.5
+# points below July FIRE on UCR 142.
+#
+# Development run: 142 UCR problems, resample 0 only.
+#
+#   python tsml_slurm.py check experiments/iridis6_fire2_refit_ucr.toml
+#   python tsml_slurm.py start experiments/iridis6_fire2_refit_ucr.toml
+
+[experiment]
+name = "fire2-refit-ucr142"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+branch = "ajb/fire"
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+
+results_dir = "{home}/Results/FIRE/UCR142"
+resamples = [0]
+smallest_datasets_first = true
+max_attempts = 2
+
+[estimators]
+Experimental = [
+    "FIRE2full-base+diff1+pgram",      # vs FIRE2-base+diff1+pgram
+    "FIRE2full-base+diff1+pgram+cov",  # vs FIRE2-base+diff1+pgram+cov
+    "FIRE2full",                       # vs FIRE2 (six representations)
+]
+
+[slurm]
+max_jobs = 1
+
