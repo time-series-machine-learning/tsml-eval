@@ -293,8 +293,10 @@ class SharedIntervalTransform:
         representations=("base", "diff1", "periodogram"),
         fixed_lengths=(9, 16, 32),
         feature_thresholds=None,
+        whole_series=False,
         random_state=None,
     ):
+        self.whole_series = whole_series
         if features not in ("drcif29", "union35", "minimal"):
             raise ValueError(f"Unknown features input: {features}")
         if interval_scheme not in ("dyadic", "random", "fixed"):
@@ -386,6 +388,11 @@ class SharedIntervalTransform:
                         self.dilation,
                     )
                 )
+            if self.whole_series:
+                # one extra interval over the whole representation, drawn after the
+                # random ones so they are unchanged (random intervals stop at
+                # max_interval_prop, so the whole series is otherwise never seen)
+                self.intervals_[-1] = list(self.intervals_[-1]) + [(0, m, 1)]
 
         # column layout (univariate mapping): catch22 (eligible) then stats,
         # per interval, per representation. length is the interval point count.

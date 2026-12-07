@@ -58,3 +58,30 @@ def test_fire_with_hilbert_representations():
         random_state=0,
     )
     np.testing.assert_allclose(clf.fit(X, y).predict_proba(X).sum(axis=1), 1.0)
+
+
+def test_whole_series_adds_one_interval_and_keeps_the_random_ones():
+    X, y = make_example_3d_numpy(n_cases=20, n_timepoints=40, random_state=0)
+    kw = dict(
+        representations=("base", "hlocal", "periodogram"),
+        max_interval_depth=2,
+        n_estimators=5,
+        random_state=0,
+    )
+    a = FIRE(**kw).fit(X, y)
+    b = FIRE(whole_series=True, **kw).fit(X, y)
+    lengths = [
+        r.shape[2] for r in b._transformer._representations(X, fit_periodogram=False)
+    ]
+    for ia, ib, m in zip(a._transformer.intervals_, b._transformer.intervals_, lengths):
+        assert list(ib[:-1]) == list(ia)
+        assert ib[-1] == (0, m, 1)
+    np.testing.assert_allclose(b.predict_proba(X).sum(axis=1), 1.0)
+
+
+def test_fisher_with_whole_series():
+    X, y = make_example_3d_numpy(n_cases=20, n_timepoints=40, random_state=0)
+    clf = FIREFisher(
+        60, whole_series=True, max_interval_depth=2, n_estimators=5, random_state=0
+    )
+    np.testing.assert_allclose(clf.fit(X, y).predict_proba(X).sum(axis=1), 1.0)

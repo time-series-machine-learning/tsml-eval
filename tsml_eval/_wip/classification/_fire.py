@@ -78,6 +78,9 @@ class FIRE(SharedDrCIF):
         train estimate uses the ExtraTrees head only, not the full ensemble).
     class_weight : dict, "balanced", "balanced_subsample" or None, default=None
         Class weights for the heads.
+    whole_series : bool, default=False
+        Add one interval covering the whole of each representation to the random
+        ones, which never exceed ``max_interval_prop`` of the length.
     random_state : int, RandomState instance or None, default=None
         Seed for the intervals and heads.
     n_jobs : int, default=1
@@ -97,10 +100,12 @@ class FIRE(SharedDrCIF):
         max_features=0.1,
         train_estimate=False,
         class_weight=None,
+        whole_series=False,
         random_state=None,
         n_jobs=1,
     ):
         self.heads = heads
+        self.whole_series = whole_series
         super().__init__(
             features=features,
             interval_scheme="random",
@@ -166,6 +171,7 @@ class FIRE(SharedDrCIF):
             banded=True,
             dilation=False,
             representations=self.representations,
+            whole_series=self.whole_series,
             random_state=self.random_state,
         )
         X_t = self._transformer.fit_transform(X)
