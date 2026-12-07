@@ -229,6 +229,7 @@ interval_based_classifiers = [
     ["fire-cal", "firecalibrated"],
     "fire-cal-et",
     "fire-cal-ridge",
+    ["fire2", "fire2classifier"],
 ]
 other_classifiers = [
     ["dummyclassifier", "dummy", "dummyclassifier-aeon"],
@@ -364,6 +365,8 @@ def get_classifier_by_name(
         return _set_classifier_neuro_by_class_name(
             c.removeprefix("neuro:"), random_state, n_jobs, kwargs
         )
+    elif c.startswith("fire2-"):
+        return _set_classifier_fire(c, random_state, n_jobs, kwargs)
     else:
         raise ValueError(f"UNKNOWN CLASSIFIER: {c} in get_classifier_by_name")
 
@@ -1225,6 +1228,19 @@ def _set_classifier_hybrid(c, random_state, n_jobs, fit_contract, checkpoint, kw
 
 
 def _set_classifier_fire(c, random_state, n_jobs, kwargs):
+    # FIRE rebuilt (tsml_eval/_wip/fire): "fire2" uses every representation,
+    # "fire2-base+diff1+henv" the representations named after the dash
+    if c == "fire2" or c == "fire2classifier" or c.startswith("fire2-"):
+        from tsml_eval._wip.fire import FIRE2Classifier
+
+        if c.startswith("fire2-"):
+            from tsml_eval._wip.fire._representations import make_representation
+
+            reps = tuple(c[6:].split("+"))
+            for rep in reps:
+                make_representation(rep)  # fail on a typo before any job runs
+            kwargs = {"representations": reps, **kwargs}
+        return FIRE2Classifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
     # July FIRE (copied unchanged from ajb/drcif) and its calibrated-head variants
     if c == "fire":
         from tsml_eval._wip.classification import FIRE

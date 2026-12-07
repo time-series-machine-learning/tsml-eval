@@ -66,6 +66,7 @@ interval_based_regressors = [
     ["fire", "fireregressor"],
     "fire-et",
     ["fire-clip", "fireregressorclipped"],
+    ["fire2", "fire2regressor"],
 ]
 other_regressors = [
     ["dummyregressor", "dummy", "dummyregressor-aeon"],
@@ -167,6 +168,8 @@ def get_regressor_by_name(
         return _set_regressor_vector(
             r, random_state, n_jobs, fit_contract, checkpoint, kwargs
         )
+    elif r.startswith("fire2-"):
+        return _set_regressor_fire(r, random_state, n_jobs, kwargs)
     else:
         raise ValueError(f"UNKNOWN REGRESSOR: {r} in get_regressor_by_name")
 
@@ -404,6 +407,19 @@ def _set_regressor_hybrid(r, random_state, n_jobs, fit_contract, checkpoint, kwa
 
 
 def _set_regressor_fire(r, random_state, n_jobs, kwargs):
+    # FIRE rebuilt (tsml_eval/_wip/fire): "fire2" uses every representation,
+    # "fire2-base+diff1+henv" the representations named after the dash
+    if r == "fire2" or r == "fire2regressor" or r.startswith("fire2-"):
+        from tsml_eval._wip.fire import FIRE2Regressor
+
+        if r.startswith("fire2-"):
+            from tsml_eval._wip.fire._representations import make_representation
+
+            reps = tuple(r[6:].split("+"))
+            for rep in reps:
+                make_representation(rep)  # fail on a typo before any job runs
+            kwargs = {"representations": reps, **kwargs}
+        return FIRE2Regressor(random_state=random_state, n_jobs=n_jobs, **kwargs)
     # July FIRERegressor (copied unchanged from ajb/drcif) and the clipped-Ridge variant
     if r == "fire" or r == "fireregressor":
         from tsml_eval._wip.regression import FIRERegressor
