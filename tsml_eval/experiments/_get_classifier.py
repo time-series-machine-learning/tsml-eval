@@ -1288,7 +1288,7 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
 
         whole = c.startswith("fire-w-")
         reps = tuple(c.split("-r-", 1)[1].split("+"))
-        valid = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal")
+        valid = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal", "ar")
         for rep in reps:
             if rep not in valid:  # fail on a typo before any job runs
                 raise ValueError(f"Unknown representation {rep!r}, valid: {valid}")
@@ -1313,7 +1313,7 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
             kwargs = {"whole_series": True, **kwargs}
         if m[4]:
             reps = tuple(m[4].split("+"))
-            valid = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal")
+            valid = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal", "ar")
             for rep in reps:
                 if rep not in valid:  # fail on a typo before any job runs
                     raise ValueError(f"Unknown representation {rep!r}, valid: {valid}")

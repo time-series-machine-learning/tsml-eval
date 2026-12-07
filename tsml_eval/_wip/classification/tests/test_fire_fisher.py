@@ -85,3 +85,20 @@ def test_fisher_with_whole_series():
         60, whole_series=True, max_interval_depth=2, n_estimators=5, random_state=0
     )
     np.testing.assert_allclose(clf.fit(X, y).predict_proba(X).sum(axis=1), 1.0)
+
+
+def test_ar_representation_is_pulsars_order():
+    from tsml_eval._wip.classification._shared_interval_transform import (
+        ar_coefficients_3d,
+    )
+
+    X, y = make_example_3d_numpy(n_cases=20, n_timepoints=150, random_state=0)
+    A = ar_coefficients_3d(X)
+    assert A.shape == (20, 1, 13) and np.isfinite(A).all()
+    clf = FIRE(
+        representations=("base", "hlocal", "ar"),
+        max_interval_depth=2,
+        n_estimators=5,
+        random_state=0,
+    )
+    np.testing.assert_allclose(clf.fit(X, y).predict_proba(X).sum(axis=1), 1.0)

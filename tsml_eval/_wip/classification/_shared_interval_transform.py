@@ -301,7 +301,15 @@ class SharedIntervalTransform:
             raise ValueError(f"Unknown features input: {features}")
         if interval_scheme not in ("dyadic", "random", "fixed"):
             raise ValueError(f"Unknown interval_scheme input: {interval_scheme}")
-        valid_reps = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal")
+        valid_reps = (
+            "base",
+            "diff1",
+            "diff2",
+            "periodogram",
+            "hilbert",
+            "hlocal",
+            "ar",
+        )
         for rep in representations:
             if rep not in valid_reps:
                 raise ValueError(
@@ -452,6 +460,8 @@ class SharedIntervalTransform:
                 reps.append(hilbert_transform_3d(X))
             elif name == "hlocal":
                 reps.append(local_hilbert_3d(X))
+            elif name == "ar":
+                reps.append(ar_coefficients_3d(X))
             elif name == "periodogram":
                 per = (
                     self._periodogram.fit_transform(X)
@@ -491,3 +501,26 @@ def local_hilbert_3d(X, half_width=16):
     # y[t] = sum_n kernel[n] x[t - n], a true convolution, then the -H sign
     windows = sliding_window_view(padded, n.size, axis=2)[:, :, : X.shape[2], :]
     return -(windows @ kernel[::-1])
+
+
+def _pulsar_ar_order(X):
+    """PULSAR's (and R-STSF's) AR order, 12 (m / 100) ** 0.25."""
+    return int(12 * (X.shape[-1] / 100.0) ** 0.25)
+
+
+def ar_coefficients_3d(X):
+    """Per-case AR coefficients as a short series, as in PULSAR and R-STSF.
+
+    Each case and channel is replaced by the coefficients of its own AR model
+    (aeon's ARCoefficientTransformer, Burg), of order 12 (m / 100) ** 0.25, so a
+    length-150 series becomes 13 values. Unlike the pooled AR residuals of FIRE2,
+    the model is fitted to each case separately.
+    """
+    from aeon.transformations.collection import ARCoefficientTransformer
+
+    return np.asarray(
+        ARCoefficientTransformer(
+            order=_pulsar_ar_order, replace_nan=True
+        ).fit_transform(np.asarray(X, dtype=np.float64)),
+        dtype=np.float64,
+    )
