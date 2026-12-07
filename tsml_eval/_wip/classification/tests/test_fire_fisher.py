@@ -186,6 +186,9 @@ def test_pulsar_head_matches_pulsar_calibration():
 
     c = get_classifier_by_name("fire-fisher-60-w-d-ph-r-base+hlocal+periodogram")
     assert c.pulsar_head and c.n_estimators == 50 and c.dilated_intervals
+    c = get_classifier_by_name("fire-fisher-60-w-d-ph200-r-base+hlocal+periodogram")
+    assert c.pulsar_head and c.n_estimators == 200
+    assert c.representations == ("base", "hlocal", "periodogram")
 
     X, y = make_example_3d_numpy(n_cases=20, n_timepoints=60, random_state=0)
     clf = FIRE(
