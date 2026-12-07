@@ -369,7 +369,7 @@ def get_classifier_by_name(
         return _set_classifier_neuro_by_class_name(
             c.removeprefix("neuro:"), random_state, n_jobs, kwargs
         )
-    elif c.startswith(("fire2-", "fire2full", "fire2joint", "fire-r-")):
+    elif c.startswith(("fire2-", "fire2full", "fire2joint", "fire-r-", "fire-fisher-")):
         return _set_classifier_fire(c, random_state, n_jobs, kwargs)
     else:
         raise ValueError(f"UNKNOWN CLASSIFIER: {c} in get_classifier_by_name")
@@ -1293,12 +1293,27 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
             representations=reps, random_state=random_state, n_jobs=n_jobs, **kwargs
         )
     # July FIRE with PULSAR's Fisher selection; the suffix is the percentage kept
+    # "fire-fisher[-<pct>][-et][-r-<rep>+<rep>]": percentage kept (default 40),
+    # ExtraTrees head only, and July FIRE's representations
     elif c == "fire-fisher" or c.startswith("fire-fisher-"):
+        import re
+
         from tsml_eval._wip.classification._fire_fisher import FIREFisher
 
-        pct = 40 if c == "fire-fisher" else float(c[len("fire-fisher-") :])
+        m = re.fullmatch(r"fire-fisher(?:-(\d+(?:\.\d+)?))?(-et)?(?:-r-(.+))?", c)
+        if m is None:
+            raise ValueError(f"UNKNOWN CLASSIFIER: {c}")
+        if m[3]:
+            reps = tuple(m[3].split("+"))
+            valid = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal")
+            for rep in reps:
+                if rep not in valid:  # fail on a typo before any job runs
+                    raise ValueError(f"Unknown representation {rep!r}, valid: {valid}")
+            kwargs = {"representations": reps, **kwargs}
+        if m[2]:
+            kwargs = {"heads": ("extratrees",), **kwargs}
         return FIREFisher(
-            feature_selection_percentage=pct,
+            feature_selection_percentage=float(m[1]) if m[1] else 40,
             random_state=random_state,
             n_jobs=n_jobs,
             **kwargs,
