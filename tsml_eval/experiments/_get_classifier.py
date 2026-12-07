@@ -1302,16 +1302,17 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
             n_jobs=n_jobs,
             **kwargs,
         )
-    # "fire-fisher[-<pct>][-et][-w][-d][-wd][-p][-r-<rep>+<rep>]": percentage kept
+    # "fire-fisher[-<pct>][-et][-w][-d][-wd][-p][-ph][-r-<rep>+<rep>]": percentage kept
     # (default 40), ExtraTrees head only, whole-series interval, dilated intervals,
-    # wide (32 to 128) dilated intervals, dyadic partitions, and representations
+    # wide (32 to 128) dilated intervals, dyadic partitions, PULSAR's heads, and
+    # representations
     elif c == "fire-fisher" or c.startswith("fire-fisher-"):
         import re
 
         from tsml_eval._wip.classification._fire_fisher import FIREFisher
 
         m = re.fullmatch(
-            r"fire-fisher(?:-(\d+(?:\.\d+)?))?(-et)?(-w)?(-d)?(-wd)?(-p)?(?:-r-(.+))?", c
+            r"fire-fisher(?:-(\d+(?:\.\d+)?))?(-et)?(-w)?(-d)?(-wd)?(-p)?(-ph)?(?:-r-(.+))?", c
         )
         if m is None:
             raise ValueError(f"UNKNOWN CLASSIFIER: {c}")
@@ -1324,7 +1325,10 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
         if m[6]:
             kwargs = {"dyadic_partitions": True, **kwargs}
         if m[7]:
-            reps = tuple(m[7].split("+"))
+            # PULSAR's heads: 50 trees, 5-fold sigmoid calibration of both heads
+            kwargs = {"pulsar_head": True, "n_estimators": 50, **kwargs}
+        if m[8]:
+            reps = tuple(m[8].split("+"))
             valid = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal", "ar")
             for rep in reps:
                 if rep not in valid:  # fail on a typo before any job runs

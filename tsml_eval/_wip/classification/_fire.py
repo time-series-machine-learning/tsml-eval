@@ -91,6 +91,11 @@ class FIRE(SharedDrCIF):
     dyadic_partitions : bool, default=False
         Add PULSAR's fixed dyadic partitions, depths 1 to 4 (30 intervals), to each
         representation, so features are also pooled over aligned regions.
+    pulsar_head : bool, default=False
+        Fit each head exactly as PULSAR does: wrapped in 5-fold sigmoid
+        calibration when every class has at least 5 cases (a single fit with
+        prefit calibration otherwise), Ridge on standardised features. Use with
+        ``n_estimators=50`` for PULSAR's forest.
     random_state : int, RandomState instance or None, default=None
         Seed for the intervals and heads.
     n_jobs : int, default=1
@@ -114,6 +119,7 @@ class FIRE(SharedDrCIF):
         dilated_intervals=False,
         wide_dilated_intervals=False,
         dyadic_partitions=False,
+        pulsar_head=False,
         random_state=None,
         n_jobs=1,
     ):
@@ -122,6 +128,7 @@ class FIRE(SharedDrCIF):
         self.dilated_intervals = dilated_intervals
         self.wide_dilated_intervals = wide_dilated_intervals
         self.dyadic_partitions = dyadic_partitions
+        self.pulsar_head = pulsar_head
         super().__init__(
             features=features,
             interval_scheme="random",
@@ -144,6 +151,17 @@ class FIRE(SharedDrCIF):
 
     def _fit_head(self, name, Xk, y):
         """Fit one classifier head on the (kept) feature matrix."""
+        if self.pulsar_head:
+            # PULSAR's own head code, so the heads match it exactly
+            from tsml_eval._wip.classification._pulsar import PULSARClassifier
+
+            if name not in _VALID_HEADS:
+                raise ValueError(f"Unknown head '{name}', valid: {_VALID_HEADS}")
+            if name == "ridge":
+                scaler = StandardScaler().fit(Xk)
+                est = PULSARClassifier._fit_classifier(self, name, scaler.transform(Xk), y)
+                return make_pipeline(scaler, est)
+            return PULSARClassifier._fit_classifier(self, name, Xk, y)
         if name == "extratrees":
             est = _clone_estimator(self._default_estimator(), self.random_state)
             est.fit(Xk, y)

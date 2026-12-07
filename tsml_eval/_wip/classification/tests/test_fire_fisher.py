@@ -177,3 +177,38 @@ def test_fire_fisher_names_for_wide_dilation_and_partitions():
     c = get_classifier_by_name("fire-fisher-60-w-d-p-r-base+hlocal+periodogram")
     assert c.dyadic_partitions and not c.wide_dilated_intervals
     assert c.representations == ("base", "hlocal", "periodogram")
+
+
+def test_pulsar_head_matches_pulsar_calibration():
+    from sklearn.calibration import CalibratedClassifierCV
+
+    from tsml_eval.experiments import get_classifier_by_name
+
+    c = get_classifier_by_name("fire-fisher-60-w-d-ph-r-base+hlocal+periodogram")
+    assert c.pulsar_head and c.n_estimators == 50 and c.dilated_intervals
+
+    X, y = make_example_3d_numpy(n_cases=20, n_timepoints=60, random_state=0)
+    clf = FIRE(
+        representations=("base", "hlocal"),
+        max_interval_depth=2,
+        n_estimators=10,
+        pulsar_head=True,
+        random_state=0,
+    ).fit(X, y)
+    et = clf._fit_head("extratrees", clf._transformer.transform(X)[:, :50], y)
+    assert isinstance(et, CalibratedClassifierCV) and len(et.calibrated_classifiers_) == 5
+    np.testing.assert_allclose(clf.predict_proba(X).sum(axis=1), 1.0)
+
+    y_small = y.copy()  # a class with 3 cases: single fit, prefit calibration
+    y_small[:] = 0
+    y_small[:3] = 1
+    np.testing.assert_allclose(
+        FIRE(
+            representations=("base",),
+            max_interval_depth=2,
+            n_estimators=10,
+            pulsar_head=True,
+            random_state=0,
+        ).fit(X, y_small).predict_proba(X).sum(axis=1),
+        1.0,
+    )
