@@ -1234,11 +1234,11 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
         from tsml_eval._wip.fire import FIRE2Classifier
 
         if c.startswith("fire2-"):
-            from tsml_eval._wip.fire._representations import make_representation
+            from tsml_eval._wip.fire._fire import check_module_name
 
             reps = tuple(c[6:].split("+"))
             for rep in reps:
-                make_representation(rep)  # fail on a typo before any job runs
+                check_module_name(rep)  # fail on a typo before any job runs
             kwargs = {"representations": reps, **kwargs}
         return FIRE2Classifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
     # July FIRE (copied unchanged from ajb/drcif) and its calibrated-head variants

@@ -413,11 +413,11 @@ def _set_regressor_fire(r, random_state, n_jobs, kwargs):
         from tsml_eval._wip.fire import FIRE2Regressor
 
         if r.startswith("fire2-"):
-            from tsml_eval._wip.fire._representations import make_representation
+            from tsml_eval._wip.fire._fire import check_module_name
 
             reps = tuple(r[6:].split("+"))
             for rep in reps:
-                make_representation(rep)  # fail on a typo before any job runs
+                check_module_name(rep)  # fail on a typo before any job runs
             kwargs = {"representations": reps, **kwargs}
         return FIRE2Regressor(random_state=random_state, n_jobs=n_jobs, **kwargs)
     # July FIRERegressor (copied unchanged from ajb/drcif) and the clipped-Ridge variant

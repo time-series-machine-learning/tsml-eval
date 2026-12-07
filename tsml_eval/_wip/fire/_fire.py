@@ -8,8 +8,9 @@ modules' probabilities or values. The same out-of-bag predictions, combined with
 same weights, are FIRE's own train estimate.
 
 This is step 1 of the redesign (see DESIGN.md): the module ensemble, with the
-Hilbert and AR-residual representations available alongside DrCIF's three. Feature
-pools and estimators are the same for every module for now.
+Hilbert and AR-residual representations available alongside DrCIF's three, and the
+channel-covariance modules ("cov", "cov_<rep>"; see _covariance.py). The interval
+modules share one feature pool and every module uses bagged ExtraTrees for now.
 """
 
 __maintainer__ = ["TonyBagnall"]
@@ -23,23 +24,65 @@ from aeon.regression.base import BaseRegressor
 from aeon.utils.validation import check_n_jobs
 from sklearn.ensemble import ExtraTreesClassifier, ExtraTreesRegressor
 
+from tsml_eval._wip.fire._covariance import CovarianceModule
 from tsml_eval._wip.fire._features import interval_features, random_intervals
-from tsml_eval._wip.fire._representations import make_representation
+from tsml_eval._wip.fire._representations import REPRESENTATIONS, make_representation
 
 DEFAULT_REPRESENTATIONS = ("base", "diff1", "pgram", "henv", "hfreq", "resid")
 
 
-class _Module:
-    """One representation, its intervals and its fitted estimator."""
+class _IntervalModule:
+    """A representation, its random intervals and the interval statistics."""
 
-    def __init__(self, name, representation, intervals, estimator):
+    def __init__(self, name, n_intervals, min_interval_length, max_interval_prop):
         self.name = name
-        self.representation = representation
-        self.intervals = intervals
-        self.estimator = estimator
+        self.representation = make_representation(name)
+        self.n_intervals = n_intervals
+        self.min_interval_length = min_interval_length
+        self.max_interval_prop = max_interval_prop
+
+    def fit(self, X, rng):
+        X_r = self.representation.fit_transform(X, rng)
+        self.intervals = random_intervals(
+            self.n_intervals,
+            X_r.shape[1],
+            X_r.shape[2],
+            rng,
+            min_length=self.min_interval_length,
+            max_prop=self.max_interval_prop,
+        )
+        return interval_features(X_r, self.intervals)
 
     def features(self, X):
         return interval_features(self.representation.transform(X), self.intervals)
+
+
+# "cov" is the channel-covariance module on the series, "cov_<rep>" on a representation
+MODULE_NAMES = (
+    tuple(REPRESENTATIONS)
+    + ("cov",)
+    + tuple(f"cov_{r}" for r in REPRESENTATIONS if r != "base")
+)
+
+
+def check_module_name(name):
+    """Raise ValueError unless ``name`` is a FIRE module."""
+    if name not in MODULE_NAMES:
+        raise ValueError(f"Unknown representation {name!r}, valid: {list(MODULE_NAMES)}")
+
+
+def _make_module(name, est):
+    if name == "cov" or name.startswith("cov_"):
+        return CovarianceModule(
+            est.n_intervals,
+            representation="base" if name == "cov" else name[4:],
+            max_channels=est.max_channels,
+            embed_dim=est.embed_dim,
+            max_interval_prop=est.max_interval_prop,
+        )
+    return _IntervalModule(
+        name, est.n_intervals, est.min_interval_length, est.max_interval_prop
+    )
 
 
 class _FIRE2Mixin:
@@ -49,7 +92,7 @@ class _FIRE2Mixin:
         if len(self.representations) == 0:
             raise ValueError("representations must not be empty")
         for name in self.representations:
-            make_representation(name)  # raises on unknown names
+            check_module_name(name)
 
     def _fit_modules(self, X, y):
         start = time.time()
@@ -59,20 +102,12 @@ class _FIRE2Mixin:
         self.modules_ = []
         oob = []
         for name in self.representations:
-            rep = make_representation(name)
-            X_r = rep.fit_transform(X, rng)
-            intervals = random_intervals(
-                self.n_intervals,
-                X_r.shape[1],
-                X_r.shape[2],
-                rng,
-                min_length=self.min_interval_length,
-                max_prop=self.max_interval_prop,
-            )
-            features = interval_features(X_r, intervals)
+            module = _make_module(name, self)
+            features = module.fit(X, rng)
             est = self._make_estimator(int(rng.integers(np.iinfo(np.int32).max)))
             est.fit(features, y)
-            self.modules_.append(_Module(name, rep, intervals, est))
+            module.estimator = est
+            self.modules_.append(module)
             oob.append(self._oob(est))
         self.module_scores_ = np.array([self._score(o, y) for o in oob])
         self.module_weights_ = self._weights(self.module_scores_)
@@ -106,6 +141,10 @@ class FIRE2Classifier(_FIRE2Mixin, BaseClassifier):
         Per-split feature fraction of each module's ExtraTrees.
     alpha : float, default=4
         CAWPE exponent: module weight is its OOB accuracy to this power.
+    max_channels : int, default=8
+        Channels per interval in the "cov" module (all if there are no more).
+    embed_dim : int, default=8
+        Time-delay embedding dimension the "cov" module uses for univariate series.
     random_state : int or None, default=None
     n_jobs : int, default=1
         Threads for each module's forest.
@@ -127,9 +166,13 @@ class FIRE2Classifier(_FIRE2Mixin, BaseClassifier):
         n_estimators=200,
         max_features=0.1,
         alpha=4,
+        max_channels=8,
+        embed_dim=8,
         random_state=None,
         n_jobs=1,
     ):
+        self.max_channels = max_channels
+        self.embed_dim = embed_dim
         self.representations = representations
         self.n_intervals = n_intervals
         self.min_interval_length = min_interval_length
@@ -226,9 +269,13 @@ class FIRE2Regressor(_FIRE2Mixin, BaseRegressor):
         n_estimators=200,
         max_features=0.1,
         alpha=4,
+        max_channels=8,
+        embed_dim=8,
         random_state=None,
         n_jobs=1,
     ):
+        self.max_channels = max_channels
+        self.embed_dim = embed_dim
         self.representations = representations
         self.n_intervals = n_intervals
         self.min_interval_length = min_interval_length
