@@ -7,19 +7,22 @@
 # AR model per channel fitted to the concatenated training series (resid), and run
 # each new representation alone. Names are FIRE2-<rep>+<rep>; FIRE2 is all six.
 #
+# Development run: 142 UCR problems (the 112 plus the 30 added for the Bake Off
+# Redux), resample 0 only.
+#
 #   python tsml_slurm.py check experiments/iridis6_fire2_reps_ucr.toml
 #   python tsml_slurm.py start experiments/iridis6_fire2_reps_ucr.toml
 
 [experiment]
-name = "fire2-reps-ucr"
+name = "fire2-reps-ucr142"
 cluster = "iridis6"
 resources = "cpu"
 task = "classification"
 branch = "ajb/fire"
 data_dir = "{home}/Data/UCR"
-datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification112-UCR2018Clean.txt"
-results_dir = "{home}/Results/FIRE/UCR"
-resamples = 30
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/FIRE/UCR142"
+resamples = [0]                     # development runs: one resample
 smallest_datasets_first = true
 max_attempts = 2
 
