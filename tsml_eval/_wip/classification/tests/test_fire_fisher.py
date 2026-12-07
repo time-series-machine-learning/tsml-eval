@@ -33,3 +33,28 @@ def test_hundred_percent_matches_fire():
     a = FIRE(max_interval_depth=2, n_estimators=5, random_state=0).fit(X, y)
     b = FIREFisher(100, max_interval_depth=2, n_estimators=5, random_state=0)
     np.testing.assert_allclose(a.predict_proba(X), b.fit(X, y).predict_proba(X))
+
+
+def test_hilbert_representations_shift_a_cosine_by_90_degrees():
+    from tsml_eval._wip.classification._shared_interval_transform import (
+        hilbert_transform_3d,
+        local_hilbert_3d,
+    )
+
+    t = np.arange(256)
+    x = np.cos(2 * np.pi * 0.1 * t)[None, None, :]
+    target = -np.sin(2 * np.pi * 0.1 * t)
+    for rep in (hilbert_transform_3d(x), local_hilbert_3d(x)):
+        assert rep.shape == x.shape
+        np.testing.assert_allclose(rep[0, 0, 20:-20], target[20:-20], atol=0.03)
+
+
+def test_fire_with_hilbert_representations():
+    X, y = make_example_3d_numpy(n_cases=20, n_timepoints=40, random_state=0)
+    clf = FIRE(
+        representations=("base", "hilbert", "hlocal"),
+        max_interval_depth=2,
+        n_estimators=5,
+        random_state=0,
+    )
+    np.testing.assert_allclose(clf.fit(X, y).predict_proba(X).sum(axis=1), 1.0)

@@ -369,7 +369,7 @@ def get_classifier_by_name(
         return _set_classifier_neuro_by_class_name(
             c.removeprefix("neuro:"), random_state, n_jobs, kwargs
         )
-    elif c.startswith(("fire2-", "fire2full", "fire2joint")):
+    elif c.startswith(("fire2-", "fire2full", "fire2joint", "fire-r-")):
         return _set_classifier_fire(c, random_state, n_jobs, kwargs)
     else:
         raise ValueError(f"UNKNOWN CLASSIFIER: {c} in get_classifier_by_name")
@@ -1279,6 +1279,18 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
 
         return FIRECalibrated(
             heads=("ridge",), random_state=random_state, n_jobs=n_jobs, **kwargs
+        )
+    # July FIRE on chosen representations, e.g. "fire-r-base+hlocal+periodogram"
+    elif c.startswith("fire-r-"):
+        from tsml_eval._wip.classification import FIRE
+
+        reps = tuple(c[len("fire-r-") :].split("+"))
+        valid = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal")
+        for rep in reps:
+            if rep not in valid:  # fail on a typo before any job runs
+                raise ValueError(f"Unknown representation {rep!r}, valid: {valid}")
+        return FIRE(
+            representations=reps, random_state=random_state, n_jobs=n_jobs, **kwargs
         )
     # July FIRE with PULSAR's Fisher selection; the suffix is the percentage kept
     elif c == "fire-fisher" or c.startswith("fire-fisher-"):

@@ -15,6 +15,8 @@ __maintainer__ = ["TonyBagnall"]
 __all__ = ["SharedIntervalTransform", "dyadic_intervals", "drcif_random_intervals"]
 
 import numpy as np
+from numpy.lib.stride_tricks import sliding_window_view
+from scipy.signal import hilbert as _analytic_signal
 from sklearn.utils import check_random_state
 
 from aeon.transformations.collection import PeriodogramTransformer
@@ -297,7 +299,7 @@ class SharedIntervalTransform:
             raise ValueError(f"Unknown features input: {features}")
         if interval_scheme not in ("dyadic", "random", "fixed"):
             raise ValueError(f"Unknown interval_scheme input: {interval_scheme}")
-        valid_reps = ("base", "diff1", "diff2", "periodogram")
+        valid_reps = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal")
         for rep in representations:
             if rep not in valid_reps:
                 raise ValueError(
@@ -439,6 +441,10 @@ class SharedIntervalTransform:
                 reps.append(
                     first_order_differences_3d(first_order_differences_3d(X))
                 )
+            elif name == "hilbert":
+                reps.append(hilbert_transform_3d(X))
+            elif name == "hlocal":
+                reps.append(local_hilbert_3d(X))
             elif name == "periodogram":
                 per = (
                     self._periodogram.fit_transform(X)
@@ -447,3 +453,34 @@ class SharedIntervalTransform:
                 )
                 reps.append(np.asarray(per))
         return reps
+
+
+def hilbert_transform_3d(X):
+    """-H(x) along the last axis: every frequency shifted by 90 degrees.
+
+    The sign convention of KG-MTP, as in Faouzi and Bagnall, "Which input
+    representations help time series classifiers, and why?" (MLJ, under review),
+    where the Hilbert transform is the one added representation that improved all
+    six algorithms studied.
+    """
+    return -np.imag(_analytic_signal(np.asarray(X, dtype=np.float64), axis=-1))
+
+
+def local_hilbert_3d(X, half_width=16):
+    """Local Hilbert filter: 2/(pi n) for odd |n| <= half_width, Hamming-windowed.
+
+    A band-pass 90-degree shift without the whole-series kernel, applied to the
+    edge-padded series so the output keeps the input length. The 33-tap filter of
+    Faouzi and Bagnall beat the full transform for QUANT (+1.68 against +0.53 points
+    over the raw series) and WEASEL 2.0; sign as hilbert_transform_3d.
+    """
+    X = np.asarray(X, dtype=np.float64)
+    n = np.arange(-half_width, half_width + 1)
+    kernel = np.zeros(n.size)
+    odd = n % 2 != 0
+    kernel[odd] = 2.0 / (np.pi * n[odd])
+    kernel *= np.hamming(n.size)
+    padded = np.pad(X, ((0, 0), (0, 0), (half_width, half_width)), mode="edge")
+    # y[t] = sum_n kernel[n] x[t - n], a true convolution, then the -H sign
+    windows = sliding_window_view(padded, n.size, axis=2)[:, :, : X.shape[2], :]
+    return -(windows @ kernel[::-1])

@@ -1,0 +1,37 @@
+# July FIRE + Hilbert representations (7 Dec 2026), from Faouzi and Bagnall, "Which
+# input representations help time series classifiers, and why?" (MLJ, under review):
+# the Hilbert transform -H(x) is the one representation that improved all six
+# algorithms, and a 33-tap Hamming-windowed local filter beat it for QUANT and WEASEL
+# 2.0. FIRE2's henv/hfreq (envelope, instantaneous frequency) are the variants that
+# paper found weaker. Adds each to July FIRE, and tries hlocal in place of diff1.
+# Baselines: July FIRE ("FIRE", fire-heads) and PULSAR (fire-fisher).
+#
+# Multiverse-core, original partition only, PenDigits excluded.
+#
+#   python tsml_slurm.py check experiments/iridis6_fire_hilbert_multiverse.toml
+#   python tsml_slurm.py start experiments/iridis6_fire_hilbert_multiverse.toml
+
+[experiment]
+name = "fire-hilbert-multiverse"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+branch = "ajb/fire"
+data_dir = "{home}/Data/Multiverse"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/MultivariateClassification66-MultiverseMini.txt"
+exclude_datasets = ["PenDigits"]
+results_dir = "{home}/Results/FIRE/Multiverse"
+resamples = [0]
+smallest_datasets_first = true
+max_attempts = 2
+
+[estimators]
+Experimental = [
+    "FIRE-r-base+diff1+periodogram+hilbert",
+    "FIRE-r-base+diff1+periodogram+hlocal",
+    "FIRE-r-base+hlocal+periodogram",  # local filter in place of diff1
+]
+
+[slurm]
+max_jobs = 1
+memory_gb = [8, 16, 32, 64, 128, 256, 620]
