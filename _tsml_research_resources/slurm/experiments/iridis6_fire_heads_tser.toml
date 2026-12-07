@@ -1,0 +1,29 @@
+# FIRE regressor heads on the 63 TSER problems, 30 resamples (7 Dec 2026).
+#
+# The July FIRERegressor averages ExtraTrees with an unbounded RidgeCV, the head
+# pairing that made the PULSAR regressor fail on TSER (R^2 -1.8e12 on
+# BarCrawl6min). FIRE-clip clips the Ridge predictions to the training target
+# range before averaging. FIRE and FIRE-et are the July baselines; none of the
+# three has run on TSER before.
+#
+#   python tsml_slurm.py check experiments/iridis6_fire_heads_tser.toml
+#   python tsml_slurm.py start experiments/iridis6_fire_heads_tser.toml
+
+[experiment]
+name = "fire-heads-tser"
+cluster = "iridis6"
+resources = "cpu"
+task = "regression"
+branch = "ajb/fire"
+data_dir = "{home}/Data/TSER"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/Regression63-MonashExtendedClean.txt"
+results_dir = "{home}/Results/FIRE/TSER"
+resamples = 30
+smallest_datasets_first = true
+max_attempts = 2
+
+[estimators]
+Experimental = ["FIRE", "FIRE-et", "FIRE-clip"]
+
+[slurm]
+max_jobs = 1

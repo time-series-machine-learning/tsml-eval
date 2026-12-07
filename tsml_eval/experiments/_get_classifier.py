@@ -224,6 +224,11 @@ interval_based_classifiers = [
     ["supervisedintervalclassifier", "supervisedintervals"],
     ["quantclassifier", "quant"],
     "drcif-pipeline",
+    "fire",
+    "fire-et",
+    ["fire-cal", "firecalibrated"],
+    "fire-cal-et",
+    "fire-cal-ridge",
 ]
 other_classifiers = [
     ["dummyclassifier", "dummy", "dummyclassifier-aeon"],
@@ -1219,9 +1224,41 @@ def _set_classifier_hybrid(c, random_state, n_jobs, fit_contract, checkpoint, kw
         raise ValueError(f"UNKNOWN CLASSIFIER: {c} in get_classifier_by_name")
 
 
+def _set_classifier_fire(c, random_state, n_jobs, kwargs):
+    # July FIRE (copied unchanged from ajb/drcif) and its calibrated-head variants
+    if c == "fire":
+        from tsml_eval._wip.classification import FIRE
+
+        return FIRE(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    elif c == "fire-et":
+        from tsml_eval._wip.classification import FIRE
+
+        return FIRE(
+            heads=("extratrees",), random_state=random_state, n_jobs=n_jobs, **kwargs
+        )
+    elif c == "fire-cal" or c == "firecalibrated":
+        from tsml_eval._wip.classification import FIRECalibrated
+
+        return FIRECalibrated(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    elif c == "fire-cal-et":
+        from tsml_eval._wip.classification import FIRECalibrated
+
+        return FIRECalibrated(
+            heads=("extratrees",), random_state=random_state, n_jobs=n_jobs, **kwargs
+        )
+    elif c == "fire-cal-ridge":
+        from tsml_eval._wip.classification import FIRECalibrated
+
+        return FIRECalibrated(
+            heads=("ridge",), random_state=random_state, n_jobs=n_jobs, **kwargs
+        )
+
+
 def _set_classifier_interval_based(
     c, random_state, n_jobs, fit_contract, checkpoint, kwargs
 ):
+    if c.startswith("fire"):
+        return _set_classifier_fire(c, random_state, n_jobs, kwargs)
     if c == "rstsf-500":
         from aeon.classification.interval_based import RSTSF
 

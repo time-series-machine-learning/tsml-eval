@@ -63,6 +63,9 @@ interval_based_regressors = [
     ["randomintervals-500", "catch22-intervals-500"],
     ["randomintervalregressor", "randomintervals", "catch22-intervals"],
     ["quantregressor", "quant"],
+    ["fire", "fireregressor"],
+    "fire-et",
+    ["fire-clip", "fireregressorclipped"],
 ]
 other_regressors = [
     ["dummyregressor", "dummy", "dummyregressor-aeon"],
@@ -400,9 +403,29 @@ def _set_regressor_hybrid(r, random_state, n_jobs, fit_contract, checkpoint, kwa
         )
 
 
+def _set_regressor_fire(r, random_state, n_jobs, kwargs):
+    # July FIRERegressor (copied unchanged from ajb/drcif) and the clipped-Ridge variant
+    if r == "fire" or r == "fireregressor":
+        from tsml_eval._wip.regression import FIRERegressor
+
+        return FIRERegressor(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    elif r == "fire-et":
+        from tsml_eval._wip.regression import FIRERegressor
+
+        return FIRERegressor(
+            heads=("extratrees",), random_state=random_state, n_jobs=n_jobs, **kwargs
+        )
+    elif r == "fire-clip" or r == "fireregressorclipped":
+        from tsml_eval._wip.regression import FIRERegressorClipped
+
+        return FIRERegressorClipped(random_state=random_state, n_jobs=n_jobs, **kwargs)
+
+
 def _set_regressor_interval_based(
     r, random_state, n_jobs, fit_contract, checkpoint, kwargs
 ):
+    if r.startswith("fire"):
+        return _set_regressor_fire(r, random_state, n_jobs, kwargs)
     if r == "timeseriesforestregressor" or r == "tsf":
         from aeon.regression.interval_based import TimeSeriesForestRegressor
 
