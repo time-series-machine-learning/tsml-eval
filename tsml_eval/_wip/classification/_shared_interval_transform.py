@@ -198,6 +198,38 @@ def drcif_random_intervals(
     return intervals
 
 
+def dilated_intervals(
+    m, n, rng, min_interval_length=3, max_interval_prop=0.5, max_dilation=16
+):
+    """Random dilated intervals with PULSAR's power-of-two dilations.
+
+    Each interval draws a dilation d uniformly from the powers of two 2, 4, ...,
+    max_dilation that leave room for min_interval_length points, then a point count
+    L uniformly from [min_interval_length, min(max_interval_prop * m, (m - 1) // d +
+    1)], then a start so the span (L - 1) d + 1 fits. Returns (start, end, d)
+    tuples with ``series[start:end:d]`` giving the L points; an empty list if no
+    dilation of 2 or more fits.
+    """
+    min_l = min_interval_length
+    dils = [
+        2**k
+        for k in range(1, int(np.log2(max(max_dilation, 1))) + 1)
+        if (min_l - 1) * 2**k + 1 <= m
+    ]
+    if not dils:
+        return []
+    max_l = max(min_l, int(max_interval_prop * m))
+    intervals = []
+    for _ in range(n):
+        d = dils[rng.randint(len(dils))]
+        top = min(max_l, (m - 1) // d + 1)
+        length = rng.randint(min_l, top + 1) if top > min_l else min_l
+        span = (length - 1) * d + 1
+        start = rng.randint(0, m - span + 1)
+        intervals.append((start, start + span, d))
+    return intervals
+
+
 def rdst_fixed_intervals(m, n, rng, fixed_lengths=(9, 16, 32)):
     """RDST/WEASEL-style fixed-length intervals with log-uniform dilation.
 
@@ -294,9 +326,13 @@ class SharedIntervalTransform:
         fixed_lengths=(9, 16, 32),
         feature_thresholds=None,
         whole_series=False,
+        dilated_intervals=False,
+        max_dilation=16,
         random_state=None,
     ):
         self.whole_series = whole_series
+        self.dilated_intervals = dilated_intervals
+        self.max_dilation = max_dilation
         if features not in ("drcif29", "union35", "minimal"):
             raise ValueError(f"Unknown features input: {features}")
         if interval_scheme not in ("dyadic", "random", "fixed"):
@@ -367,6 +403,11 @@ class SharedIntervalTransform:
         """Fix the interval sets and column layout from the training shape."""
         reps = self._representations(X, fit_periodogram=True)
         rng = check_random_state(self.random_state)
+        rng_dilated = (
+            np.random.RandomState((self.random_state + 7919) % (2**32))
+            if isinstance(self.random_state, (int, np.integer))
+            else check_random_state(self.random_state)
+        )
         n_channels = X.shape[1]
 
         self.intervals_ = []
@@ -401,6 +442,17 @@ class SharedIntervalTransform:
                 # random ones so they are unchanged (random intervals stop at
                 # max_interval_prop, so the whole series is otherwise never seen)
                 self.intervals_[-1] = list(self.intervals_[-1]) + [(0, m, 1)]
+            if self.dilated_intervals:
+                # an extra set of dilated intervals, as many as the contiguous ones,
+                # from a separate generator so the contiguous intervals are unchanged
+                self.intervals_[-1] = list(self.intervals_[-1]) + dilated_intervals(
+                    m,
+                    len(dyadic),
+                    rng_dilated,
+                    self.min_interval_length,
+                    self.max_interval_prop,
+                    self.max_dilation,
+                )
 
         # column layout (univariate mapping): catch22 (eligible) then stats,
         # per interval, per representation. length is the interval point count.

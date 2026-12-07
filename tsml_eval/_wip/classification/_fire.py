@@ -81,6 +81,10 @@ class FIRE(SharedDrCIF):
     whole_series : bool, default=False
         Add one interval covering the whole of each representation to the random
         ones, which never exceed ``max_interval_prop`` of the length.
+    dilated_intervals : bool, default=False
+        Add as many dilated intervals as contiguous ones to each representation,
+        with PULSAR's power-of-two dilations from 2 to 16; the contiguous intervals
+        are unchanged, so this roughly doubles the features.
     random_state : int, RandomState instance or None, default=None
         Seed for the intervals and heads.
     n_jobs : int, default=1
@@ -101,11 +105,13 @@ class FIRE(SharedDrCIF):
         train_estimate=False,
         class_weight=None,
         whole_series=False,
+        dilated_intervals=False,
         random_state=None,
         n_jobs=1,
     ):
         self.heads = heads
         self.whole_series = whole_series
+        self.dilated_intervals = dilated_intervals
         super().__init__(
             features=features,
             interval_scheme="random",
@@ -172,6 +178,7 @@ class FIRE(SharedDrCIF):
             dilation=False,
             representations=self.representations,
             whole_series=self.whole_series,
+            dilated_intervals=self.dilated_intervals,
             random_state=self.random_state,
         )
         X_t = self._transformer.fit_transform(X)

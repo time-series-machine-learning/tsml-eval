@@ -2,6 +2,8 @@
 
 __maintainer__ = ["TonyBagnall", "MatthewMiddlehurst"]
 
+import re
+
 from tsml_eval.utils.functions import str_in_nested_list
 
 convolution_based_classifiers = [
@@ -370,7 +372,7 @@ def get_classifier_by_name(
         return _set_classifier_neuro_by_class_name(
             c.removeprefix("neuro:"), random_state, n_jobs, kwargs
         )
-    elif c.startswith(("fire2-", "fire2full", "fire2joint", "fire-r-", "fire-w-r-", "fire-fisher-")):
+    elif c.startswith(("fire2-", "fire2full", "fire2joint", "fire-r-", "fire-w-", "fire-d-", "fire-fisher-")):
         return _set_classifier_fire(c, random_state, n_jobs, kwargs)
     else:
         raise ValueError(f"UNKNOWN CLASSIFIER: {c} in get_classifier_by_name")
@@ -1282,37 +1284,41 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
             heads=("ridge",), random_state=random_state, n_jobs=n_jobs, **kwargs
         )
     # July FIRE on chosen representations, e.g. "fire-r-base+hlocal+periodogram";
-    # "fire-w-r-..." adds the whole-series interval
-    elif c.startswith(("fire-r-", "fire-w-r-")):
+    # "-w" adds the whole-series interval, "-d" the dilated intervals
+    elif re.fullmatch(r"fire(-w)?(-d)?-r-.+", c):
         from tsml_eval._wip.classification import FIRE
 
-        whole = c.startswith("fire-w-")
-        reps = tuple(c.split("-r-", 1)[1].split("+"))
+        m = re.fullmatch(r"fire(-w)?(-d)?-r-(.+)", c)
+        reps = tuple(m[3].split("+"))
         valid = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal", "ar")
         for rep in reps:
             if rep not in valid:  # fail on a typo before any job runs
                 raise ValueError(f"Unknown representation {rep!r}, valid: {valid}")
         return FIRE(
             representations=reps,
-            whole_series=whole,
+            whole_series=bool(m[1]),
+            dilated_intervals=bool(m[2]),
             random_state=random_state,
             n_jobs=n_jobs,
             **kwargs,
         )
-    # "fire-fisher[-<pct>][-et][-w][-r-<rep>+<rep>]": percentage kept (default 40),
-    # ExtraTrees head only, whole-series interval, and July FIRE's representations
+    # "fire-fisher[-<pct>][-et][-w][-d][-r-<rep>+<rep>]": percentage kept (default
+    # 40), ExtraTrees head only, whole-series interval, dilated intervals, and July
+    # FIRE's representations
     elif c == "fire-fisher" or c.startswith("fire-fisher-"):
         import re
 
         from tsml_eval._wip.classification._fire_fisher import FIREFisher
 
-        m = re.fullmatch(r"fire-fisher(?:-(\d+(?:\.\d+)?))?(-et)?(-w)?(?:-r-(.+))?", c)
+        m = re.fullmatch(r"fire-fisher(?:-(\d+(?:\.\d+)?))?(-et)?(-w)?(-d)?(?:-r-(.+))?", c)
         if m is None:
             raise ValueError(f"UNKNOWN CLASSIFIER: {c}")
         if m[3]:
             kwargs = {"whole_series": True, **kwargs}
         if m[4]:
-            reps = tuple(m[4].split("+"))
+            kwargs = {"dilated_intervals": True, **kwargs}
+        if m[5]:
+            reps = tuple(m[5].split("+"))
             valid = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal", "ar")
             for rep in reps:
                 if rep not in valid:  # fail on a typo before any job runs

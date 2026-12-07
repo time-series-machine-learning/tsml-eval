@@ -102,3 +102,31 @@ def test_ar_representation_is_pulsars_order():
         random_state=0,
     )
     np.testing.assert_allclose(clf.fit(X, y).predict_proba(X).sum(axis=1), 1.0)
+
+
+def test_dilated_intervals_are_added_and_contiguous_ones_unchanged():
+    from tsml_eval._wip.classification._shared_interval_transform import (
+        dilated_intervals,
+    )
+
+    rng = np.random.RandomState(0)
+    for s, e, d in dilated_intervals(150, 50, rng):
+        assert d in (2, 4, 8, 16) and 0 <= s and e <= 150
+        assert len(range(s, e, d)) >= 3
+    assert dilated_intervals(4, 5, rng) == []  # too short for any dilation
+
+    X, y = make_example_3d_numpy(n_cases=20, n_timepoints=60, random_state=0)
+    kw = dict(
+        representations=("base", "hlocal", "periodogram"),
+        whole_series=True,
+        max_interval_depth=2,
+        n_estimators=5,
+        random_state=0,
+    )
+    a = FIRE(**kw).fit(X, y)
+    b = FIRE(dilated_intervals=True, **kw).fit(X, y)
+    for ia, ib in zip(a._transformer.intervals_, b._transformer.intervals_):
+        assert list(ib[: len(ia)]) == list(ia)
+        assert len(ib) > len(ia) and all(d > 1 for _, _, d in ib[len(ia) :])
+    assert b._transformer.n_features_ > a._transformer.n_features_
+    np.testing.assert_allclose(b.predict_proba(X).sum(axis=1), 1.0)

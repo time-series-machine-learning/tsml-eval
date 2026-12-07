@@ -64,6 +64,7 @@ class FIREFisher(FIRE):
         train_estimate=False,
         class_weight=None,
         whole_series=False,
+        dilated_intervals=False,
         random_state=None,
         n_jobs=1,
     ):
@@ -81,6 +82,7 @@ class FIREFisher(FIRE):
             train_estimate=train_estimate,
             class_weight=class_weight,
             whole_series=whole_series,
+            dilated_intervals=dilated_intervals,
             random_state=random_state,
             n_jobs=n_jobs,
         )
