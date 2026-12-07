@@ -237,6 +237,7 @@ interval_based_classifiers = [
     ["fire2", "fire2classifier"],
     ["pulsar", "pulsarclassifier"],
     "pulsar-d1",
+    "pulsar-200",
 ]
 other_classifiers = [
     ["dummyclassifier", "dummy", "dummyclassifier-aeon"],
@@ -1360,6 +1361,14 @@ def _set_classifier_interval_based(
 
         return PULSARClassifier(
             max_dilation=1, random_state=random_state, n_jobs=n_jobs, **kwargs
+        )
+    if c == "pulsar-200":
+        # PULSAR with 200 trees per forest (default 50), for a matched-head
+        # comparison with FIRE's 200-tree ExtraTrees; calibration unchanged
+        from tsml_eval._wip.classification._pulsar import PULSARClassifier
+
+        return PULSARClassifier(
+            n_estimators=200, random_state=random_state, n_jobs=n_jobs, **kwargs
         )
     if c == "rstsf-500":
         from aeon.classification.interval_based import RSTSF

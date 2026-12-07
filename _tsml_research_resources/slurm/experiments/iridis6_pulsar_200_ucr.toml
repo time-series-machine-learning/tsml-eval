@@ -1,0 +1,30 @@
+# PULSAR with 200 trees (7 Dec 2026). FIRE uses 200 uncalibrated trees and PULSAR
+# 50 per calibration fold; with PULSAR's heads FIRE lost 0.36. This is the other
+# direction: PULSAR (0.860) with n_estimators=200, calibration unchanged.
+#
+# Development run: 142 UCR problems, resample 0 only.
+#
+#   python tsml_slurm.py check experiments/iridis6_pulsar_200_ucr.toml
+#   python tsml_slurm.py start experiments/iridis6_pulsar_200_ucr.toml
+
+[experiment]
+name = "pulsar-200-ucr142"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+branch = "ajb/fire"
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+
+results_dir = "{home}/Results/FIRE/UCR142"
+resamples = [0]
+smallest_datasets_first = true
+max_attempts = 2
+
+[estimators]
+Experimental = [
+    "PULSAR-200",
+]
+
+[slurm]
+max_jobs = 1
