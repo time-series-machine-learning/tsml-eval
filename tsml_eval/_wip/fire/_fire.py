@@ -101,27 +101,48 @@ class _FIRE2Mixin:
         rng = np.random.default_rng(self.random_state)
         self.modules_ = []
         oob = []
+        blocks = []
+        seeds = []
         for name in self.representations:
             module = _make_module(name, self)
             features = module.fit(X, rng)
-            seed = int(rng.integers(np.iinfo(np.int32).max))
-            est = self._make_estimator(seed)
-            est.fit(features, y)
-            oob.append(self._oob(est))
-            if self.refit_full:
-                # the bagged forest only supplies the OOB estimate; predict with a
-                # forest on every case (seed derived, so the rng stream is unchanged)
-                est = self._make_estimator((seed + 1) % np.iinfo(np.int32).max, False)
-                est.fit(features, y)
-            module.estimator = est
+            # drawn in both modes, so the intervals match between joint and modular
+            seeds.append(int(rng.integers(np.iinfo(np.int32).max)))
             self.modules_.append(module)
+            if self.joint:
+                blocks.append(features)
+            else:
+                module.estimator = self._fit_forest(features, y, seeds[-1], oob)
+        if self.joint:
+            self.joint_estimator_ = self._fit_forest(np.hstack(blocks), y, seeds[0], oob)
         self.module_scores_ = np.array([self._score(o, y) for o in oob])
         self.module_weights_ = self._weights(self.module_scores_)
         self._train_oob = oob
         self.fit_time_millis_ = int(round((time.time() - start) * 1000))
 
+    def _fit_forest(self, features, y, seed, oob):
+        """Fit the bagged forest, record its OOB output, refit on all cases if asked."""
+        est = self._make_estimator(seed)
+        est.fit(features, y)
+        oob.append(self._oob(est))
+        if self.refit_full:
+            # the bagged forest only supplies the OOB estimate; predict with a
+            # forest on every case (seed derived, so the rng stream is unchanged)
+            est = self._make_estimator((seed + 1) % np.iinfo(np.int32).max, False)
+            est.fit(features, y)
+        return est
+
+    def _forests_and_features(self, X):
+        """(estimator, features) pairs that make the predictions."""
+        if self.joint:
+            return [(self.joint_estimator_, np.hstack([m.features(X) for m in self.modules_]))]
+        return [(m.estimator, m.features(X)) for m in self.modules_]
+
     def module_summary(self):
-        """(representation, OOB score, weight) for each module."""
+        """(representation, OOB score, weight) for each module, or one joint entry."""
+        if self.joint:
+            name = "+".join(m.name for m in self.modules_)
+            return [(name, float(self.module_scores_[0]), float(self.module_weights_[0]))]
         return [
             (m.name, float(s), float(w))
             for m, s, w in zip(self.modules_, self.module_scores_, self.module_weights_)
@@ -155,6 +176,10 @@ class FIRE2Classifier(_FIRE2Mixin, BaseClassifier):
         If True, each module fits twice: a bagged forest for the OOB estimate (the
         weights and the train estimate) and a forest on all cases, without
         bootstrapping, that makes the predictions.
+    joint : bool, default=False
+        If True, the modules' features are stacked side by side into one forest, so
+        trees can combine representations; there is then one weight and one OOB
+        estimate. The intervals are the same as with joint=False.
     random_state : int or None, default=None
     n_jobs : int, default=1
         Threads for each module's forest.
@@ -179,10 +204,12 @@ class FIRE2Classifier(_FIRE2Mixin, BaseClassifier):
         max_channels=8,
         embed_dim=8,
         refit_full=False,
+        joint=False,
         random_state=None,
         n_jobs=1,
     ):
         self.refit_full = refit_full
+        self.joint = joint
         self.max_channels = max_channels
         self.embed_dim = embed_dim
         self.representations = representations
@@ -239,7 +266,9 @@ class FIRE2Classifier(_FIRE2Mixin, BaseClassifier):
         return self
 
     def _predict_proba(self, X):
-        return self._combine([m.estimator.predict_proba(m.features(X)) for m in self.modules_])
+        return self._combine(
+            [est.predict_proba(F) for est, F in self._forests_and_features(X)]
+        )
 
     def _predict(self, X):
         return self.classes_[np.argmax(self._predict_proba(X), axis=1)]
@@ -284,10 +313,12 @@ class FIRE2Regressor(_FIRE2Mixin, BaseRegressor):
         max_channels=8,
         embed_dim=8,
         refit_full=False,
+        joint=False,
         random_state=None,
         n_jobs=1,
     ):
         self.refit_full = refit_full
+        self.joint = joint
         self.max_channels = max_channels
         self.embed_dim = embed_dim
         self.representations = representations
@@ -348,7 +379,7 @@ class FIRE2Regressor(_FIRE2Mixin, BaseRegressor):
         return self
 
     def _predict(self, X):
-        return self._combine([m.estimator.predict(m.features(X)) for m in self.modules_])
+        return self._combine([est.predict(F) for est, F in self._forests_and_features(X)])
 
     def _fit_predict(self, X, y):
         self._fit(X, y)

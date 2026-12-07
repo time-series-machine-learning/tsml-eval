@@ -365,7 +365,7 @@ def get_classifier_by_name(
         return _set_classifier_neuro_by_class_name(
             c.removeprefix("neuro:"), random_state, n_jobs, kwargs
         )
-    elif c.startswith("fire2-") or c.startswith("fire2full"):
+    elif c.startswith(("fire2-", "fire2full", "fire2joint")):
         return _set_classifier_fire(c, random_state, n_jobs, kwargs)
     else:
         raise ValueError(f"UNKNOWN CLASSIFIER: {c} in get_classifier_by_name")
@@ -1229,21 +1229,25 @@ def _set_classifier_hybrid(c, random_state, n_jobs, fit_contract, checkpoint, kw
 
 def _set_classifier_fire(c, random_state, n_jobs, kwargs):
     # FIRE rebuilt (tsml_eval/_wip/fire): "fire2" uses every representation,
-    # "fire2-base+diff1+henv" the representations named after the dash; "fire2full"
-    # and "fire2full-..." predict with a forest refitted on all cases (refit_full)
-    if c == "fire2" or c == "fire2classifier" or c.startswith(("fire2-", "fire2full")):
+    # "fire2-base+diff1+henv" the representations named after the dash. Options go
+    # between "fire2" and the dash: "joint" stacks the modules' features into one
+    # forest, "full" predicts with a forest refitted on all cases, as in
+    # "fire2jointfull-base+diff1+pgram".
+    import re
+
+    m = re.fullmatch(r"fire2(joint)?(full)?(?:-(.+))?", c)
+    if c == "fire2classifier" or m:
         from tsml_eval._wip.fire import FIRE2Classifier
 
-        if c.startswith("fire2full"):
-            kwargs = {"refit_full": True, **kwargs}
-            c = "fire2" + c[9:]
-        if c.startswith("fire2-"):
-            from tsml_eval._wip.fire._fire import check_module_name
+        if m:
+            kwargs = {"joint": bool(m[1]), "refit_full": bool(m[2]), **kwargs}
+            if m[3]:
+                from tsml_eval._wip.fire._fire import check_module_name
 
-            reps = tuple(c[6:].split("+"))
-            for rep in reps:
-                check_module_name(rep)  # fail on a typo before any job runs
-            kwargs = {"representations": reps, **kwargs}
+                reps = tuple(m[3].split("+"))
+                for rep in reps:
+                    check_module_name(rep)  # fail on a typo before any job runs
+                kwargs = {"representations": reps, **kwargs}
         return FIRE2Classifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
     # July FIRE (copied unchanged from ajb/drcif) and its calibrated-head variants
     if c == "fire":

@@ -162,3 +162,34 @@ def test_refit_full_regressor():
     ).fit(X, y)
     assert np.isfinite(reg.predict(X)).all()
     assert all(m.estimator.bootstrap is False for m in reg.modules_)
+
+
+@pytest.mark.parametrize("refit_full", [False, True])
+def test_joint_forest(refit_full):
+    X, y = make_example_3d_numpy(n_cases=20, n_channels=2, n_timepoints=30)
+    kw = dict(representations=("base", "diff1", "cov"), n_intervals=5, n_estimators=10)
+    mod = FIRE2Classifier(random_state=0, **kw).fit(X, y)
+    joint = FIRE2Classifier(
+        joint=True, refit_full=refit_full, random_state=0, **kw
+    ).fit(X, y)
+    # same intervals as the modular fit, one forest over all their features
+    F = joint._forests_and_features(X)
+    assert len(F) == 1
+    np.testing.assert_allclose(
+        F[0][1], np.hstack([f for _, f in mod._forests_and_features(X)])
+    )
+    assert len(joint.module_summary()) == 1
+    np.testing.assert_allclose(joint.predict_proba(X).sum(axis=1), 1.0)
+    np.testing.assert_allclose(joint.fit_predict_proba(X, y).sum(axis=1), 1.0)
+
+
+def test_joint_regressor():
+    X, y = make_example_3d_numpy(
+        n_cases=20, n_channels=1, n_timepoints=30, regression_target=True
+    )
+    reg = FIRE2Regressor(
+        joint=True, representations=("base", "pgram"), n_intervals=5,
+        n_estimators=10, random_state=0,
+    ).fit(X, y)
+    assert np.isfinite(reg.predict(X)).all()
+    assert np.isfinite(reg.fit_predict(X, y)).all()

@@ -1,0 +1,37 @@
+# FIRE rebuilt: one joint forest (7 Dec 2026). The modules' interval features are
+# stacked side by side into one bagged ExtraTrees (joint=True, the "FIRE2joint" names),
+# so trees can combine representations as in July FIRE. Intervals are identical to
+# the modular FIRE2-... arms of fire2-reps and fire2-cov, so joint vs modular isolates
+# the loss of cross-representation interactions; "full" adds the refit on all cases
+# (see fire2-refit). Motivation: the modular control was 1.5 points below July FIRE.
+#
+# Multiverse-core, original partition only, PenDigits excluded.
+#
+#   python tsml_slurm.py check experiments/iridis6_fire2_joint_multiverse.toml
+#   python tsml_slurm.py start experiments/iridis6_fire2_joint_multiverse.toml
+
+[experiment]
+name = "fire2-joint-multiverse"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+branch = "ajb/fire"
+data_dir = "{home}/Data/Multiverse"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/MultivariateClassification66-MultiverseMini.txt"
+exclude_datasets = ["PenDigits"]
+results_dir = "{home}/Results/FIRE/Multiverse"
+resamples = [0]
+smallest_datasets_first = true
+max_attempts = 2
+
+[estimators]
+Experimental = [
+    "FIRE2joint-base+diff1+pgram",          # vs FIRE2-base+diff1+pgram
+    "FIRE2jointfull-base+diff1+pgram",      # vs FIRE2full-base+diff1+pgram
+    "FIRE2joint-base+diff1+pgram+cov",      # vs FIRE2-base+diff1+pgram+cov
+    "FIRE2jointfull-base+diff1+pgram+cov",  # vs FIRE2full-base+diff1+pgram+cov
+]
+
+[slurm]
+max_jobs = 1
+memory_gb = [8, 16, 32, 64, 128, 256, 620]
