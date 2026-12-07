@@ -1,0 +1,34 @@
+# PULSAR without receptive fields (7 Dec 2026): max_dilation=1 leaves the undilated
+# 7/9/11-point windows (3 configurations instead of up to 14), with the pooling, Fisher
+# selection, AR representation and calibrated dual head unchanged. Separates how much
+# of PULSAR's lead over FIRE comes from dilation (ruled out for FIRE) and how much
+# from dense local statistics pooled over dyadic partitions. Compare with PULSAR
+# (fire-fisher) and FIRE-fisher-60-w-r-base+hlocal+periodogram (fire-whole).
+#
+# Development run: 142 UCR problems, resample 0 only.
+#
+#   python tsml_slurm.py check experiments/iridis6_pulsar_d1_ucr.toml
+#   python tsml_slurm.py start experiments/iridis6_pulsar_d1_ucr.toml
+
+[experiment]
+name = "pulsar-d1-ucr142"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+branch = "ajb/fire"
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+
+results_dir = "{home}/Results/FIRE/UCR142"
+resamples = [0]
+smallest_datasets_first = true
+max_attempts = 2
+
+[estimators]
+Experimental = [
+    "PULSAR-d1",
+]
+
+[slurm]
+max_jobs = 1
+

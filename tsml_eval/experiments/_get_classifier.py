@@ -234,6 +234,7 @@ interval_based_classifiers = [
     "fire-fisher-60",
     ["fire2", "fire2classifier"],
     ["pulsar", "pulsarclassifier"],
+    "pulsar-d1",
 ]
 other_classifiers = [
     ["dummyclassifier", "dummy", "dummyclassifier-aeon"],
@@ -1337,6 +1338,13 @@ def _set_classifier_interval_based(
         from tsml_eval._wip.classification._pulsar import PULSARClassifier
 
         return PULSARClassifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    if c == "pulsar-d1":
+        # PULSAR without receptive fields: undilated 7/9/11-point windows only
+        from tsml_eval._wip.classification._pulsar import PULSARClassifier
+
+        return PULSARClassifier(
+            max_dilation=1, random_state=random_state, n_jobs=n_jobs, **kwargs
+        )
     if c == "rstsf-500":
         from aeon.classification.interval_based import RSTSF
 
