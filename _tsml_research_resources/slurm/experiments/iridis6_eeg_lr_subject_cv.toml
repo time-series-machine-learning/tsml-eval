@@ -1,0 +1,54 @@
+# The three NeuralBench LR baselines (TS-LR, xDAWN-TS-LR, CoSpectra-LR) on the 90
+# core problems with the LR regularisation C chosen by subject-grouped inner CV
+# (StratifiedGroupKFold, 5 folds, on the training subject IDs) instead of 5
+# stratified folds over training cases (8 Dec 2026, for the JNE review question on
+# why the inner CV does not separate subjects). Everything else is as in the main
+# results; compare with FeatureBased/{TSLR,XdawnTSLR,CoSpectraLR}-NB.
+#
+# Needs aeon_neuro.classification.experimental, which this env's aeon-neuro (0.1.1)
+# lacks, so the aeon-neuro-fm-20261119 snapshot goes first on PYTHONPATH, as in
+# iridis6_eeg_mi_within_subject.toml.
+#
+#   python tsml_slurm.py check experiments/iridis6_eeg_lr_subject_cv.toml
+#   python tsml_slurm.py start experiments/iridis6_eeg_lr_subject_cv.toml
+
+[experiment]
+name = "eeg-lr-subject-cv-6"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval"
+branch = "ajb/fire"  # the Iridis 6 checkout is on ajb/fire (FIRE runs); it contains slurm-runner
+data_dir = "{home}/Data/EEG"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/eeg_core90.txt"
+dataset_info = "{repo}/_tsml_research_resources/dataset_lists/eeg_ctnet_info.csv"
+results_dir = "{home}/Results/EEG-LR-SubjectCV"
+resamples = 1
+smallest_datasets_first = true
+retry_timeouts = true
+max_attempts = 3
+
+[estimators]
+FeatureBased = ["TSLR-NB-gcv", "XdawnTSLR-NB-gcv", "CoSpectraLR-NB-gcv"]
+
+[estimator_kwargs."TSLR-NB-gcv"]
+sfreq = "{dataset.sfreq}"
+train_groups = "{dataset.train_groups}"
+
+[estimator_kwargs."XdawnTSLR-NB-gcv"]
+sfreq = "{dataset.sfreq}"
+train_groups = "{dataset.train_groups}"
+
+[estimator_kwargs."CoSpectraLR-NB-gcv"]
+sfreq = "{dataset.sfreq}"
+train_groups = "{dataset.train_groups}"
+
+[slurm]
+env_name = "tsml-eval"
+max_jobs = 3  # Iridis 6 allows 4 nodes; one is the FIRE rotf-ridge job
+memory_gb = [16, 32, 64, 128, 256]
+setup = [
+  'export PYTHONNOUSERSITE=1',
+  'export PYTHONPATH=/iridisfs/home/ajb2u23/Code/aeon-neuro-fm-20261119:$PYTHONPATH',
+  'cd /iridisfs/home/ajb2u23/Code/aeon-neuro-fm-20261119 && sha256sum --quiet -c SNAPSHOT.sha256',
+]
