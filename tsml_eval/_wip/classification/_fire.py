@@ -126,6 +126,11 @@ class FIRE(SharedDrCIF):
     interval_multiplier : int, default=1
         Generate this many times the usual number of random and dilated
         intervals (for oversampling before supervised interval pruning).
+    covariance_block : bool, default=False
+        For multivariate input, append cross-channel coupling features (the
+        off-diagonal of log OAS covariance on fixed intervals; CovarianceBlock in
+        _fire_covariance.py) to the shared matrix before selection. Ignored for
+        univariate input.
 
     Heads: "extratrees", "ridge" (standardised RidgeClassifierCV, softmax of the
     decision function), "pridge" (standardised prevalidated ridge, Dempster et
@@ -163,6 +168,7 @@ class FIRE(SharedDrCIF):
         exclude_features=(),
         head_weighting="equal",
         interval_multiplier=1,
+        covariance_block=False,
         random_state=None,
         n_jobs=1,
     ):
@@ -179,6 +185,7 @@ class FIRE(SharedDrCIF):
         self.exclude_features = exclude_features
         self.head_weighting = head_weighting
         self.interval_multiplier = interval_multiplier
+        self.covariance_block = covariance_block
         super().__init__(
             features=features,
             interval_scheme="random",
@@ -322,6 +329,16 @@ class FIRE(SharedDrCIF):
             interval_multiplier=self.interval_multiplier,
             random_state=self.random_state,
         )
+        if self.covariance_block and X.shape[1] > 1:
+            from tsml_eval._wip.classification._fire_covariance import (
+                CovarianceAugmentedTransform,
+                CovarianceBlock,
+            )
+
+            seed = None if self.random_state is None else self.random_state + 271828
+            self._transformer = CovarianceAugmentedTransform(
+                self._transformer, CovarianceBlock(random_state=seed)
+            )
         X_t = self._transformer.fit_transform(X)
 
         if self.drop_constant:

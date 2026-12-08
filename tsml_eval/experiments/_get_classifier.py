@@ -377,7 +377,7 @@ def get_classifier_by_name(
         return _set_classifier_neuro_by_class_name(
             c.removeprefix("neuro:"), random_state, n_jobs, kwargs
         )
-    elif c.startswith(("fire2-", "fire2full", "fire2joint", "fire-r-", "fire-w-", "fire-d-", "fire-fisher-", "fire-cov")):
+    elif c.startswith(("fire2-", "fire2full", "fire2joint", "fire-r-", "fire-w-", "fire-d-", "fire-fisher-", "fire-cov", "fire-ens-")):
         return _set_classifier_fire(c, random_state, n_jobs, kwargs)
     else:
         raise ValueError(f"UNKNOWN CLASSIFIER: {c} in get_classifier_by_name")
@@ -1293,6 +1293,22 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
 
     # "fire-cov[-all][-pp<n>][-rot][-<n_random>][-e<embed_dim>]": the covariance (tangent-space) module
     # on its own: whole series, TRACE-style equal segments, n_random random intervals
+    if c.startswith("fire-ens-"):
+        # "fire-ens-<cov name>[-w<k>]": the FIRE base and FIRE-<cov name> as two
+        # members, probabilities weighted k:1 (default 1:1)
+        from tsml_eval._wip.classification._fire_covariance import FIREPlusCovariance
+
+        mw = re.search(r"-w(\d+)$", c)
+        name = c[len("fire-ens-") : mw.start() if mw else None]
+        base = "fire-fisher-60-w-d-eta2rank-r-base+hlocal+periodogram"
+        return FIREPlusCovariance(
+            fire=get_classifier_by_name(base, random_state=random_state, n_jobs=n_jobs),
+            covariance=get_classifier_by_name(
+                f"fire-{name}", random_state=random_state, n_jobs=n_jobs
+            ),
+            weights=(float(mw.group(1)) if mw else 1.0, 1.0),
+            **kwargs,
+        )
     mpp = re.search(r"-pp(\d+)", c) if c.startswith("fire-cov") else None
     if mpp:
         # "-pp<n>": every interval at least n points per channel (default 5)
@@ -1408,6 +1424,10 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
             # CAWPE head weighting (train accuracy to the fourth power)
             kwargs = {"head_weighting": "cawpe", **kwargs}
             c = c.replace("-cawpe-", "-", 1)
+        if "-cov-" in c:
+            # cross-channel covariance block in the shared matrix (multivariate)
+            kwargs = {"covariance_block": True, **kwargs}
+            c = c.replace("-cov-", "-", 1)
         if "-tr-" in c:
             # RidgeClassifierCV with a leave-one-out fitted softmax temperature
             kwargs = {"heads": ("extratrees", "tridge"), **kwargs}

@@ -24,7 +24,13 @@ selection.
 """
 
 __maintainer__ = ["TonyBagnall"]
-__all__ = ["FIRECovariance"]
+__all__ = [
+    "FIRECovariance",
+    "CovarianceBlock",
+    "CovarianceAugmentedTransform",
+    "FIREPlusCovariance",
+    "fixed_covariance_intervals",
+]
 
 import numpy as np
 from aeon.classification.base import BaseClassifier
@@ -174,6 +180,135 @@ class FIRECovariance(BaseClassifier):
             idx = np.searchsorted(self.classes_, head.classes_)
             probs[:, idx] += p
         return probs / len(self._heads)
+
+    def _predict(self, X):
+        return self.classes_[np.argmax(self._predict_proba(X), axis=1)]
+
+
+def fixed_covariance_intervals(m, floor):
+    """Whole series, halves, quarters and the 3 quarters shifted by an eighth.
+
+    Up to 10 intervals; any shorter than ``floor`` points is dropped (the whole
+    series is always kept).
+    """
+    out = [(0, m)]
+    halves = [(0, m // 2), (m // 2, m)]
+    q = np.linspace(0, m, 5).astype(int)
+    quarters = list(zip(q[:-1], q[1:]))
+    e = m / 8
+    shifted = [(int(round(e * (2 * i + 1))), int(round(e * (2 * i + 3)))) for i in range(3)]
+    for a, b in halves + quarters + shifted:
+        if b - a >= floor and (a, b) not in out:
+            out.append((a, b))
+    return out
+
+
+class CovarianceBlock:
+    """Cross-channel coupling features to append to FIRE's shared matrix.
+
+    On fixed intervals (whole series, halves, quarters, shifted quarters; at least
+    ``min_points`` points), for ``n_subsets`` random subsets of at most
+    ``max_channels`` channels (all channels when there are no more), the OAS
+    covariance of each case's window is mapped to log C and only its off-diagonal
+    upper triangle is kept: the diagonal is close to the log-variance, which FIRE
+    already has per channel. Multivariate only.
+    """
+
+    def __init__(self, max_channels=8, n_subsets=None, min_points=32, random_state=None):
+        self.max_channels = max_channels
+        self.n_subsets = n_subsets
+        self.min_points = min_points
+        self.random_state = random_state
+
+    def fit(self, X):
+        rng = np.random.default_rng(self.random_state)
+        _, c, m = X.shape
+        if c < 2:
+            raise ValueError("CovarianceBlock needs at least 2 channels")
+        k = min(c, self.max_channels)
+        n_sub = (
+            min(4, int(np.ceil(c / k))) if self.n_subsets is None else self.n_subsets
+        )
+        if c <= k:
+            n_sub = 1
+        self.intervals_ = []
+        for a, b in fixed_covariance_intervals(m, min(m, self.min_points)):
+            for _ in range(n_sub):
+                ch = np.arange(c) if c <= k else np.sort(rng.choice(c, k, replace=False))
+                self.intervals_.append((a, b, ch))
+        self.n_features_ = sum(len(ch) * (len(ch) - 1) // 2 for _, _, ch in self.intervals_)
+        return self
+
+    def transform(self, X):
+        from tsml_eval._wip.fire._covariance import _logm_spd, oas_covariances
+
+        X = np.asarray(X, dtype=np.float64)
+        blocks = []
+        for a, b, ch in self.intervals_:
+            L = _logm_spd(oas_covariances(X[:, ch, a:b]))
+            iu = np.triu_indices(len(ch), k=1)
+            blocks.append(L[:, iu[0], iu[1]])
+        return np.ascontiguousarray(np.hstack(blocks))
+
+
+class CovarianceAugmentedTransform:
+    """A FIRE SharedIntervalTransform with a CovarianceBlock appended as columns."""
+
+    def __init__(self, transformer, block):
+        self.transformer = transformer
+        self.block = block
+
+    def fit_transform(self, X):
+        base = self.transformer.fit_transform(X)
+        self.block.fit(np.asarray(X))
+        cov = self.block.transform(X)
+        self.n_base_features_ = base.shape[1]
+        self.column_meta_ = list(self.transformer.column_meta_)
+        for i, (a, b, ch) in enumerate(self.block.intervals_):
+            n_pairs = len(ch) * (len(ch) - 1) // 2
+            self.column_meta_ += [("cov", i, a, b, b - a, "cov", "logcov")] * n_pairs
+        return np.hstack((base, cov))
+
+    def transform(self, X):
+        return np.hstack((self.transformer.transform(X), self.block.transform(X)))
+
+    def restrict_intervals(self, keep):
+        raise ValueError("interval selection is not supported with a covariance block")
+
+
+class FIREPlusCovariance(BaseClassifier):
+    """FIRE and a covariance module as two ensemble members, probabilities averaged.
+
+    ``fire`` and ``covariance`` are unfitted classifiers (a FIRE variant and a
+    FIRECovariance); ``weights`` weights their probabilities. With the same
+    random_state each member is fitted exactly as on its own, so this equals
+    averaging the two members' results files.
+    """
+
+    _tags = {
+        "capability:multivariate": True,
+        "capability:multithreading": True,
+        "algorithm_type": "interval",
+    }
+
+    def __init__(self, fire=None, covariance=None, weights=(1.0, 1.0)):
+        self.fire = fire
+        self.covariance = covariance
+        self.weights = weights
+        super().__init__()
+
+    def _fit(self, X, y):
+        from sklearn.base import clone
+
+        self.members_ = [clone(self.fire).fit(X, y), clone(self.covariance).fit(X, y)]
+        return self
+
+    def _predict_proba(self, X):
+        probs = np.zeros((X.shape[0], self.n_classes_))
+        for w, est in zip(self.weights, self.members_):
+            idx = np.searchsorted(self.classes_, est.classes_)
+            probs[:, idx] += w * est.predict_proba(X)
+        return probs / sum(self.weights)
 
     def _predict(self, X):
         return self.classes_[np.argmax(self._predict_proba(X), axis=1)]

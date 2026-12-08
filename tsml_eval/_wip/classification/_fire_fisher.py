@@ -133,6 +133,7 @@ class FIREFisher(FIRE):
         head_weighting="equal",
         interval_multiplier=1,
         interval_selection_percentage=None,
+        covariance_block=False,
         random_state=None,
         n_jobs=1,
     ):
@@ -163,6 +164,7 @@ class FIREFisher(FIRE):
             exclude_features=exclude_features,
             head_weighting=head_weighting,
             interval_multiplier=interval_multiplier,
+            covariance_block=covariance_block,
             random_state=random_state,
             n_jobs=n_jobs,
         )

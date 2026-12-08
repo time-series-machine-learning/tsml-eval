@@ -765,3 +765,55 @@ def test_fire_covariance_points_per_dim():
     assert clf.points_per_dim == 10 and clf.max_channels is None
     clf.fit(X, y)
     assert all(b - a >= 120 for a, b, _ in clf._module.intervals_)
+
+
+def test_fixed_covariance_intervals():
+    from tsml_eval._wip.classification._fire_covariance import (
+        fixed_covariance_intervals,
+    )
+
+    iv = fixed_covariance_intervals(400, 32)
+    assert len(iv) == 10 and iv[0] == (0, 400)
+    assert (50, 150) in iv and (250, 350) in iv  # shifted quarters
+    assert fixed_covariance_intervals(51, 32) == [(0, 51)]
+    assert len(fixed_covariance_intervals(100, 32)) == 3  # whole and halves
+
+
+def test_fire_covariance_block():
+    from tsml_eval.experiments import get_classifier_by_name
+
+    name = "fire-fisher-60-w-d-eta2rank-cov-r-base+hlocal"
+    X, y = make_example_3d_numpy(n_cases=30, n_channels=3, n_timepoints=128, random_state=0)
+    clf = get_classifier_by_name(name, random_state=0, n_estimators=10)
+    assert clf.covariance_block
+    clf.fit(X, y)
+    block = clf._transformer.block
+    assert block.n_features_ == 10 * 3  # 10 intervals, 3 channel pairs
+    assert len(clf._transformer.column_meta_) == clf._transformer.n_base_features_ + 30
+    p = clf.predict_proba(X)
+    np.testing.assert_allclose(p.sum(axis=1), 1.0)
+    p2 = get_classifier_by_name(name, random_state=0, n_estimators=10).fit(X, y)
+    np.testing.assert_allclose(p2.predict_proba(X), p)
+    # univariate: no block, identical to FIRE without it
+    Xu, yu = make_example_3d_numpy(n_cases=30, n_timepoints=64, random_state=0)
+    a = get_classifier_by_name(name, random_state=0, n_estimators=10).fit(Xu, yu)
+    b = get_classifier_by_name(
+        "fire-fisher-60-w-d-eta2rank-r-base+hlocal", random_state=0, n_estimators=10
+    ).fit(Xu, yu)
+    np.testing.assert_allclose(a.predict_proba(Xu), b.predict_proba(Xu))
+
+
+def test_fire_plus_covariance_matches_members():
+    from tsml_eval.experiments import get_classifier_by_name
+
+    X, y = make_example_3d_numpy(n_cases=30, n_channels=3, n_timepoints=64, random_state=0)
+    ens = get_classifier_by_name("fire-ens-cov-all-w3", random_state=0)
+    assert ens.weights == (3.0, 1.0)
+    ens.fit(X, y)
+    f = get_classifier_by_name(
+        "fire-fisher-60-w-d-eta2rank-r-base+hlocal+periodogram", random_state=0
+    ).fit(X, y)
+    c = get_classifier_by_name("fire-cov-all", random_state=0).fit(X, y)
+    np.testing.assert_allclose(
+        ens.predict_proba(X), (3 * f.predict_proba(X) + c.predict_proba(X)) / 4
+    )
