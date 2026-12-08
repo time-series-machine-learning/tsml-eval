@@ -1359,6 +1359,14 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
             # prevalidated ridge in place of RidgeClassifierCV + softmax
             kwargs = {"heads": ("extratrees", "pridge"), **kwargs}
             c = c.replace("-pr-", "-", 1)
+        if "-rot-" in c:
+            # add a rotation-forest-on-subsets head to the others
+            kwargs = {
+                **kwargs,
+                "heads": tuple(kwargs.get("heads", ("extratrees", "ridge")))
+                + ("rotf",),
+            }
+            c = c.replace("-rot-", "-", 1)
         for flag, score in (("-eta2rank-", "eta2rank"), ("-eta2-", "eta2")):
             if flag in c:
                 # selection score: share of variance explained (or on ranks)

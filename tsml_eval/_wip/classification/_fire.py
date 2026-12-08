@@ -40,7 +40,7 @@ from tsml_eval._wip.classification._shared_interval_transform import (
     SharedIntervalTransform,
 )
 
-_VALID_HEADS = ("extratrees", "ridge", "pridge")
+_VALID_HEADS = ("extratrees", "ridge", "pridge", "rotf")
 
 
 class FIRE(SharedDrCIF):
@@ -128,8 +128,9 @@ class FIRE(SharedDrCIF):
         intervals (for oversampling before supervised interval pruning).
 
     Heads: "extratrees", "ridge" (standardised RidgeClassifierCV, softmax of the
-    decision function) and "pridge" (standardised prevalidated ridge, Dempster et
-    al. 2024, with leave-one-out calibrated probabilities).
+    decision function), "pridge" (standardised prevalidated ridge, Dempster et
+    al. 2024, with leave-one-out calibrated probabilities) and "rotf" (rotation
+    forest on a random 256-column subset per tree, RotationSubspaceForest).
     random_state : int, RandomState instance or None, default=None
         Seed for the intervals and heads.
     n_jobs : int, default=1
@@ -231,6 +232,21 @@ class FIRE(SharedDrCIF):
                 est.fit(Xk, y)
                 return est
             est = _clone_estimator(self._default_estimator(), self.random_state)
+            est.fit(Xk, y)
+            return est
+        if name == "rotf":
+            # rotation forest on a random 256-column subset per tree
+            from tsml_eval._wip.classification._rotation_subspace_forest import (
+                RotationSubspaceForest,
+            )
+
+            if self.head_weighting == "cawpe":
+                raise ValueError("cawpe weighting has no train estimate for 'rotf'")
+            est = RotationSubspaceForest(
+                n_estimators=self.n_estimators,
+                random_state=self.random_state,
+                n_jobs=self._n_jobs,
+            )
             est.fit(Xk, y)
             return est
         if name == "pridge":

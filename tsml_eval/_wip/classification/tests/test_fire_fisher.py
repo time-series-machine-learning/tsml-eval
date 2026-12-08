@@ -595,3 +595,60 @@ def test_interval_pruning_and_oversampling():
     )
     assert c.interval_multiplier == 2 and c.interval_selection_percentage == 50
     assert c.selection_score == "eta2rank" and c.dilated_intervals
+
+
+def test_rotation_subspace_forest_head():
+    import pytest
+
+    from tsml_eval._wip.classification._fire_fisher import FIREFisher
+    from tsml_eval._wip.classification._rotation_subspace_forest import (
+        RotationSubspaceForest,
+    )
+    from tsml_eval.experiments import get_classifier_by_name
+
+    rng = np.random.RandomState(0)
+    X = rng.randn(120, 400)
+    y = np.repeat(["a", "b", "c"], 40)
+    X[y == "b", :20] += 1.5
+    X[y == "c", 20:40] -= 1.5
+    X[:, 7] = 2.0  # a constant column
+    f = RotationSubspaceForest(n_estimators=20, n_features_per_tree=64, random_state=0)
+    f.fit(X[::2], y[::2])
+    p = f.predict_proba(X[1::2])
+    np.testing.assert_allclose(p.sum(axis=1), 1.0)
+    assert np.mean(f.predict(X[1::2]) == y[1::2]) > 0.6
+    groups, _ = f.estimators_[0]
+    assert sum(len(g) for g, _, _ in groups) == 64
+    assert all(3 <= len(g) <= 10 for g, _, _ in groups[:-1])
+    # deterministic for a seed
+    f2 = RotationSubspaceForest(n_estimators=20, n_features_per_tree=64, random_state=0)
+    np.testing.assert_allclose(f2.fit(X[::2], y[::2]).predict_proba(X[1::2]), p)
+
+    Xs, ys = make_example_3d_numpy(n_cases=30, n_timepoints=60, random_state=0)
+    clf = FIREFisher(
+        heads=("extratrees", "pridge", "rotf"),
+        selection_score="eta2rank",
+        feature_selection_percentage=60,
+        representations=("base", "hlocal"),
+        max_interval_depth=2,
+        n_estimators=10,
+        random_state=0,
+    ).fit(Xs, ys)
+    assert set(clf._heads_) == {"extratrees", "pridge", "rotf"}
+    np.testing.assert_allclose(clf.predict_proba(Xs).sum(axis=1), 1.0)
+    with pytest.raises(ValueError, match="rotf"):
+        FIREFisher(
+            heads=("extratrees", "pridge", "rotf"),
+            head_weighting="cawpe",
+            representations=("base",),
+            max_interval_depth=2,
+            n_estimators=5,
+            random_state=0,
+        ).fit(Xs, ys)
+
+    c = get_classifier_by_name(
+        "fire-fisher-60-w-d-eta2rank-pr-rot-r-base+hlocal+periodogram"
+    )
+    assert c.heads == ("extratrees", "pridge", "rotf")
+    c = get_classifier_by_name("fire-fisher-60-w-d-eta2rank-rot-r-base+hlocal+periodogram")
+    assert c.heads == ("extratrees", "ridge", "rotf")
