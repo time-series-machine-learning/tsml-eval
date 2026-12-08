@@ -70,6 +70,7 @@ class FIREFisher(FIRE):
         pulsar_head=False,
         local_series=0,
         length_floor=None,
+        uniform_positions=False,
         random_state=None,
         n_jobs=1,
     ):
@@ -93,6 +94,7 @@ class FIREFisher(FIRE):
             pulsar_head=pulsar_head,
             local_series=local_series,
             length_floor=length_floor,
+            uniform_positions=uniform_positions,
             random_state=random_state,
             n_jobs=n_jobs,
         )

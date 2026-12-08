@@ -236,6 +236,29 @@ def dilated_intervals(
     return intervals
 
 
+def uniform_position(m, length, dilation, rng, min_interval_length=3):
+    """Place an interval of ``length`` points at stride ``dilation`` uniformly.
+
+    The first point is drawn uniformly from ``-(span - 1)`` to ``m - 1`` (span is
+    ``(length - 1) * dilation + 1``) and the points outside the series dropped, so
+    for a given length and dilation every time point is covered with equal
+    probability. Intervals left with fewer than ``min_interval_length`` points
+    are pushed back inside against the nearer edge. Returns (start, end,
+    dilation), with ``series[start:end:dilation]`` the points.
+    """
+    span = (length - 1) * dilation + 1
+    s = rng.randint(-(span - 1), m)
+    k0 = -(s // dilation) if s < 0 else 0  # first point index at or after 0
+    k1 = min(length - 1, (m - 1 - s) // dilation)
+    n = k1 - k0 + 1
+    if n >= min_interval_length:
+        start = s + k0 * dilation
+    else:
+        n = min(min_interval_length, length)
+        start = 0 if s < 0 else m - ((n - 1) * dilation + 1)
+    return (start, start + (n - 1) * dilation + 1, dilation)
+
+
 def dyadic_partitions(m, min_interval_length=3, max_depth=4):
     """PULSAR-style fixed dyadic partitions, depths 1 to max_depth, no half shift.
 
@@ -357,9 +380,11 @@ class SharedIntervalTransform:
         local_series=0,
         local_intervals=32,
         length_floor=None,
+        uniform_positions=False,
         random_state=None,
     ):
         self.length_floor = length_floor
+        self.uniform_positions = uniform_positions
         self.local_series = local_series
         self.local_intervals = local_intervals
         self.whole_series = whole_series
@@ -550,6 +575,26 @@ class SharedIntervalTransform:
                 self.intervals_[-1] = list(self.intervals_[-1]) + dyadic_partitions(
                     m, self.min_interval_length, self.partition_depth
                 )
+
+        if self.uniform_positions:
+            # keep each random/dilated interval's point count and dilation, redraw
+            # its position so every time point is equally likely to be covered
+            # (whole-series and local-statistic intervals are left alone)
+            rng_pos = (
+                np.random.RandomState((self.random_state + 31337) % (2**32))
+                if isinstance(self.random_state, (int, np.integer))
+                else check_random_state(self.random_state)
+            )
+            for r in range(n_base):
+                m = reps[r].shape[2]
+                self.intervals_[r] = [
+                    iv
+                    if (iv[0], iv[1]) == (0, m) and iv[2] == 1
+                    else uniform_position(
+                        m, len(range(*iv)), iv[2], rng_pos, self.min_interval_length
+                    )
+                    for iv in self.intervals_[r]
+                ]
 
         # column layout (univariate mapping): catch22 (eligible) then stats,
         # per interval, per representation. length is the interval point count.

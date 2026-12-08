@@ -300,3 +300,43 @@ def test_length_floor():
     assert c.length_floor == 25 and c.local_series == 0
     c = get_classifier_by_name("fire-fisher-60-w-d-rf16-l45-r-base+hlocal+periodogram")
     assert c.length_floor == 45 and c.local_series == 16
+
+
+def test_uniform_positions():
+    from tsml_eval._wip.classification._shared_interval_transform import (
+        drcif_random_intervals,
+        uniform_position,
+    )
+    from tsml_eval.experiments import get_classifier_by_name
+
+    rng, r2 = np.random.RandomState(0), np.random.RandomState(1)
+    m = 100
+    cov = np.zeros(m)
+    for iv in drcif_random_intervals(m, 20000, rng, 3, 0.5, False):
+        s, e, d = uniform_position(m, len(range(*iv)), 1, r2, 3)
+        assert 0 <= s and e <= m and e - s >= 3
+        cov[s:e] += 1
+    tenths = [c.mean() for c in np.array_split(cov / cov.mean(), 10)]
+    assert min(tenths) > 0.9 and max(tenths) < 1.1  # flat, not 0.4 at the ends
+    for _ in range(200):  # dilated, near the edges
+        s, e, d = uniform_position(50, 20, 2, r2, 3)
+        assert d == 2 and 0 <= s and e <= 50 and len(range(s, e, d)) >= 3
+
+    X, y = make_example_3d_numpy(n_cases=20, n_timepoints=80, random_state=0)
+    kw = dict(
+        representations=("base", "hlocal", "periodogram"),
+        whole_series=True,
+        dilated_intervals=True,
+        max_interval_depth=2,
+        n_estimators=5,
+        random_state=0,
+    )
+    a = FIRE(**kw).fit(X, y)
+    b = FIRE(uniform_positions=True, **kw).fit(X, y)
+    for ia, ib in zip(a._transformer.intervals_, b._transformer.intervals_):
+        assert len(ia) == len(ib)
+        assert [d for *_, d in ia] == [d for *_, d in ib]  # dilations kept
+        assert sum(x != y for x, y in zip(ia, ib)) > len(ia) // 2  # repositioned
+    np.testing.assert_allclose(b.predict_proba(X).sum(axis=1), 1.0)
+    c = get_classifier_by_name("fire-fisher-60-w-d-u-r-base+hlocal+periodogram")
+    assert c.uniform_positions and c.length_floor is None

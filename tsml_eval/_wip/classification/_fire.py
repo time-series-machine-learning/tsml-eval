@@ -105,6 +105,10 @@ class FIRE(SharedDrCIF):
         If set, random and dilated intervals have at least this many points
         (capped at ``max_interval_prop`` of the representation length), so they
         clear the catch22 length gates; the interval count is unchanged.
+    uniform_positions : bool, default=False
+        Keep each random and dilated interval's length and dilation but redraw
+        its position so every time point is equally likely to be covered (the
+        DrCIF rule covers the middle about three times as often as the ends).
     random_state : int, RandomState instance or None, default=None
         Seed for the intervals and heads.
     n_jobs : int, default=1
@@ -131,6 +135,7 @@ class FIRE(SharedDrCIF):
         pulsar_head=False,
         local_series=0,
         length_floor=None,
+        uniform_positions=False,
         random_state=None,
         n_jobs=1,
     ):
@@ -142,6 +147,7 @@ class FIRE(SharedDrCIF):
         self.pulsar_head = pulsar_head
         self.local_series = local_series
         self.length_floor = length_floor
+        self.uniform_positions = uniform_positions
         super().__init__(
             features=features,
             interval_scheme="random",
@@ -224,6 +230,7 @@ class FIRE(SharedDrCIF):
             dyadic_partitions=self.dyadic_partitions,
             local_series=self.local_series,
             length_floor=self.length_floor,
+            uniform_positions=self.uniform_positions,
             random_state=self.random_state,
         )
         X_t = self._transformer.fit_transform(X)
