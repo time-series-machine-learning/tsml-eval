@@ -395,3 +395,47 @@ def test_fft_real_and_imaginary_representations():
     np.testing.assert_allclose(clf.predict_proba(X).sum(axis=1), 1.0)
     c = get_classifier_by_name("fire-fisher-60-w-d-r-base+hlocal+fftre+fftim")
     assert c.representations == ("base", "hlocal", "fftre", "fftim")
+
+
+def test_ar_residual_representation():
+    from tsml_eval._wip.classification._ar_vendored import ar_residuals_3d
+
+    rng = np.random.RandomState(0)
+    y = np.zeros(300)
+    for t in range(2, 300):
+        y[t] = 0.6 * y[t - 1] - 0.3 * y[t - 2] + rng.randn()
+    r = ar_residuals_3d(np.stack([y, y])[:, None, :])
+    assert r.shape == (2, 1, 300)
+    assert 0.85 < r[0, 0, 20:].std() < 1.1  # close to the innovation sd of 1
+    X, yc = make_example_3d_numpy(n_cases=20, n_timepoints=60, random_state=0)
+    clf = FIRE(
+        representations=("base", "hlocal", "periodogram", "arres"),
+        whole_series=True,
+        dilated_intervals=True,
+        max_interval_depth=2,
+        n_estimators=5,
+        random_state=0,
+    ).fit(X, yc)
+    np.testing.assert_allclose(clf.predict_proba(X).sum(axis=1), 1.0)
+
+
+def test_feature_ablation_codes():
+    from tsml_eval.experiments import get_classifier_by_name
+    from tsml_eval.experiments._get_classifier import _FIRE_FEATURE_CODES
+
+    X, y = make_example_3d_numpy(n_cases=20, n_timepoints=60, random_state=0)
+    kw = dict(
+        representations=("base",), max_interval_depth=2, n_estimators=5, random_state=0
+    )
+    full = FIRE(**kw).fit(X, y)._transformer
+    names = set(full._stat_names) | set(full._catch22_names)
+    assert set(_FIRE_FEATURE_CODES.values()) == names and len(names) == 14
+    for code, name in _FIRE_FEATURE_CODES.items():
+        c = get_classifier_by_name(
+            f"fire-fisher-60-w-d-x{code}-r-base+hlocal+periodogram"
+        )
+        assert c.exclude_features == (name,) and c.dilated_intervals
+        assert c.representations == ("base", "hlocal", "periodogram")
+    t = FIRE(exclude_features=("row_slope", "CO_f1ecac"), **kw).fit(X, y)._transformer
+    assert "row_slope" not in t._stat_names and "CO_f1ecac" not in t._catch22_names
+    assert t.n_features_ < full.n_features_

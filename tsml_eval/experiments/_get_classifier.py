@@ -1236,6 +1236,25 @@ def _set_classifier_hybrid(c, random_state, n_jobs, fit_contract, checkpoint, kw
         raise ValueError(f"UNKNOWN CLASSIFIER: {c} in get_classifier_by_name")
 
 
+# short codes for the 14 features of FIRE's minimal pool, for "-x<code>" ablation
+_FIRE_FEATURE_CODES = {
+    "mean": "row_mean",
+    "std": "row_std",
+    "slope": "row_slope",
+    "median": "row_median",
+    "iqr": "row_iqr",
+    "min": "row_numba_min",
+    "max": "row_numba_max",
+    "mcross": "row_mean_crossing",
+    "pabove": "row_prop_above_mean",
+    "fc3": "FC_LocalSimple_mean3_stderr",
+    "trev": "CO_trev_1_num",
+    "centroid": "SP_Summaries_welch_rect_centroid",
+    "f1ecac": "CO_f1ecac",
+    "firstmin": "CO_FirstMin_ac",
+}
+
+
 def _set_classifier_fire(c, random_state, n_jobs, kwargs):
     # FIRE rebuilt (tsml_eval/_wip/fire): "fire2" uses every representation,
     # "fire2-base+diff1+henv" the representations named after the dash. Options go
@@ -1292,7 +1311,7 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
 
         m = re.fullmatch(r"fire(-w)?(-d)?-r-(.+)", c)
         reps = tuple(m[3].split("+"))
-        valid = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal", "ar", "fftre", "fftim")
+        valid = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal", "ar", "fftre", "fftim", "arres")
         for rep in reps:
             if rep not in valid:  # fail on a typo before any job runs
                 raise ValueError(f"Unknown representation {rep!r}, valid: {valid}")
@@ -1311,6 +1330,17 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
     elif c == "fire-fisher" or c.startswith("fire-fisher-"):
         import re
 
+        excluded = re.findall(r"-x([a-z0-9]+)(?=-)", c)
+        if excluded:
+            # feature ablation: "-x<code>" drops one feature from the pool
+            unknown = [x for x in excluded if x not in _FIRE_FEATURE_CODES]
+            if unknown:
+                raise ValueError(f"Unknown FIRE feature codes {unknown}")
+            kwargs = {
+                "exclude_features": tuple(_FIRE_FEATURE_CODES[x] for x in excluded),
+                **kwargs,
+            }
+            c = re.sub(r"-x[a-z0-9]+(?=-)", "", c)
         if "-dl-" in c:
             # "-dl": the dilated set takes its dilation after its location
             kwargs = {"dilation_scheme": "located", **kwargs}
@@ -1347,7 +1377,7 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
             kwargs = {"uniform_positions": True, **kwargs}
         if m[12]:
             reps = tuple(m[12].split("+"))
-            valid = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal", "ar", "fftre", "fftim")
+            valid = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal", "ar", "fftre", "fftim", "arres")
             for rep in reps:
                 if rep not in valid:  # fail on a typo before any job runs
                     raise ValueError(f"Unknown representation {rep!r}, valid: {valid}")

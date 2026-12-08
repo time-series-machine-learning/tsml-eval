@@ -1,0 +1,32 @@
+# FIRE + AR residuals (8 Dec 2026). arres: one-step in-sample residuals of an AR
+# model fitted to each series with aeon's ARForecaster defaults (Burg, order by AIC
+# up to R's limit), code copied from aeon ajb/ar-forecaster 495ee9b46; first p values
+# 0. Added as a fourth representation to FIRE-fisher-60-w-d-r-base+hlocal+periodogram
+# (0.855).
+#
+# Development run: 142 UCR problems, resample 0 only.
+#
+#   python tsml_slurm.py check experiments/iridis6_fire_arres_ucr.toml
+#   python tsml_slurm.py start experiments/iridis6_fire_arres_ucr.toml
+
+[experiment]
+name = "fire-arres-ucr142"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+branch = "ajb/fire"
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+
+results_dir = "{home}/Results/FIRE/UCR142"
+resamples = [0]
+smallest_datasets_first = true
+max_attempts = 2
+
+[estimators]
+Experimental = [
+    "FIRE-fisher-60-w-d-r-base+hlocal+periodogram+arres",
+]
+
+[slurm]
+max_jobs = 1

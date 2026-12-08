@@ -114,6 +114,9 @@ class FIRE(SharedDrCIF):
         first, then length and start. "located": start and length by the DrCIF
         rule first, then an integer dilation uniform from 2 to the largest that
         fits from that start, uncapped.
+    exclude_features : tuple of str, default=()
+        Feature ablation: summary statistic function names or catch22 feature
+        names to leave out of the pool.
     random_state : int, RandomState instance or None, default=None
         Seed for the intervals and heads.
     n_jobs : int, default=1
@@ -142,6 +145,7 @@ class FIRE(SharedDrCIF):
         length_floor=None,
         uniform_positions=False,
         dilation_scheme="pulsar",
+        exclude_features=(),
         random_state=None,
         n_jobs=1,
     ):
@@ -155,6 +159,7 @@ class FIRE(SharedDrCIF):
         self.length_floor = length_floor
         self.uniform_positions = uniform_positions
         self.dilation_scheme = dilation_scheme
+        self.exclude_features = exclude_features
         super().__init__(
             features=features,
             interval_scheme="random",
@@ -239,6 +244,7 @@ class FIRE(SharedDrCIF):
             length_floor=self.length_floor,
             uniform_positions=self.uniform_positions,
             dilation_scheme=self.dilation_scheme,
+            exclude_features=self.exclude_features,
             random_state=self.random_state,
         )
         X_t = self._transformer.fit_transform(X)

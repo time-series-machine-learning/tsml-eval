@@ -416,8 +416,10 @@ class SharedIntervalTransform:
         length_floor=None,
         uniform_positions=False,
         dilation_scheme="pulsar",
+        exclude_features=(),
         random_state=None,
     ):
+        self.exclude_features = tuple(exclude_features)
         self.dilation_scheme = dilation_scheme
         self.length_floor = length_floor
         self.uniform_positions = uniform_positions
@@ -443,6 +445,7 @@ class SharedIntervalTransform:
             "ar",
             "fftre",
             "fftim",
+            "arres",
         )
         for rep in representations:
             if rep not in valid_reps:
@@ -473,6 +476,18 @@ class SharedIntervalTransform:
         else:  # "minimal": 5 cheap-high-value catch22 + 7 summary + 2 PULSAR stats
             self._stat_funcs = _STAT_FUNCS_MINIMAL
             self._catch22_names = MINIMAL_CATCH22
+        if self.exclude_features:
+            # feature ablation: drop named summary stats / catch22 features
+            known = {f.__name__ for f in self._stat_funcs} | set(self._catch22_names)
+            unknown = set(self.exclude_features) - known
+            if unknown:
+                raise ValueError(f"Unknown features to exclude: {sorted(unknown)}")
+            self._stat_funcs = [
+                f for f in self._stat_funcs if f.__name__ not in self.exclude_features
+            ]
+            self._catch22_names = [
+                f for f in self._catch22_names if f not in self.exclude_features
+            ]
         self._stat_names = [f.__name__ for f in self._stat_funcs]
         self._c22_cache = {}
         self._periodogram = (
@@ -702,6 +717,14 @@ class SharedIntervalTransform:
                 reps.append(local_hilbert_3d(X))
             elif name == "ar":
                 reps.append(ar_coefficients_3d(X))
+            elif name == "arres":
+                # one-step residuals of an AR model fitted to each series
+                # (aeon ARForecaster defaults: Burg, order by AIC)
+                from tsml_eval._wip.classification._ar_vendored import (
+                    ar_residuals_3d,
+                )
+
+                reps.append(ar_residuals_3d(X))
             elif name == "fftre":
                 # real part of the FFT (unpadded, m // 2 + 1 coefficients): unlike
                 # the periodogram (|FFT|), the real and imaginary parts keep phase

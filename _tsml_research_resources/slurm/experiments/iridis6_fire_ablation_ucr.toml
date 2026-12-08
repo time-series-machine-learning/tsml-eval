@@ -1,0 +1,45 @@
+# FIRE feature ablation (8 Dec 2026): leave one of the 14 pool features out at a
+# time from FIRE-fisher-60-w-d-r-base+hlocal+periodogram (0.855). Codes: mean, std,
+# slope, median, iqr, min, max, mcross (mean crossings), pabove (proportion above
+# mean), fc3 (FC_LocalSimple_mean3_stderr), trev (CO_trev_1_num), centroid
+# (SP_Summaries_welch_rect_centroid), f1ecac (CO_f1ecac), firstmin (CO_FirstMin_ac).
+#
+# Development run: 142 UCR problems, resample 0 only.
+#
+#   python tsml_slurm.py check experiments/iridis6_fire_ablation_ucr.toml
+#   python tsml_slurm.py start experiments/iridis6_fire_ablation_ucr.toml
+
+[experiment]
+name = "fire-ablation-ucr142"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+branch = "ajb/fire"
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+
+results_dir = "{home}/Results/FIRE/UCR142"
+resamples = [0]
+smallest_datasets_first = true
+max_attempts = 2
+
+[estimators]
+Experimental = [
+    "FIRE-fisher-60-w-d-xmean-r-base+hlocal+periodogram",
+    "FIRE-fisher-60-w-d-xstd-r-base+hlocal+periodogram",
+    "FIRE-fisher-60-w-d-xslope-r-base+hlocal+periodogram",
+    "FIRE-fisher-60-w-d-xmedian-r-base+hlocal+periodogram",
+    "FIRE-fisher-60-w-d-xiqr-r-base+hlocal+periodogram",
+    "FIRE-fisher-60-w-d-xmin-r-base+hlocal+periodogram",
+    "FIRE-fisher-60-w-d-xmax-r-base+hlocal+periodogram",
+    "FIRE-fisher-60-w-d-xmcross-r-base+hlocal+periodogram",
+    "FIRE-fisher-60-w-d-xpabove-r-base+hlocal+periodogram",
+    "FIRE-fisher-60-w-d-xfc3-r-base+hlocal+periodogram",
+    "FIRE-fisher-60-w-d-xtrev-r-base+hlocal+periodogram",
+    "FIRE-fisher-60-w-d-xcentroid-r-base+hlocal+periodogram",
+    "FIRE-fisher-60-w-d-xf1ecac-r-base+hlocal+periodogram",
+    "FIRE-fisher-60-w-d-xfirstmin-r-base+hlocal+periodogram",
+]
+
+[slurm]
+max_jobs = 2
