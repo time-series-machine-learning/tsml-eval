@@ -123,6 +123,9 @@ class FIRE(SharedDrCIF):
         ExtraTrees' out-of-bag accuracy from a bootstrapped forest, which is then
         refitted on all cases without bootstrap for prediction, and the "pridge"
         head's leave-one-out accuracy. Not available with the "ridge" head.
+    interval_multiplier : int, default=1
+        Generate this many times the usual number of random and dilated
+        intervals (for oversampling before supervised interval pruning).
 
     Heads: "extratrees", "ridge" (standardised RidgeClassifierCV, softmax of the
     decision function) and "pridge" (standardised prevalidated ridge, Dempster et
@@ -157,6 +160,7 @@ class FIRE(SharedDrCIF):
         dilation_scheme="pulsar",
         exclude_features=(),
         head_weighting="equal",
+        interval_multiplier=1,
         random_state=None,
         n_jobs=1,
     ):
@@ -172,6 +176,7 @@ class FIRE(SharedDrCIF):
         self.dilation_scheme = dilation_scheme
         self.exclude_features = exclude_features
         self.head_weighting = head_weighting
+        self.interval_multiplier = interval_multiplier
         super().__init__(
             features=features,
             interval_scheme="random",
@@ -287,6 +292,7 @@ class FIRE(SharedDrCIF):
             uniform_positions=self.uniform_positions,
             dilation_scheme=self.dilation_scheme,
             exclude_features=self.exclude_features,
+            interval_multiplier=self.interval_multiplier,
             random_state=self.random_state,
         )
         X_t = self._transformer.fit_transform(X)

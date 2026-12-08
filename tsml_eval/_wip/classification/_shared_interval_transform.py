@@ -417,8 +417,10 @@ class SharedIntervalTransform:
         uniform_positions=False,
         dilation_scheme="pulsar",
         exclude_features=(),
+        interval_multiplier=1,
         random_state=None,
     ):
+        self.interval_multiplier = interval_multiplier
         self.exclude_features = tuple(exclude_features)
         self.dilation_scheme = dilation_scheme
         self.length_floor = length_floor
@@ -564,6 +566,9 @@ class SharedIntervalTransform:
                 )
                 continue
             dyadic = dyadic_intervals(m, self.min_interval_length, self.max_depth)
+            # random and dilated interval count: the dyadic grid size, times
+            # interval_multiplier (oversampling for supervised interval pruning)
+            n_random = len(dyadic) * int(self.interval_multiplier)
             # shortest random/dilated interval: min_interval_length, or the length
             # floor capped at max_interval_prop of the representation so short
             # series keep their intervals; the count stays set by the dyadic grid
@@ -588,7 +593,7 @@ class SharedIntervalTransform:
                 self.intervals_.append(
                     drcif_random_intervals(
                         m,
-                        len(dyadic),
+                        n_random,
                         rng,
                         min_len,
                         self.max_interval_prop,
@@ -605,12 +610,12 @@ class SharedIntervalTransform:
                 # from a separate generator so the contiguous intervals are unchanged
                 if self.dilation_scheme == "located":
                     extra = located_dilated_intervals(
-                        m, len(dyadic), rng_dilated, min_len, self.max_interval_prop
+                        m, n_random, rng_dilated, min_len, self.max_interval_prop
                     )
                 else:
                     extra = dilated_intervals(
                         m,
-                        len(dyadic),
+                        n_random,
                         rng_dilated,
                         min_len,
                         self.max_interval_prop,
@@ -670,6 +675,31 @@ class SharedIntervalTransform:
                         self.column_meta_.append((r, iv, s, e, length, kind, name))
         self.n_features_ = len(self.column_meta_)
         return self
+
+    def restrict_intervals(self, keep):
+        """Keep only the given intervals; returns the kept old column indices.
+
+        ``keep`` is a set of (representation_index, interval_index) pairs. The
+        interval lists and column layout are filtered in place (order kept), so
+        transform only computes the kept intervals. The returned array gives, for
+        each new column, its index in the old layout.
+        """
+        old_cols = np.array(
+            [j for j, meta in enumerate(self.column_meta_) if (meta[0], meta[1]) in keep],
+            dtype=np.intp,
+        )
+        new_index = {}
+        for r, intervals in enumerate(self.intervals_):
+            kept = [i for i in range(len(intervals)) if (r, i) in keep]
+            for new_i, old_i in enumerate(kept):
+                new_index[(r, old_i)] = new_i
+            self.intervals_[r] = [intervals[i] for i in kept]
+        self.column_meta_ = [
+            (m[0], new_index[(m[0], m[1])]) + tuple(m[2:])
+            for m in (self.column_meta_[j] for j in old_cols)
+        ]
+        self.n_features_ = len(self.column_meta_)
+        return old_cols
 
     def transform(self, X):
         """Compute the shared feature matrix, float32, NaN/inf replaced by 0."""

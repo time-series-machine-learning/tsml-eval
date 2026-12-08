@@ -96,6 +96,11 @@ class FIREFisher(FIRE):
         Column score: PULSAR's Fisher ratio, the share of variance explained by
         the target (eta^2, which generalises to r^2 for regression), or the same on
         ranks (Kruskal-Wallis / Spearman). See explained_variance_scores.
+    interval_selection_percentage : float or None, default=None
+        If set, prune intervals instead of features: score each interval by its
+        best column's ``selection_score``, keep this percentage of intervals with
+        all their columns (``feature_selection_percentage`` is then unused), and
+        shrink the transform so prediction computes only the kept intervals.
     **kwargs
         Passed to FIRE.
     """
@@ -126,11 +131,14 @@ class FIREFisher(FIRE):
         dilation_scheme="pulsar",
         exclude_features=(),
         head_weighting="equal",
+        interval_multiplier=1,
+        interval_selection_percentage=None,
         random_state=None,
         n_jobs=1,
     ):
         self.feature_selection_percentage = feature_selection_percentage
         self.selection_score = selection_score
+        self.interval_selection_percentage = interval_selection_percentage
         super().__init__(
             features=features,
             heads=heads,
@@ -154,6 +162,7 @@ class FIREFisher(FIRE):
             dilation_scheme=dilation_scheme,
             exclude_features=exclude_features,
             head_weighting=head_weighting,
+            interval_multiplier=interval_multiplier,
             random_state=random_state,
             n_jobs=n_jobs,
         )
@@ -182,6 +191,9 @@ class FIREFisher(FIRE):
                 f"Unknown selection_score {self.selection_score!r}, valid: "
                 "'fisher', 'eta2', 'eta2rank'"
             )
+        if self.interval_selection_percentage is not None:
+            self._select_intervals(scores)
+            return
         n_keep = max(1, int(Xk.shape[1] * self.feature_selection_percentage / 100))
         top = np.sort(np.argsort(scores, kind="stable")[-n_keep:])
         self._sel_in_kept_ = top
@@ -192,10 +204,40 @@ class FIREFisher(FIRE):
         self._final_keep_ = mask
         self._selected_ = True
 
+    def _select_intervals(self, scores):
+        """Keep the best intervals (by their best column's score), all columns."""
+        if not 0 < self.interval_selection_percentage <= 100:
+            raise ValueError("interval_selection_percentage must be in (0, 100]")
+        kept = np.flatnonzero(self._keep_cols_)
+        meta = self._transformer.column_meta_
+        best = {}
+        for col, score in zip(kept, scores):
+            key = (meta[col][0], meta[col][1])
+            if score > best.get(key, -np.inf):
+                best[key] = score
+        keys = sorted(best, key=best.get, reverse=True)
+        n_keep = max(1, int(len(keys) * self.interval_selection_percentage / 100))
+        self._kept_intervals_ = set(keys[:n_keep])
+        in_kept = np.array(
+            [(meta[c][0], meta[c][1]) in self._kept_intervals_ for c in kept]
+        )
+        self._sel_in_kept_ = np.flatnonzero(in_kept)
+        self.feature_selection_scores_ = scores
+        self.n_intervals_scored_ = len(keys)
+        mask = np.zeros_like(self._keep_cols_)
+        mask[kept[in_kept]] = True
+        self._final_keep_ = mask
+        self._selected_ = True
+
     def _fit(self, X, y):
         self._selected_ = False
         super()._fit(X, y)
         self._keep_cols_ = self._final_keep_
+        if self.interval_selection_percentage is not None:
+            # shrink the transform to the kept intervals so prediction computes
+            # only those; the kept columns keep their order
+            old_cols = self._transformer.restrict_intervals(self._kept_intervals_)
+            self._keep_cols_ = self._final_keep_[old_cols]
         self.n_features_used_ = int(self._keep_cols_.sum())
         return self
 

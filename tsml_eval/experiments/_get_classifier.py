@@ -1341,6 +1341,16 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
                 **kwargs,
             }
             c = re.sub(r"-x[a-z0-9]+(?=-)", "", c)
+        m_ip = re.search(r"-ip(\d+(?:\.\d+)?)(?=-)", c)
+        if m_ip:
+            # interval pruning: keep this percentage of intervals, all columns
+            kwargs = {"interval_selection_percentage": float(m_ip[1]), **kwargs}
+            c = c.replace(m_ip[0], "", 1)
+        m_ix = re.search(r"-ix(\d+)(?=-)", c)
+        if m_ix:
+            # oversample random and dilated intervals by this factor
+            kwargs = {"interval_multiplier": int(m_ix[1]), **kwargs}
+            c = c.replace(m_ix[0], "", 1)
         if "-cawpe-" in c:
             # CAWPE head weighting (train accuracy to the fourth power)
             kwargs = {"head_weighting": "cawpe", **kwargs}

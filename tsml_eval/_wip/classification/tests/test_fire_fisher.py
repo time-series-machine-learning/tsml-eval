@@ -543,3 +543,55 @@ def test_pridge_head_and_cawpe_weighting():
     )
     assert c.heads == ("extratrees", "pridge") and c.head_weighting == "cawpe"
     assert c.representations == ("base", "hlocal", "periodogram")
+
+
+def test_interval_pruning_and_oversampling():
+    import copy
+
+    from tsml_eval._wip.classification._fire_fisher import FIREFisher
+    from tsml_eval.experiments import get_classifier_by_name
+
+    X, y = make_example_3d_numpy(n_cases=30, n_timepoints=80, random_state=0)
+    kw = dict(
+        selection_score="eta2rank",
+        representations=("base", "hlocal", "periodogram"),
+        whole_series=True,
+        dilated_intervals=True,
+        max_interval_depth=3,
+        n_estimators=10,
+        random_state=0,
+    )
+    full = FIREFisher(feature_selection_percentage=100, **kw).fit(X, y)
+    n_full = sum(len(iv) for iv in full._transformer.intervals_)
+
+    clf = FIREFisher(interval_selection_percentage=50, **kw)
+    # keep a copy of the unpruned transform to check the pruned columns
+    clf.fit(X, y)
+    n_kept = sum(len(iv) for iv in clf._transformer.intervals_)
+    assert n_kept == max(1, int(clf.n_intervals_scored_ * 0.5))
+    assert n_kept < n_full
+    # the pruned transform reproduces the kept intervals' columns of the full one
+    ref = copy.deepcopy(full._transformer)
+    old_cols = ref.restrict_intervals(clf._kept_intervals_)
+    np.testing.assert_array_equal(
+        clf._transformer.transform(X), full._transformer.transform(X)[:, old_cols]
+    )
+    assert clf._keep_cols_.shape[0] == clf._transformer.n_features_
+    np.testing.assert_allclose(clf.predict_proba(X).sum(axis=1), 1.0)
+
+    # oversampling doubles the random and dilated intervals; whole series stays 1
+    two = FIREFisher(interval_multiplier=2, interval_selection_percentage=50, **kw)
+    t2 = copy.deepcopy(two)
+    t2.interval_selection_percentage = None
+    t2.feature_selection_percentage = 100
+    t2.fit(X, y)
+    for a, b in zip(full._transformer.intervals_, t2._transformer.intervals_):
+        assert len(b) - 1 == 2 * (len(a) - 1)
+    two.fit(X, y)
+    assert sum(len(iv) for iv in two._transformer.intervals_) <= n_full
+
+    c = get_classifier_by_name(
+        "fire-fisher-60-w-d-eta2rank-ix2-ip50-r-base+hlocal+periodogram"
+    )
+    assert c.interval_multiplier == 2 and c.interval_selection_percentage == 50
+    assert c.selection_score == "eta2rank" and c.dilated_intervals
