@@ -377,7 +377,7 @@ def get_classifier_by_name(
         return _set_classifier_neuro_by_class_name(
             c.removeprefix("neuro:"), random_state, n_jobs, kwargs
         )
-    elif c.startswith(("fire2-", "fire2full", "fire2joint", "fire-r-", "fire-w-", "fire-d-", "fire-fisher-")):
+    elif c.startswith(("fire2-", "fire2full", "fire2joint", "fire-r-", "fire-w-", "fire-d-", "fire-fisher-", "fire-cov")):
         return _set_classifier_fire(c, random_state, n_jobs, kwargs)
     else:
         raise ValueError(f"UNKNOWN CLASSIFIER: {c} in get_classifier_by_name")
@@ -1290,6 +1290,18 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
     # forest, "full" predicts with a forest refitted on all cases, as in
     # "fire2jointfull-base+diff1+pgram".
     import re
+
+    # "fire-cov[-<n_random>][-e<embed_dim>]": the covariance (tangent-space) module
+    # on its own: whole series, TRACE-style equal segments, n_random random intervals
+    m = re.fullmatch(r"fire-cov(?:-(\d+))?(?:-e(\d+))?", c)
+    if m:
+        from tsml_eval._wip.classification._fire_covariance import FIRECovariance
+
+        if m.group(1):
+            kwargs = {"n_random": int(m.group(1)), **kwargs}
+        if m.group(2):
+            kwargs = {"embed_dim": int(m.group(2)), **kwargs}
+        return FIRECovariance(random_state=random_state, n_jobs=n_jobs, **kwargs)
 
     m = re.fullmatch(r"fire2(joint)?(full)?(?:-(.+))?", c)
     if c == "fire2classifier" or m:

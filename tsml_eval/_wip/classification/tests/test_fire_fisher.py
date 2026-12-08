@@ -704,3 +704,26 @@ def test_tempered_ridge_head():
     np.testing.assert_allclose(clf.predict_proba(Xs).sum(axis=1), 1.0)
     c = get_classifier_by_name("fire-fisher-60-w-d-eta2rank-tr-r-base+hlocal+periodogram")
     assert c.heads == ("extratrees", "tridge") and c.selection_score == "eta2rank"
+
+
+def test_fire_covariance():
+    from tsml_eval.experiments import get_classifier_by_name
+
+    for c in (1, 3, 12):
+        X, y = make_example_3d_numpy(
+            n_cases=30, n_channels=c, n_timepoints=60, random_state=0
+        )
+        clf = get_classifier_by_name("fire-cov-4", random_state=0).fit(X, y)
+        iv = clf._module.intervals_
+        m = 53 if c == 1 else 60  # univariate: 8 delays shorten the series by 7
+        assert iv[0][:2] == (0, m)
+        k = len(iv[0][2])
+        floor = 5 * k
+        assert all(b - a >= floor for a, b, _ in iv)
+        n_seg = sum(p for p in range(2, 6) if m // p >= floor)
+        assert len(iv) == 1 + n_seg + 4
+        assert clf.n_features_ == len(iv) * k * (k + 1) // 2
+        p = clf.predict_proba(X)
+        np.testing.assert_allclose(p.sum(axis=1), 1.0)
+        p2 = get_classifier_by_name("fire-cov-4", random_state=0).fit(X, y)
+        np.testing.assert_allclose(p2.predict_proba(X), p)
