@@ -1291,8 +1291,13 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
     # "fire2jointfull-base+diff1+pgram".
     import re
 
-    # "fire-cov[-all][-rot][-<n_random>][-e<embed_dim>]": the covariance (tangent-space) module
+    # "fire-cov[-all][-pp<n>][-rot][-<n_random>][-e<embed_dim>]": the covariance (tangent-space) module
     # on its own: whole series, TRACE-style equal segments, n_random random intervals
+    mpp = re.search(r"-pp(\d+)", c) if c.startswith("fire-cov") else None
+    if mpp:
+        # "-pp<n>": every interval at least n points per channel (default 5)
+        kwargs = {"points_per_dim": int(mpp.group(1)), **kwargs}
+        c = c.replace(mpp.group(0), "", 1)
     if c.startswith("fire-cov") and "-all" in c:
         # "-all": every channel in every interval (no random subsets)
         kwargs = {"max_channels": None, **kwargs}

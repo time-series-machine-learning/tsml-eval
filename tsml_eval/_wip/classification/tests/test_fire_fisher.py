@@ -753,3 +753,15 @@ def test_fire_covariance_all_channels():
     assert len(iv) == 1 + 2 + 3 + 4  # whole, halves, thirds, random (quarters < 60)
     assert clf.n_features_ == len(iv) * 78
     np.testing.assert_allclose(clf.predict_proba(X).sum(axis=1), 1.0)
+
+
+def test_fire_covariance_points_per_dim():
+    from tsml_eval.experiments import get_classifier_by_name
+
+    X, y = make_example_3d_numpy(
+        n_cases=30, n_channels=12, n_timepoints=300, random_state=0
+    )
+    clf = get_classifier_by_name("fire-cov-all-pp10-4", random_state=0)
+    assert clf.points_per_dim == 10 and clf.max_channels is None
+    clf.fit(X, y)
+    assert all(b - a >= 120 for a, b, _ in clf._module.intervals_)
