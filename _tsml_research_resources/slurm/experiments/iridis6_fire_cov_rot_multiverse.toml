@@ -1,0 +1,31 @@
+# FIRE-cov with a rotation forest head added to ExtraTrees + tempered RidgeCV (9 Dec
+# 2026): rotation suits the dense real-valued tangent-space features. Same problems
+# as iridis6_fire_cov_multiverse.toml; compare with FIRE-cov there.
+#
+#   python tsml_slurm.py start experiments/iridis6_fire_cov_rot_multiverse.toml
+
+[experiment]
+name = "fire-cov-rot-multiverse"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+branch = "ajb/fire"
+data_dir = "{home}/Data/Multiverse"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/MultivariateClassification66-MultiverseMini.txt"
+exclude_datasets = [
+    "PenDigits", "PEMS-SF", "CrowdSourced", "Alzheimers", "MotorImagery",
+    "BIDMC32HR_disc", "BIDMC32SpO2_disc", "MindReading", "FaceDetection", "Skoda", "STEW",
+]
+results_dir = "{home}/Results/FIRE/Multiverse"
+resamples = [0]
+smallest_datasets_first = true
+max_attempts = 2
+
+[estimators]
+Experimental = [
+    "FIRE-cov-rot",
+]
+
+[slurm]
+max_jobs = 1
+memory_gb = [8, 16, 32, 64, 128, 256]

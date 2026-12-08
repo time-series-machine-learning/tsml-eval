@@ -1291,8 +1291,12 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
     # "fire2jointfull-base+diff1+pgram".
     import re
 
-    # "fire-cov[-<n_random>][-e<embed_dim>]": the covariance (tangent-space) module
+    # "fire-cov[-rot][-<n_random>][-e<embed_dim>]": the covariance (tangent-space) module
     # on its own: whole series, TRACE-style equal segments, n_random random intervals
+    if c.startswith("fire-cov") and "-rot" in c:
+        # "-rot" adds a rotation forest head
+        kwargs = {"rotation": True, **kwargs}
+        c = c.replace("-rot", "", 1)
     m = re.fullmatch(r"fire-cov(?:-(\d+))?(?:-e(\d+))?", c)
     if m:
         from tsml_eval._wip.classification._fire_covariance import FIRECovariance

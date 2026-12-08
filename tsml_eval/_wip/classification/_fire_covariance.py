@@ -18,7 +18,9 @@ whole series and the coarser splits. Random lengths are uniform between that flo
 
 Heads are FIRE's: ExtraTrees (200 trees, entropy, max_features 0.1, no bootstrap) and
 a standardised RidgeClassifierCV with a leave-one-out fitted softmax temperature,
-averaged with equal weight. No feature selection.
+averaged with equal weight; ``rotation=True`` adds a rotation forest head
+(RotationSubspaceForest), suited to these dense real-valued features. No feature
+selection.
 """
 
 __maintainer__ = ["TonyBagnall"]
@@ -52,7 +54,9 @@ class FIRECovariance(BaseClassifier):
     points_per_dim : int, default=5
         Every interval has at least this many points per channel.
     n_estimators : int, default=200
-        ExtraTrees trees.
+        ExtraTrees trees (and rotation forest trees).
+    rotation : bool, default=False
+        Add a rotation forest head.
     random_state, n_jobs
         As usual.
     """
@@ -73,6 +77,7 @@ class FIRECovariance(BaseClassifier):
         min_interval_prop=0.25,
         points_per_dim=5,
         n_estimators=200,
+        rotation=False,
         random_state=None,
         n_jobs=1,
     ):
@@ -84,6 +89,7 @@ class FIRECovariance(BaseClassifier):
         self.min_interval_prop = min_interval_prop
         self.points_per_dim = points_per_dim
         self.n_estimators = n_estimators
+        self.rotation = rotation
         self.random_state = random_state
         self.n_jobs = n_jobs
         super().__init__()
@@ -136,6 +142,18 @@ class FIRECovariance(BaseClassifier):
             ).fit(Xt, y),
             make_pipeline(StandardScaler(), TemperedRidgeClassifierCV()).fit(Xt, y),
         ]
+        if self.rotation:
+            from tsml_eval._wip.classification._rotation_subspace_forest import (
+                RotationSubspaceForest,
+            )
+
+            self._heads.append(
+                RotationSubspaceForest(
+                    n_estimators=self.n_estimators,
+                    random_state=int(rng.integers(np.iinfo(np.int32).max)),
+                    n_jobs=self.n_jobs,
+                ).fit(Xt, y)
+            )
         return self
 
     def _predict_proba(self, X):

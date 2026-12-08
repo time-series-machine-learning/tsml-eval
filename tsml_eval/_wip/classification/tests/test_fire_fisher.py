@@ -727,3 +727,14 @@ def test_fire_covariance():
         np.testing.assert_allclose(p.sum(axis=1), 1.0)
         p2 = get_classifier_by_name("fire-cov-4", random_state=0).fit(X, y)
         np.testing.assert_allclose(p2.predict_proba(X), p)
+
+
+def test_fire_covariance_rotation():
+    from tsml_eval.experiments import get_classifier_by_name
+
+    X, y = make_example_3d_numpy(n_cases=30, n_channels=3, n_timepoints=60, random_state=0)
+    clf = get_classifier_by_name("fire-cov-rot", random_state=0, n_estimators=10)
+    assert clf.rotation
+    clf.fit(X, y)
+    assert len(clf._heads) == 3
+    np.testing.assert_allclose(clf.predict_proba(X).sum(axis=1), 1.0)
