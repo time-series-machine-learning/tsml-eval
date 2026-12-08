@@ -40,7 +40,7 @@ from tsml_eval._wip.classification._shared_interval_transform import (
     SharedIntervalTransform,
 )
 
-_VALID_HEADS = ("extratrees", "ridge")
+_VALID_HEADS = ("extratrees", "ridge", "pridge")
 
 
 class FIRE(SharedDrCIF):
@@ -117,6 +117,16 @@ class FIRE(SharedDrCIF):
     exclude_features : tuple of str, default=()
         Feature ablation: summary statistic function names or catch22 feature
         names to leave out of the pool.
+    head_weighting : {"equal", "cawpe"}, default="equal"
+        How head probabilities are combined. "equal" averages them. "cawpe"
+        weights each head by its train accuracy to the fourth power (CAWPE):
+        ExtraTrees' out-of-bag accuracy from a bootstrapped forest, which is then
+        refitted on all cases without bootstrap for prediction, and the "pridge"
+        head's leave-one-out accuracy. Not available with the "ridge" head.
+
+    Heads: "extratrees", "ridge" (standardised RidgeClassifierCV, softmax of the
+    decision function) and "pridge" (standardised prevalidated ridge, Dempster et
+    al. 2024, with leave-one-out calibrated probabilities).
     random_state : int, RandomState instance or None, default=None
         Seed for the intervals and heads.
     n_jobs : int, default=1
@@ -146,6 +156,7 @@ class FIRE(SharedDrCIF):
         uniform_positions=False,
         dilation_scheme="pulsar",
         exclude_features=(),
+        head_weighting="equal",
         random_state=None,
         n_jobs=1,
     ):
@@ -160,6 +171,7 @@ class FIRE(SharedDrCIF):
         self.uniform_positions = uniform_positions
         self.dilation_scheme = dilation_scheme
         self.exclude_features = exclude_features
+        self.head_weighting = head_weighting
         super().__init__(
             features=features,
             interval_scheme="random",
@@ -194,9 +206,39 @@ class FIRE(SharedDrCIF):
                 return make_pipeline(scaler, est)
             return PULSARClassifier._fit_classifier(self, name, Xk, y)
         if name == "extratrees":
+            if self.head_weighting == "cawpe":
+                # out-of-bag accuracy from a bootstrapped forest as the CAWPE
+                # train estimate, then refit without bootstrap for prediction
+                oob = _clone_estimator(self._default_estimator(), self.random_state)
+                oob.set_params(bootstrap=True, oob_score=True)
+                oob.fit(Xk, y)
+                dec = np.nan_to_num(oob.oob_decision_function_)
+                self._head_train_acc_[name] = float(
+                    np.mean(oob.classes_[dec.argmax(axis=1)] == np.asarray(y))
+                )
+                seed = (
+                    self.random_state + 1
+                    if isinstance(self.random_state, (int, np.integer))
+                    else self.random_state
+                )
+                est = _clone_estimator(self._default_estimator(), seed)
+                est.set_params(bootstrap=False, oob_score=False)
+                est.fit(Xk, y)
+                return est
             est = _clone_estimator(self._default_estimator(), self.random_state)
             est.fit(Xk, y)
             return est
+        if name == "pridge":
+            # prevalidated ridge: ridge parameter by leave-one-out log loss and a
+            # calibrated softmax, so it gives real probabilities
+            from tsml_eval._wip.classification._prevalidated_ridge_loo import (
+                PrevalidatedRidgeLOO,
+            )
+
+            scaler = StandardScaler().fit(Xk)
+            est = PrevalidatedRidgeLOO().fit(scaler.transform(Xk), y)
+            self._head_train_acc_[name] = est.loo_accuracy_
+            return make_pipeline(scaler, est)
         if name == "ridge":
             # scaled Ridge; PULSAR's alpha grid
             pipe = make_pipeline(
@@ -258,7 +300,22 @@ class FIRE(SharedDrCIF):
         self.n_features_used_ = int(self._keep_cols_.sum())
         Xk = X_t[:, self._keep_cols_]
 
+        if self.head_weighting not in ("equal", "cawpe"):
+            raise ValueError(
+                f"Unknown head_weighting {self.head_weighting!r}, valid: "
+                "'equal', 'cawpe'"
+            )
+        if self.head_weighting == "cawpe" and "ridge" in self.heads:
+            raise ValueError("cawpe weighting needs 'pridge', not 'ridge'")
+        self._head_train_acc_ = {}
         self._heads_ = {name: self._fit_head(name, Xk, y) for name in self.heads}
+        if self.head_weighting == "cawpe":
+            # CAWPE: weight each head by its train accuracy to the fourth power
+            self.head_weights_ = {
+                name: self._head_train_acc_[name] ** 4 for name in self._heads_
+            }
+        else:
+            self.head_weights_ = {name: 1.0 for name in self._heads_}
         # expose the ExtraTrees head as _estimator for the inherited OOB train
         # estimate and compatibility
         self._estimator = self._heads_.get("extratrees")
@@ -271,8 +328,16 @@ class FIRE(SharedDrCIF):
 
     def _predict_proba(self, X) -> np.ndarray:
         Xk = self._transform_kept(X)
-        probas = [self._head_proba(h, Xk) for h in self._heads_.values()]
-        result = np.mean(probas, axis=0)
+        weights = getattr(self, "head_weights_", None) or {
+            name: 1.0 for name in self._heads_
+        }
+        total = sum(weights.values())
+        if total <= 0:  # every head at zero train accuracy: average instead
+            weights = {name: 1.0 for name in self._heads_}
+            total = float(len(weights))
+        result = sum(
+            weights[name] * self._head_proba(h, Xk) for name, h in self._heads_.items()
+        ) / total
         result = np.nan_to_num(result, nan=0.0, posinf=0.0, neginf=0.0)
         row_sums = result.sum(axis=1, keepdims=True)
         return np.divide(

@@ -497,3 +497,49 @@ def test_explained_variance_scores():
         random_state=0,
     ).fit(Xs, ys)
     np.testing.assert_allclose(clf.predict_proba(Xs).sum(axis=1), 1.0)
+
+
+def test_pridge_head_and_cawpe_weighting():
+    import pytest
+
+    from tsml_eval._wip.classification._fire_fisher import FIREFisher
+    from tsml_eval.experiments import get_classifier_by_name
+
+    X, y = make_example_3d_numpy(n_cases=30, n_timepoints=60, random_state=0)
+    kw = dict(
+        feature_selection_percentage=60,
+        representations=("base", "hlocal"),
+        max_interval_depth=2,
+        n_estimators=10,
+        random_state=0,
+    )
+    eq = FIREFisher(heads=("extratrees", "pridge"), **kw).fit(X, y)
+    assert eq.head_weights_ == {"extratrees": 1.0, "pridge": 1.0}
+    np.testing.assert_allclose(eq.predict_proba(X).sum(axis=1), 1.0)
+
+    cw = FIREFisher(heads=("extratrees", "pridge"), head_weighting="cawpe", **kw)
+    cw.fit(X, y)
+    acc = cw._head_train_acc_
+    assert set(acc) == {"extratrees", "pridge"}
+    assert all(0 <= a <= 1 for a in acc.values())
+    for name in acc:
+        assert cw.head_weights_[name] == pytest.approx(acc[name] ** 4)
+    # the predicting forest is the refit without bootstrap
+    assert cw._heads_["extratrees"].bootstrap is False
+    p = cw.predict_proba(X)
+    Xk = cw._transform_kept(X)
+    w = cw.head_weights_
+    manual = sum(w[n] * cw._head_proba(h, Xk) for n, h in cw._heads_.items())
+    np.testing.assert_allclose(p, manual / sum(w.values()), rtol=1e-6)
+
+    with pytest.raises(ValueError, match="pridge"):
+        FIREFisher(head_weighting="cawpe", **kw).fit(X, y)
+
+    c = get_classifier_by_name("fire-fisher-60-w-d-eta2rank-pr-r-base+hlocal+periodogram")
+    assert c.heads == ("extratrees", "pridge") and c.head_weighting == "equal"
+    assert c.selection_score == "eta2rank"
+    c = get_classifier_by_name(
+        "fire-fisher-60-w-d-eta2rank-pr-cawpe-r-base+hlocal+periodogram"
+    )
+    assert c.heads == ("extratrees", "pridge") and c.head_weighting == "cawpe"
+    assert c.representations == ("base", "hlocal", "periodogram")

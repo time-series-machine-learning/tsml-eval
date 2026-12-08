@@ -1341,6 +1341,14 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
                 **kwargs,
             }
             c = re.sub(r"-x[a-z0-9]+(?=-)", "", c)
+        if "-cawpe-" in c:
+            # CAWPE head weighting (train accuracy to the fourth power)
+            kwargs = {"head_weighting": "cawpe", **kwargs}
+            c = c.replace("-cawpe-", "-", 1)
+        if "-pr-" in c:
+            # prevalidated ridge in place of RidgeClassifierCV + softmax
+            kwargs = {"heads": ("extratrees", "pridge"), **kwargs}
+            c = c.replace("-pr-", "-", 1)
         for flag, score in (("-eta2rank-", "eta2rank"), ("-eta2-", "eta2")):
             if flag in c:
                 # selection score: share of variance explained (or on ranks)

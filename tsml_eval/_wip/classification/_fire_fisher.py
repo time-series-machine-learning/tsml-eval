@@ -125,6 +125,7 @@ class FIREFisher(FIRE):
         uniform_positions=False,
         dilation_scheme="pulsar",
         exclude_features=(),
+        head_weighting="equal",
         random_state=None,
         n_jobs=1,
     ):
@@ -152,6 +153,7 @@ class FIREFisher(FIRE):
             uniform_positions=uniform_positions,
             dilation_scheme=dilation_scheme,
             exclude_features=exclude_features,
+            head_weighting=head_weighting,
             random_state=random_state,
             n_jobs=n_jobs,
         )
