@@ -441,6 +441,8 @@ class SharedIntervalTransform:
             "hilbert",
             "hlocal",
             "ar",
+            "fftre",
+            "fftim",
         )
         for rep in representations:
             if rep not in valid_reps:
@@ -700,6 +702,12 @@ class SharedIntervalTransform:
                 reps.append(local_hilbert_3d(X))
             elif name == "ar":
                 reps.append(ar_coefficients_3d(X))
+            elif name == "fftre":
+                # real part of the FFT (unpadded, m // 2 + 1 coefficients): unlike
+                # the periodogram (|FFT|), the real and imaginary parts keep phase
+                reps.append(np.ascontiguousarray(np.fft.rfft(X, axis=-1).real))
+            elif name == "fftim":
+                reps.append(np.ascontiguousarray(np.fft.rfft(X, axis=-1).imag))
             elif name == "periodogram":
                 per = (
                     self._periodogram.fit_transform(X)

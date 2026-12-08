@@ -1292,7 +1292,7 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
 
         m = re.fullmatch(r"fire(-w)?(-d)?-r-(.+)", c)
         reps = tuple(m[3].split("+"))
-        valid = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal", "ar")
+        valid = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal", "ar", "fftre", "fftim")
         for rep in reps:
             if rep not in valid:  # fail on a typo before any job runs
                 raise ValueError(f"Unknown representation {rep!r}, valid: {valid}")
@@ -1347,7 +1347,7 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
             kwargs = {"uniform_positions": True, **kwargs}
         if m[12]:
             reps = tuple(m[12].split("+"))
-            valid = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal", "ar")
+            valid = ("base", "diff1", "diff2", "periodogram", "hilbert", "hlocal", "ar", "fftre", "fftim")
             for rep in reps:
                 if rep not in valid:  # fail on a typo before any job runs
                     raise ValueError(f"Unknown representation {rep!r}, valid: {valid}")

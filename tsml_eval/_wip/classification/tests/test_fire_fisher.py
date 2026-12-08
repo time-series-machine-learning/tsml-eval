@@ -373,3 +373,25 @@ def test_located_dilation_scheme():
     assert c.dilation_scheme == "located" and c.dilated_intervals and c.whole_series
     c = get_classifier_by_name("fire-fisher-60-w-d-r-base+hlocal+periodogram")
     assert c.dilation_scheme == "pulsar"
+
+
+def test_fft_real_and_imaginary_representations():
+    from tsml_eval.experiments import get_classifier_by_name
+
+    X, y = make_example_3d_numpy(n_cases=20, n_timepoints=60, random_state=0)
+    clf = FIRE(
+        representations=("base", "hlocal", "fftre", "fftim"),
+        whole_series=True,
+        dilated_intervals=True,
+        max_interval_depth=2,
+        n_estimators=5,
+        random_state=0,
+    ).fit(X, y)
+    reps = clf._transformer._representations(X, False)
+    F = np.fft.rfft(X, axis=-1)
+    assert reps[2].shape == (20, 1, 31)
+    np.testing.assert_allclose(reps[2], F.real)
+    np.testing.assert_allclose(reps[3], F.imag)
+    np.testing.assert_allclose(clf.predict_proba(X).sum(axis=1), 1.0)
+    c = get_classifier_by_name("fire-fisher-60-w-d-r-base+hlocal+fftre+fftim")
+    assert c.representations == ("base", "hlocal", "fftre", "fftim")
