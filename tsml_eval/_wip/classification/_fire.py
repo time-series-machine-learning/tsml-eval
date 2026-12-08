@@ -101,6 +101,10 @@ class FIRE(SharedDrCIF):
         statistic series (window 7, 9 or 11, dilation 1 to 16, one of PULSAR's 7
         statistics) and add each as a representation with 32 random intervals
         plus the whole series.
+    length_floor : int or None, default=None
+        If set, random and dilated intervals have at least this many points
+        (capped at ``max_interval_prop`` of the representation length), so they
+        clear the catch22 length gates; the interval count is unchanged.
     random_state : int, RandomState instance or None, default=None
         Seed for the intervals and heads.
     n_jobs : int, default=1
@@ -126,6 +130,7 @@ class FIRE(SharedDrCIF):
         dyadic_partitions=False,
         pulsar_head=False,
         local_series=0,
+        length_floor=None,
         random_state=None,
         n_jobs=1,
     ):
@@ -136,6 +141,7 @@ class FIRE(SharedDrCIF):
         self.dyadic_partitions = dyadic_partitions
         self.pulsar_head = pulsar_head
         self.local_series = local_series
+        self.length_floor = length_floor
         super().__init__(
             features=features,
             interval_scheme="random",
@@ -217,6 +223,7 @@ class FIRE(SharedDrCIF):
             wide_dilated_intervals=self.wide_dilated_intervals,
             dyadic_partitions=self.dyadic_partitions,
             local_series=self.local_series,
+            length_floor=self.length_floor,
             random_state=self.random_state,
         )
         X_t = self._transformer.fit_transform(X)

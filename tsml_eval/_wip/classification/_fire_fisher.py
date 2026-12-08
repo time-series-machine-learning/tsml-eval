@@ -69,6 +69,7 @@ class FIREFisher(FIRE):
         dyadic_partitions=False,
         pulsar_head=False,
         local_series=0,
+        length_floor=None,
         random_state=None,
         n_jobs=1,
     ):
@@ -91,6 +92,7 @@ class FIREFisher(FIRE):
             dyadic_partitions=dyadic_partitions,
             pulsar_head=pulsar_head,
             local_series=local_series,
+            length_floor=length_floor,
             random_state=random_state,
             n_jobs=n_jobs,
         )

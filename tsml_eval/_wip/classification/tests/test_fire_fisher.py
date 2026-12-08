@@ -267,3 +267,36 @@ def test_receptive_field_local_series():
     c = get_classifier_by_name("fire-fisher-60-w-d-rf8-r-base+hlocal+periodogram")
     assert c.local_series == 8 and c.dilated_intervals and c.whole_series
     assert c.representations == ("base", "hlocal", "periodogram")
+
+
+def test_length_floor():
+    from tsml_eval.experiments import get_classifier_by_name
+
+    kw = dict(
+        representations=("base", "hlocal", "periodogram"),
+        whole_series=True,
+        dilated_intervals=True,
+        n_estimators=5,
+        random_state=0,
+    )
+    for m in (200, 40):
+        X, y = make_example_3d_numpy(n_cases=20, n_timepoints=m, random_state=0)
+        a = FIRE(**kw).fit(X, y)
+        b = FIRE(length_floor=45, **kw).fit(X, y)
+        for ia, ib, rep_len in zip(
+            a._transformer.intervals_,
+            b._transformer.intervals_,
+            [m, m, a._transformer._representations(X, False)[2].shape[2]],
+        ):
+            floor = max(3, min(45, int(0.5 * rep_len)))
+            # same number of random intervals, all at least the floor
+            n_random = sum(1 for _, _, d in ia if d == 1) - 1
+            lengths = [len(range(s, e, d)) for s, e, d in ib]
+            assert sum(1 for _, _, d in ib if d == 1) - 1 == n_random
+            assert min(lengths) >= floor
+        np.testing.assert_allclose(b.predict_proba(X).sum(axis=1), 1.0)
+
+    c = get_classifier_by_name("fire-fisher-60-w-d-l25-r-base+hlocal+periodogram")
+    assert c.length_floor == 25 and c.local_series == 0
+    c = get_classifier_by_name("fire-fisher-60-w-d-rf16-l45-r-base+hlocal+periodogram")
+    assert c.length_floor == 45 and c.local_series == 16

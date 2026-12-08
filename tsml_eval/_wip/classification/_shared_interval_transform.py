@@ -356,8 +356,10 @@ class SharedIntervalTransform:
         partition_depth=4,
         local_series=0,
         local_intervals=32,
+        length_floor=None,
         random_state=None,
     ):
+        self.length_floor = length_floor
         self.local_series = local_series
         self.local_intervals = local_intervals
         self.whole_series = whole_series
@@ -484,6 +486,14 @@ class SharedIntervalTransform:
                 )
                 continue
             dyadic = dyadic_intervals(m, self.min_interval_length, self.max_depth)
+            # shortest random/dilated interval: min_interval_length, or the length
+            # floor capped at max_interval_prop of the representation so short
+            # series keep their intervals; the count stays set by the dyadic grid
+            min_len = self.min_interval_length
+            if self.length_floor is not None:
+                min_len = max(
+                    min_len, min(self.length_floor, int(self.max_interval_prop * m))
+                )
             if self.interval_scheme == "dyadic":
                 # normalise to (start, end, dilation=1)
                 self.intervals_.append([(s, e, 1) for s, e in dyadic])
@@ -502,7 +512,7 @@ class SharedIntervalTransform:
                         m,
                         len(dyadic),
                         rng,
-                        self.min_interval_length,
+                        min_len,
                         self.max_interval_prop,
                         self.dilation,
                     )
@@ -519,7 +529,7 @@ class SharedIntervalTransform:
                     m,
                     len(dyadic),
                     rng_dilated,
-                    self.min_interval_length,
+                    min_len,
                     self.max_interval_prop,
                     self.max_dilation,
                 )
