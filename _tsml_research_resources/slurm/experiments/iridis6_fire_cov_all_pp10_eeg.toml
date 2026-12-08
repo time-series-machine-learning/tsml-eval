@@ -1,5 +1,5 @@
 # FIRE-cov-all with the interval floor raised to 10 points per channel (was 5)
-# (9 Dec 2026). Intervals shorter than 5 points per channel are dropped, so short or
+# (9 Dec 2026). Intervals shorter than 10 points per channel are dropped, so short or
 # wide problems keep only the whole series (the full TS-LR matrix). Same problems as
 # iridis6_fire_cov_eeg.toml; compare with FIRE-cov there.
 #
