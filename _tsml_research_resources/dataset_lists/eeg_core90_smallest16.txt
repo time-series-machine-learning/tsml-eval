@@ -1,0 +1,16 @@
+ImaginedGripForce
+ImaginedRightHandFeet
+ImaginedDominantHandRest
+RestingEyeState
+ImaginedAnkleRest
+DementiaPhotic
+ImaginedHandFootActions
+MentalArithmetic
+ImaginedHandSides
+ArithmeticDifficulty
+ImaginedHandGestures
+Alzheimers
+ImaginedHandsFeet
+ZosterNeuralgiaSleep
+ImaginedLimbActions
+CognitiveLoadTasks
