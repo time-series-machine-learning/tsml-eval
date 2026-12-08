@@ -45,8 +45,10 @@ class FIRECovariance(BaseClassifier):
         Equal splits into 2..max_segments parts (TRACE's default is 5 parts).
     n_random : int, default=10
         Random intervals after the whole series and the segments.
-    max_channels : int, default=8
-        Channels per interval (a random subset when there are more).
+    max_channels : int or None, default=8
+        Channels per interval (a random subset when there are more); None uses all
+        channels in every interval, so intervals shorter than ``points_per_dim``
+        times the channel count are dropped (the whole series is always kept).
     embed_dim, embed_lag : int, default=8 and 1
         Delay embedding for univariate series.
     min_interval_prop : float, default=0.25
@@ -98,7 +100,7 @@ class FIRECovariance(BaseClassifier):
         rng = np.random.default_rng(self.random_state)
         mod = CovarianceModule(
             0,
-            max_channels=self.max_channels,
+            max_channels=self.max_channels or 8,
             embed_dim=self.embed_dim,
             embed_lag=self.embed_lag,
         )
@@ -106,7 +108,7 @@ class FIRECovariance(BaseClassifier):
         mod._rep.fit(X, rng)
         Z = mod._lift(X)
         _, c, m = Z.shape
-        k = min(c, self.max_channels)
+        k = c if self.max_channels is None else min(c, self.max_channels)
         floor = min(m, self.points_per_dim * k)
         mod.min_interval_length = floor
 
@@ -124,6 +126,14 @@ class FIRECovariance(BaseClassifier):
             length = int(rng.integers(lo, m + 1))
             start = int(rng.integers(0, m - length + 1))
             intervals.append((start, start + length, chans()))
+        # drop repeats (short series with all channels give whole-series copies)
+        seen, unique = set(), []
+        for a, b, ch in intervals:
+            key = (a, b, tuple(ch))
+            if key not in seen:
+                seen.add(key)
+                unique.append((a, b, ch))
+        intervals = unique
         mod.intervals_ = intervals
         logs = [mod._logs(Z, iv) for iv in intervals]
         mod.references_ = [L.mean(axis=0) for L in logs]

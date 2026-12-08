@@ -1,0 +1,28 @@
+# FIRE-cov with every channel in every interval instead of random 8-channel subsets
+# (9 Dec 2026). Intervals shorter than 5 points per channel are dropped, so short or
+# wide problems keep only the whole series (the full TS-LR matrix). Same problems as
+# iridis6_fire_cov_eeg.toml; compare with FIRE-cov there.
+#
+#   python tsml_slurm.py start experiments/iridis6_fire_cov_all_eeg.toml
+
+[experiment]
+name = "fire-cov-all-eeg"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+branch = "ajb/fire"
+data_dir = "{home}/Data/EEG"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/eeg_core90_smallest16.txt"
+results_dir = "{home}/Results/FIRE/EEG"
+resamples = 1
+smallest_datasets_first = true
+max_attempts = 2
+
+[estimators]
+Experimental = [
+    "FIRE-cov-all",
+]
+
+[slurm]
+max_jobs = 1
+memory_gb = [32, 64, 128, 256, 620]
