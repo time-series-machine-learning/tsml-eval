@@ -112,6 +112,9 @@ neuro_classifiers = [
     ["neuralbenchtslrclassifier", "tslr-nb"],
     ["neuralbenchxdawntslrclassifier", "xdawntslr-nb"],
     ["neuralbenchcospectralrclassifier", "cospectralr-nb"],
+    "tslr-nb-gcv",
+    "xdawntslr-nb-gcv",
+    "cospectralr-nb-gcv",
     ["moabbtslrclassifier", "tslr-moabb"],
     ["neuralbenchctnetclassifier", "ctnet-nb"],
     # fine-tuned foundation models and their random-weight controls
@@ -662,6 +665,31 @@ def _set_classifier_neuro(c, random_state, n_jobs, kwargs):
 
         return NeuralBenchCoSpectraLRClassifier(
             n_jobs=n_jobs, random_state=random_state, **kwargs
+        )
+    elif c in ("tslr-nb-gcv", "xdawntslr-nb-gcv", "cospectralr-nb-gcv"):
+        # the three NeuralBench LR baselines with C chosen by subject-grouped
+        # inner CV instead of stratified folds over cases
+        from tsml_eval.estimators.classification._subject_cv_lr import (
+            SubjectCVCoSpectraLRClassifier,
+            SubjectCVTSLRClassifier,
+            SubjectCVXdawnTSLRClassifier,
+            SubjectFolds,
+        )
+
+        _read_train_groups(kwargs)
+        groups = kwargs.pop("train_groups")
+        if groups is None:
+            raise ValueError(f"{c} needs train_groups (subject IDs).")
+        est = {
+            "tslr-nb-gcv": SubjectCVTSLRClassifier,
+            "xdawntslr-nb-gcv": SubjectCVXdawnTSLRClassifier,
+            "cospectralr-nb-gcv": SubjectCVCoSpectraLRClassifier,
+        }[c]
+        return est(
+            cv=SubjectFolds(groups),
+            n_jobs=n_jobs,
+            random_state=random_state,
+            **kwargs,
         )
     elif c in ("moabbtslrclassifier", "tslr-moabb"):
         from aeon_neuro.classification.experimental import MOABBTSLRClassifier
