@@ -1383,6 +1383,10 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
             # CAWPE head weighting (train accuracy to the fourth power)
             kwargs = {"head_weighting": "cawpe", **kwargs}
             c = c.replace("-cawpe-", "-", 1)
+        if "-tr-" in c:
+            # RidgeClassifierCV with a leave-one-out fitted softmax temperature
+            kwargs = {"heads": ("extratrees", "tridge"), **kwargs}
+            c = c.replace("-tr-", "-", 1)
         if "-pr-" in c:
             # prevalidated ridge in place of RidgeClassifierCV + softmax
             kwargs = {"heads": ("extratrees", "pridge"), **kwargs}

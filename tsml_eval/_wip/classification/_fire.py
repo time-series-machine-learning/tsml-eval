@@ -40,7 +40,7 @@ from tsml_eval._wip.classification._shared_interval_transform import (
     SharedIntervalTransform,
 )
 
-_VALID_HEADS = ("extratrees", "ridge", "pridge", "rotf")
+_VALID_HEADS = ("extratrees", "ridge", "pridge", "rotf", "tridge")
 
 
 class FIRE(SharedDrCIF):
@@ -129,7 +129,8 @@ class FIRE(SharedDrCIF):
 
     Heads: "extratrees", "ridge" (standardised RidgeClassifierCV, softmax of the
     decision function), "pridge" (standardised prevalidated ridge, Dempster et
-    al. 2024, with leave-one-out calibrated probabilities) and "rotf" (rotation
+    al. 2024, with leave-one-out calibrated probabilities), "tridge" (the "ridge"
+    head with a softmax temperature fitted on leave-one-out decisions) and "rotf" (rotation
     forest on a random 256-column subset per tree, RotationSubspaceForest).
     random_state : int, RandomState instance or None, default=None
         Seed for the intervals and heads.
@@ -260,6 +261,16 @@ class FIRE(SharedDrCIF):
             est = PrevalidatedRidgeLOO().fit(scaler.transform(Xk), y)
             self._head_train_acc_[name] = est.loo_accuracy_
             return make_pipeline(scaler, est)
+        if name == "tridge":
+            # the same scaled RidgeClassifierCV, with a softmax temperature fitted
+            # on its leave-one-out decisions (same labels, calibrated probabilities)
+            from tsml_eval._wip.classification._tempered_ridge import (
+                TemperedRidgeClassifierCV,
+            )
+
+            pipe = make_pipeline(StandardScaler(), TemperedRidgeClassifierCV())
+            pipe.fit(Xk, y)
+            return pipe
         if name == "ridge":
             # scaled Ridge; PULSAR's alpha grid
             pipe = make_pipeline(

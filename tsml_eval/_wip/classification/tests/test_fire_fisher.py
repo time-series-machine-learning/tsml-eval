@@ -652,3 +652,55 @@ def test_rotation_subspace_forest_head():
     assert c.heads == ("extratrees", "pridge", "rotf")
     c = get_classifier_by_name("fire-fisher-60-w-d-eta2rank-rot-r-base+hlocal+periodogram")
     assert c.heads == ("extratrees", "ridge", "rotf")
+
+
+def test_tempered_ridge_head():
+    from sklearn.datasets import make_classification
+    from sklearn.linear_model import RidgeClassifierCV
+
+    from tsml_eval._wip.classification._fire_fisher import FIREFisher
+    from tsml_eval._wip.classification._tempered_ridge import (
+        TemperedRidgeClassifierCV,
+    )
+    from tsml_eval.experiments import get_classifier_by_name
+
+    for k in (2, 4):
+        X, y = make_classification(
+            n_samples=80, n_features=300, n_informative=10, n_classes=k, random_state=0
+        )
+        X = (X - X.mean(0)) / X.std(0)
+        t = TemperedRidgeClassifierCV().fit(X, y)
+        r = RidgeClassifierCV(alphas=np.logspace(-3, 3, 10)).fit(X, y)
+        assert t.ridge_.alpha_ == r.alpha_
+        np.testing.assert_array_equal(t.predict(X), r.predict(X))
+        p = t.predict_proba(X)
+        np.testing.assert_allclose(p.sum(axis=1), 1.0)
+        np.testing.assert_array_equal(t.classes_[p.argmax(1)], r.predict(X))
+        assert t.temperature_ > 0
+        # the fitted temperature is no worse than the plain softmax (c = 1) on
+        # the leave-one-out decisions
+        from tsml_eval._wip.classification._tempered_ridge import (
+            _as_scores,
+            _softmax,
+        )
+
+        loo = RidgeClassifierCV(
+            alphas=[r.alpha_], scoring="neg_mean_squared_error", store_cv_results=True
+        ).fit(X, y)
+        s1 = _softmax(_as_scores(loo.cv_results_[:, :, 0]))
+        plain = -np.mean(np.log(s1[np.arange(len(y)), np.searchsorted(t.classes_, y)]))
+        assert t.loo_log_loss_ <= plain + 1e-9
+
+    Xs, ys = make_example_3d_numpy(n_cases=30, n_timepoints=60, random_state=0)
+    clf = FIREFisher(
+        heads=("extratrees", "tridge"),
+        selection_score="eta2rank",
+        feature_selection_percentage=60,
+        representations=("base", "hlocal"),
+        max_interval_depth=2,
+        n_estimators=10,
+        random_state=0,
+    ).fit(Xs, ys)
+    np.testing.assert_allclose(clf.predict_proba(Xs).sum(axis=1), 1.0)
+    c = get_classifier_by_name("fire-fisher-60-w-d-eta2rank-tr-r-base+hlocal+periodogram")
+    assert c.heads == ("extratrees", "tridge") and c.selection_score == "eta2rank"
