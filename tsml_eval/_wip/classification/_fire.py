@@ -109,6 +109,11 @@ class FIRE(SharedDrCIF):
         Keep each random and dilated interval's length and dilation but redraw
         its position so every time point is equally likely to be covered (the
         DrCIF rule covers the middle about three times as often as the ends).
+    dilation_scheme : {"pulsar", "located"}, default="pulsar"
+        How the dilated set is drawn. "pulsar": a power-of-two dilation 2 to 16
+        first, then length and start. "located": start and length by the DrCIF
+        rule first, then an integer dilation uniform from 2 to the largest that
+        fits from that start, uncapped.
     random_state : int, RandomState instance or None, default=None
         Seed for the intervals and heads.
     n_jobs : int, default=1
@@ -136,6 +141,7 @@ class FIRE(SharedDrCIF):
         local_series=0,
         length_floor=None,
         uniform_positions=False,
+        dilation_scheme="pulsar",
         random_state=None,
         n_jobs=1,
     ):
@@ -148,6 +154,7 @@ class FIRE(SharedDrCIF):
         self.local_series = local_series
         self.length_floor = length_floor
         self.uniform_positions = uniform_positions
+        self.dilation_scheme = dilation_scheme
         super().__init__(
             features=features,
             interval_scheme="random",
@@ -231,6 +238,7 @@ class FIRE(SharedDrCIF):
             local_series=self.local_series,
             length_floor=self.length_floor,
             uniform_positions=self.uniform_positions,
+            dilation_scheme=self.dilation_scheme,
             random_state=self.random_state,
         )
         X_t = self._transformer.fit_transform(X)

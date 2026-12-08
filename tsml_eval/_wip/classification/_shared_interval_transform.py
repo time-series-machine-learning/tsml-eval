@@ -236,6 +236,40 @@ def dilated_intervals(
     return intervals
 
 
+def located_dilated_intervals(
+    m, n, rng, min_interval_length=3, max_interval_prop=0.5
+):
+    """Dilated intervals with the dilation drawn after the location.
+
+    Each interval first takes a start, end and point count L by the DrCIF rule (as
+    the contiguous intervals). A coin flip then anchors it at its start, spreading
+    right, or at its end, spreading left (as DrCIF's own coin flip, so coverage is
+    not skewed to one side), and a dilation is drawn uniformly from the integers 2
+    to the largest that keeps all L points in the series from that anchor, with no
+    cap. An interval with no room for a dilation of 2 stays contiguous. Returns
+    (start, end, dilation) tuples.
+    """
+    intervals = []
+    for start, end, _ in drcif_random_intervals(
+        m, n, rng, min_interval_length, max_interval_prop, False
+    ):
+        length = end - start
+        right = rng.random() < 0.5
+        room = (m - 1 - start) if right else (end - 1)
+        d_max = room // (length - 1) if length > 1 else 1
+        if d_max >= 2:
+            d = rng.randint(2, d_max + 1)
+            span = (length - 1) * d + 1
+            if right:
+                end = start + span
+            else:
+                start = end - span
+        else:
+            d = 1
+        intervals.append((start, end, d))
+    return intervals
+
+
 def uniform_position(m, length, dilation, rng, min_interval_length=3):
     """Place an interval of ``length`` points at stride ``dilation`` uniformly.
 
@@ -381,8 +415,10 @@ class SharedIntervalTransform:
         local_intervals=32,
         length_floor=None,
         uniform_positions=False,
+        dilation_scheme="pulsar",
         random_state=None,
     ):
+        self.dilation_scheme = dilation_scheme
         self.length_floor = length_floor
         self.uniform_positions = uniform_positions
         self.local_series = local_series
@@ -550,14 +586,20 @@ class SharedIntervalTransform:
             if self.dilated_intervals:
                 # an extra set of dilated intervals, as many as the contiguous ones,
                 # from a separate generator so the contiguous intervals are unchanged
-                self.intervals_[-1] = list(self.intervals_[-1]) + dilated_intervals(
-                    m,
-                    len(dyadic),
-                    rng_dilated,
-                    min_len,
-                    self.max_interval_prop,
-                    self.max_dilation,
-                )
+                if self.dilation_scheme == "located":
+                    extra = located_dilated_intervals(
+                        m, len(dyadic), rng_dilated, min_len, self.max_interval_prop
+                    )
+                else:
+                    extra = dilated_intervals(
+                        m,
+                        len(dyadic),
+                        rng_dilated,
+                        min_len,
+                        self.max_interval_prop,
+                        self.max_dilation,
+                    )
+                self.intervals_[-1] = list(self.intervals_[-1]) + extra
             if self.wide_dilated_intervals:
                 # a further set with dilations above max_dilation (up to 8x), from
                 # its own generator; empty for series too short for any of them

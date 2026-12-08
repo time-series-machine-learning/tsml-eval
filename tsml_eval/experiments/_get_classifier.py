@@ -1304,12 +1304,17 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
             n_jobs=n_jobs,
             **kwargs,
         )
-    # "fire-fisher[-<pct>][-et][-w][-d][-wd][-p][-ph[<trees>]][-rf<k>][-l<floor>][-u][-r-<rep>+<rep>]": percentage kept
+    # "fire-fisher[-<pct>][-et][-w][-d][-dl][-wd][-p][-ph[<trees>]][-rf<k>][-l<floor>][-u][-r-<rep>+<rep>]": percentage kept
     # (default 40), ExtraTrees head only, whole-series interval, dilated intervals,
     # wide (32 to 128) dilated intervals, dyadic partitions, PULSAR's heads, and
     # representations
     elif c == "fire-fisher" or c.startswith("fire-fisher-"):
         import re
+
+        if "-dl-" in c:
+            # "-dl": the dilated set takes its dilation after its location
+            kwargs = {"dilation_scheme": "located", **kwargs}
+            c = c.replace("-dl-", "-d-", 1)
 
         from tsml_eval._wip.classification._fire_fisher import FIREFisher
 

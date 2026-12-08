@@ -340,3 +340,36 @@ def test_uniform_positions():
     np.testing.assert_allclose(b.predict_proba(X).sum(axis=1), 1.0)
     c = get_classifier_by_name("fire-fisher-60-w-d-u-r-base+hlocal+periodogram")
     assert c.uniform_positions and c.length_floor is None
+
+
+def test_located_dilation_scheme():
+    from tsml_eval._wip.classification._shared_interval_transform import (
+        drcif_random_intervals,
+        located_dilated_intervals,
+    )
+    from tsml_eval.experiments import get_classifier_by_name
+
+    rng = np.random.RandomState(0)
+    ivs = located_dilated_intervals(200, 2000, rng)
+    assert all(0 <= s and e <= 200 and len(range(s, e, d)) >= 3 for s, e, d in ivs)
+    ds = np.array([d for *_, d in ivs])
+    assert ds.max() > 16  # uncapped
+    # point counts follow the DrCIF rule for the same draws
+    a = drcif_random_intervals(200, 50, np.random.RandomState(1), 3, 0.5, False)
+    b = located_dilated_intervals(200, 50, np.random.RandomState(1))
+    assert [e - s for s, e, _ in a][0] == len(range(*b[0]))
+
+    X, y = make_example_3d_numpy(n_cases=20, n_timepoints=80, random_state=0)
+    clf = FIRE(
+        representations=("base", "hlocal"),
+        dilated_intervals=True,
+        dilation_scheme="located",
+        max_interval_depth=2,
+        n_estimators=5,
+        random_state=0,
+    ).fit(X, y)
+    np.testing.assert_allclose(clf.predict_proba(X).sum(axis=1), 1.0)
+    c = get_classifier_by_name("fire-fisher-60-w-dl-r-base+hlocal+periodogram")
+    assert c.dilation_scheme == "located" and c.dilated_intervals and c.whole_series
+    c = get_classifier_by_name("fire-fisher-60-w-d-r-base+hlocal+periodogram")
+    assert c.dilation_scheme == "pulsar"
