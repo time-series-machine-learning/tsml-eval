@@ -439,3 +439,61 @@ def test_feature_ablation_codes():
     t = FIRE(exclude_features=("row_slope", "CO_f1ecac"), **kw).fit(X, y)._transformer
     assert "row_slope" not in t._stat_names and "CO_f1ecac" not in t._catch22_names
     assert t.n_features_ < full.n_features_
+
+
+def test_explained_variance_scores():
+    from scipy.stats import f_oneway, kruskal, spearmanr
+    from sklearn.feature_selection import f_classif, f_regression
+
+    from tsml_eval._wip.classification._fire_fisher import (
+        explained_variance_scores,
+        fisher_scores,
+    )
+    from tsml_eval.experiments import get_classifier_by_name
+
+    rng = np.random.RandomState(0)
+    X = rng.randn(90, 40) * rng.uniform(0.1, 10, 40)
+    y = np.repeat([0, 1, 2], 30)
+    X[:, :10] += y[:, None] * rng.uniform(0, 2, 10)
+    eta = explained_variance_scores(X, y)
+    # monotone in the ANOVA F statistic, so the same ranking as f_classif
+    F = f_classif(X, y)[0]
+    np.testing.assert_allclose(F, (eta / 2) / ((1 - eta) / 87), rtol=1e-8)
+    assert np.array_equal(np.argsort(eta), np.argsort(F))
+    # equal class sizes: same ranking as PULSAR's Fisher score
+    assert np.array_equal(np.argsort(eta), np.argsort(fisher_scores(X, y)))
+    # ranks: monotone in Kruskal-Wallis H (no ties)
+    er = explained_variance_scores(X, y, rank=True)
+    H = np.array([kruskal(*(X[y == k, j] for k in range(3)))[0] for j in range(40)])
+    assert np.array_equal(np.argsort(er), np.argsort(H))
+    # regression: r^2, the same ranking as f_regression; Spearman on ranks
+    t = X[:, 0] * 0.5 + rng.randn(90)
+    r2 = explained_variance_scores(X, t, regression=True)
+    assert np.array_equal(np.argsort(r2), np.argsort(f_regression(X, t)[0]))
+    rs = explained_variance_scores(X, t, rank=True, regression=True)
+    np.testing.assert_allclose(
+        rs, [spearmanr(X[:, j], t)[0] ** 2 for j in range(40)], rtol=1e-8
+    )
+    assert np.all((eta >= 0) & (eta <= 1))
+    # a constant column scores 0
+    X[:, 5] = 3.0
+    assert explained_variance_scores(X, y)[5] == 0.0
+
+    for name, score in (("eta2", "eta2"), ("eta2rank", "eta2rank")):
+        c = get_classifier_by_name(
+            f"fire-fisher-60-w-d-{name}-r-base+hlocal+periodogram"
+        )
+        assert c.selection_score == score and c.dilated_intervals
+        assert c.feature_selection_percentage == 60
+    Xs, ys = make_example_3d_numpy(n_cases=20, n_timepoints=60, random_state=0)
+    from tsml_eval._wip.classification._fire_fisher import FIREFisher
+
+    clf = FIREFisher(
+        feature_selection_percentage=60,
+        selection_score="eta2rank",
+        representations=("base",),
+        max_interval_depth=2,
+        n_estimators=5,
+        random_state=0,
+    ).fit(Xs, ys)
+    np.testing.assert_allclose(clf.predict_proba(Xs).sum(axis=1), 1.0)

@@ -11,7 +11,7 @@ has no pooling hierarchy, so every column is a candidate.
 """
 
 __maintainer__ = ["TonyBagnall"]
-__all__ = ["FIREFisher", "fisher_scores"]
+__all__ = ["FIREFisher", "fisher_scores", "explained_variance_scores"]
 
 import numpy as np
 
@@ -37,6 +37,53 @@ def fisher_scores(X, y):
     return scores
 
 
+def explained_variance_scores(X, y, rank=False, regression=None):
+    """Share of each column's variance explained by the target, in [0, 1].
+
+    For class labels this is the correlation ratio eta^2 = SSB / SST, a monotone
+    function of the one-way ANOVA F statistic, so it ranks columns as PULSAR's
+    Fisher score does apart from Fisher's 1e-4 within-class floor. For a numeric
+    target (``regression=True``) it is r^2, the squared Pearson correlation, a
+    monotone function of the regression F statistic, so the same rule selects
+    features for regression. With ``rank=True`` the columns (and a numeric target)
+    are rank transformed first: eta^2 on ranks is monotone in the Kruskal-Wallis
+    H statistic, r^2 on ranks is the squared Spearman correlation. Constant
+    columns score 0. Costs O(n p), plus O(n log n) per column for ranks.
+
+    ``regression=None`` treats a float target with more than 20 distinct values
+    as numeric.
+    """
+    X = np.asarray(X, dtype=np.float64)
+    y = np.asarray(y)
+    if regression is None:
+        regression = (
+            np.issubdtype(y.dtype, np.floating) and np.unique(y).shape[0] > 20
+        )
+    if rank:
+        from scipy.stats import rankdata
+
+        X = rankdata(X, axis=0)
+        if regression:
+            y = rankdata(y)
+    centred = X - X.mean(axis=0)
+    sst = np.square(centred).sum(axis=0)
+    if regression:
+        t = np.asarray(y, dtype=np.float64)
+        t = t - t.mean()
+        cov = t @ centred
+        with np.errstate(divide="ignore", invalid="ignore"):
+            scores = np.square(cov) / (sst * np.square(t).sum())
+    else:
+        ssb = np.zeros(X.shape[1])
+        for label in np.unique(y):
+            rows = centred[y == label]
+            ssb += rows.shape[0] * np.square(rows.mean(axis=0))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            scores = ssb / sst
+    scores[~np.isfinite(scores)] = 0.0
+    return np.clip(scores, 0.0, 1.0)
+
+
 class FIREFisher(FIRE):
     """FIRE with Fisher feature selection before the heads.
 
@@ -45,6 +92,10 @@ class FIREFisher(FIRE):
     feature_selection_percentage : float, default=40
         Percentage of the non-constant columns kept, ranked by Fisher score
         (PULSAR's default is 40).
+    selection_score : {"fisher", "eta2", "eta2rank"}, default="fisher"
+        Column score: PULSAR's Fisher ratio, the share of variance explained by
+        the target (eta^2, which generalises to r^2 for regression), or the same on
+        ranks (Kruskal-Wallis / Spearman). See explained_variance_scores.
     **kwargs
         Passed to FIRE.
     """
@@ -52,6 +103,7 @@ class FIREFisher(FIRE):
     def __init__(
         self,
         feature_selection_percentage=40,
+        selection_score="fisher",
         features="minimal",
         heads=("extratrees", "ridge"),
         min_interval_length=3,
@@ -77,6 +129,7 @@ class FIREFisher(FIRE):
         n_jobs=1,
     ):
         self.feature_selection_percentage = feature_selection_percentage
+        self.selection_score = selection_score
         super().__init__(
             features=features,
             heads=heads,
@@ -113,7 +166,20 @@ class FIREFisher(FIRE):
     def _select(self, Xk, y):
         if not 0 < self.feature_selection_percentage <= 100:
             raise ValueError("feature_selection_percentage must be in (0, 100]")
-        scores = fisher_scores(Xk, np.asarray(y))
+        if self.selection_score == "fisher":
+            scores = fisher_scores(Xk, np.asarray(y))
+        elif self.selection_score in ("eta2", "eta2rank"):
+            scores = explained_variance_scores(
+                Xk,
+                np.asarray(y),
+                rank=self.selection_score == "eta2rank",
+                regression=False,
+            )
+        else:
+            raise ValueError(
+                f"Unknown selection_score {self.selection_score!r}, valid: "
+                "'fisher', 'eta2', 'eta2rank'"
+            )
         n_keep = max(1, int(Xk.shape[1] * self.feature_selection_percentage / 100))
         top = np.sort(np.argsort(scores, kind="stable")[-n_keep:])
         self._sel_in_kept_ = top

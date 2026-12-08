@@ -1341,6 +1341,12 @@ def _set_classifier_fire(c, random_state, n_jobs, kwargs):
                 **kwargs,
             }
             c = re.sub(r"-x[a-z0-9]+(?=-)", "", c)
+        for flag, score in (("-eta2rank-", "eta2rank"), ("-eta2-", "eta2")):
+            if flag in c:
+                # selection score: share of variance explained (or on ranks)
+                kwargs = {"selection_score": score, **kwargs}
+                c = c.replace(flag, "-", 1)
+                break
         if "-dl-" in c:
             # "-dl": the dilated set takes its dilation after its location
             kwargs = {"dilation_scheme": "located", **kwargs}
