@@ -1,0 +1,36 @@
+# Universe benchmark (9 Dec 2026): deep learners on the 142 UCR problems with aeon head
+# (~/Code/aeon-head first on PYTHONPATH; the env's own aeon stays on 1.6.0), Iridis X
+# H200s. Test files only for now: train files mean 10-fold CV (about 11x the GPU time)
+# and will be backfilled, possibly by a cheaper method. LITETime first; InceptionTime
+# to be added once LITETime is through. Resample 0 first, then backfill 1-29.
+#
+# Supervisor runs on the Iridis X login node (detached; no screen on loginX003):
+#   python tsml_slurm.py check experiments/iridisx_universe_ucr_deep.toml
+#   python tsml_slurm.py start experiments/iridisx_universe_ucr_deep.toml
+
+[experiment]
+name = "universe-ucr-deep"
+cluster = "iridisx"
+resources = "gpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-gpu"
+branch = "ajb/slurm-runner"
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/Universe/UCR"
+resamples = [0]
+smallest_datasets_first = true
+max_attempts = 2
+
+[estimators]
+DeepLearning = ["LITETime"]
+
+[slurm]
+env_name = "tsml-eval-gpu"
+memory_gb = [32, 64, 128]
+time_limit = "1-00:00:00"
+max_active = 20
+setup = [
+  'export PYTHONNOUSERSITE=1',
+  'export PYTHONPATH=/iridisfs/home/ajb2u23/Code/aeon-head:$PYTHONPATH',
+]
