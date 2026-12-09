@@ -1,0 +1,45 @@
+# Universe benchmark round 2 (9 Dec 2026): QUANT, MRHydra, RDST, WEASEL v2, FreshPRINCE
+# and RotationForest on the 142 UCR problems, aeon head (~/Code/aeon-head first on
+# PYTHONPATH), resample 0, train files on. FreshPRINCE has aeon's own train estimate;
+# the others get 10-fold CV train files (about 11x a single fit).
+# Iridis X amd CPU partition (64-core, 234 GB nodes, 8-node cap), using the Iridis 6
+# checkout and env (shared home). Tasks needing more than 230 GB must go to Iridis 6
+# highmem (before 14 Dec) or Hali.
+#
+# Supervisor on the Iridis X login node, from the Iridis 6 checkout:
+#   cd ~/Code/tsml-eval/_tsml_research_resources/slurm
+#   python tsml_slurm.py check experiments/iridisx_universe_ucr_round2.toml
+#   python tsml_slurm.py start experiments/iridisx_universe_ucr_round2.toml
+
+[experiment]
+name = "universe-ucr-round2"
+cluster = "iridisx"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval"
+branch = "ajb/fire"
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/Universe/UCR"
+resamples = [0]
+smallest_datasets_first = true
+train_files = true                  # completion needs train AND test files
+max_attempts = 2
+
+[estimators]
+IntervalBased = ["QUANT"]
+ConvolutionBased = ["MRHydra"]
+ShapeletBased = ["RDST"]
+DictionaryBased = ["WEASEL_V2"]
+FeatureBased = ["FreshPRINCE"]
+Vector = ["RotationForest"]
+
+[slurm]
+env_name = "tsml-eval"
+max_jobs = 8
+memory_gb = [8, 16, 32, 64, 128, 230]
+setup = [
+  'export PYTHONNOUSERSITE=1',
+  'export NUMBA_CACHE_DIR=/tmp/nb_$USER',
+  'export PYTHONPATH=/iridisfs/home/ajb2u23/Code/aeon-head:$PYTHONPATH',
+]
