@@ -1,0 +1,33 @@
+# Universe benchmark (9 Dec 2026): HC2 on its own on the 142 UCR problems, aeon head,
+# for timing: no train files and no checkpointing (a resumed fit is not credited with
+# the work before it). Resample 0. HC2 with train files is built from the components
+# (iridis6_universe_ucr_hc2_components.toml). Tasks not finished before Iridis 6 shuts
+# down on 14 Dec 2026 rerun on Hali.
+#
+#   python tsml_slurm.py check experiments/iridis6_universe_ucr_hc2.toml
+#   python tsml_slurm.py start experiments/iridis6_universe_ucr_hc2.toml
+
+[experiment]
+name = "universe-ucr-hc2"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+branch = "ajb/fire"
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/Universe/UCR"
+resamples = [0]
+smallest_datasets_first = true
+max_attempts = 2
+
+[estimators]
+Hybrid = ["HC2"]
+
+[slurm]
+env_name = "tsml-eval"
+max_jobs = 1
+memory_gb = [16, 32, 64, 128, 256, 620]
+setup = [
+  'export PYTHONNOUSERSITE=1',
+  'export PYTHONPATH=/iridisfs/home/ajb2u23/Code/aeon-head:$PYTHONPATH',
+]

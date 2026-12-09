@@ -1,0 +1,44 @@
+# Universe benchmark (9 Dec 2026): HC2's components on the 142 UCR problems with aeon
+# head (~/Code/aeon-head, a worktree of ~/Code/aeon at origin/main, put first on
+# PYTHONPATH; the existing checkout and envs stay on 1.6.0). Resample 0 first, then
+# backfill 1-29. Train files on, so HC2 can be built from these files.
+# DrCIF-500 is HC2's DrCIF; DrCIF (200 trees) is the standalone default.
+# Iridis 6 shuts down 14 Dec 2026: unfinished tasks move to Hali.
+#
+#   python tsml_slurm.py check experiments/iridis6_universe_ucr_hc2_components.toml
+#   python tsml_slurm.py start experiments/iridis6_universe_ucr_hc2_components.toml
+
+[experiment]
+name = "universe-ucr-hc2-components"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+branch = "ajb/fire"  # the Iridis 6 checkout's branch; contains slurm-runner
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/Universe/UCR"
+resamples = [0]
+smallest_datasets_first = true
+train_files = true                  # completion needs train AND test files
+extra_args = ["-ch", "-chi", "420"]  # checkpoint, at least 7 hours apart
+retry_timeouts = true               # a timed-out task resumes from its checkpoint
+max_attempts = 4
+priority = "dataset"                # all components of a problem together
+
+[estimators]
+ConvolutionBased = ["Arsenal"]
+IntervalBased = ["DrCIF", "DrCIF-500"]
+ShapeletBased = ["STC-aeon"]
+DictionaryBased = ["TDE"]
+
+[slurm]
+env_name = "tsml-eval"
+max_jobs = 2                        # 4-node cap: 1 for HC2 timing, 1 left for other work
+waves = 1
+top_up = true
+top_up_hours = 12
+memory_gb = [16, 32, 64, 128, 256, 620]
+setup = [
+  'export PYTHONNOUSERSITE=1',
+  'export PYTHONPATH=/iridisfs/home/ajb2u23/Code/aeon-head:$PYTHONPATH',
+]
