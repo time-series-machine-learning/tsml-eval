@@ -32,7 +32,7 @@ DeepLearning = ["LITETime"]
 [slurm]
 env_name = "tsml-eval-gpu"
 memory_gb = [32, 64, 128]
-time_limit = "2-12:00:00"           # partition maximum
+time_limit = "1-00:00:00"            # shutdown reservation from 14 Dec 09:00; was the 2-12:00:00 maximum
 max_active = 24                     # ahead of the deep test backfill (16)
 setup = [
   'export PYTHONNOUSERSITE=1',
