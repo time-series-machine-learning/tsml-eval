@@ -1,0 +1,42 @@
+# Universe benchmark (12 Dec 2026): round 2 (QUANT, MRHydra, RDST, WEASEL v2, FreshPRINCE,
+# RotationForest) resamples 10-29 on Hali, train files on (10-fold CV except FreshPRINCE).
+# Iridis X (iridisx_universe_ucr_round2.toml) works upwards from resample 1 until its
+# shutdown reservation on 14 Dec 09:00; resample 0 took it 8.5 h on 8 nodes, so it should
+# reach about resample 5. Resamples between where it stops and 10 get filled later.
+# Same aeon commit as Iridis (276368489); Hali env scikit-learn 1.9.1 (accepted 12 Dec).
+#
+#   cd ~/Code/tsml-eval-fire/_tsml_research_resources/slurm && git pull
+#   ~/.conda/envs/tsml-eval/bin/python tsml_slurm.py check experiments/hali_universe_ucr_round2.toml
+#   ~/.conda/envs/tsml-eval/bin/python tsml_slurm.py start experiments/hali_universe_ucr_round2.toml
+
+[experiment]
+name = "universe-ucr-round2"
+cluster = "hali"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-fire"
+branch = "ajb/fire"
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/Universe/UCR"
+resamples = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
+smallest_datasets_first = true
+train_files = true                  # completion needs train AND test files
+max_attempts = 2
+priority = "resample"
+
+[estimators]
+IntervalBased = ["QUANT"]
+ConvolutionBased = ["MRHydra"]
+ShapeletBased = ["RDST"]
+DictionaryBased = ["WEASEL_V2"]
+FeatureBased = ["FreshPRINCE"]
+Vector = ["RotationForest"]
+
+[slurm]
+env_name = "tsml-eval"
+max_active = 1000
+setup = [
+  'export PYTHONNOUSERSITE=1',
+  'export PYTHONPATH=/gpfs/home/ajb/Code/aeon-head:$PYTHONPATH',
+]

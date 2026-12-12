@@ -1,0 +1,35 @@
+# Universe benchmark (12 Dec 2026): LITETime and InceptionTime test files, resamples 1-29,
+# on Hali GPUs (Iridis X goes down 14 Dec; its deep supervisor is stopped). Resample 0 is
+# on Iridis (LITETime done, InceptionTime partly), and LITETime's resample 0 train files run
+# there until the shutdown (iridisx_universe_ucr_litetime_train0.toml).
+# Same aeon commit as Iridis (276368489, ~/Code/aeon-head first on PYTHONPATH).
+#
+#   cd ~/Code/tsml-eval-fire/_tsml_research_resources/slurm && git pull
+#   ~/.conda/envs/tsml-eval-gpu/bin/python tsml_slurm.py check experiments/hali_universe_ucr_deep.toml
+#   ~/.conda/envs/tsml-eval-gpu/bin/python tsml_slurm.py start experiments/hali_universe_ucr_deep.toml
+
+[experiment]
+name = "universe-ucr-deep"
+cluster = "hali"
+resources = "gpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-fire"
+branch = "ajb/fire"
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/Universe/UCR"
+resamples = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
+smallest_datasets_first = true
+max_attempts = 2
+priority = "resample"
+
+[estimators]
+DeepLearning = ["LITETime", "InceptionTime"]
+
+[slurm]
+env_name = "tsml-eval-gpu"
+memory_gb = [32, 64, 128]
+setup = [
+  'export PYTHONNOUSERSITE=1',
+  'export PYTHONPATH=/gpfs/home/ajb/Code/aeon-head:$PYTHONPATH',
+]
