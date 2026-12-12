@@ -1,0 +1,40 @@
+# Universe benchmark (12 Dec 2026): LITETime train files for resample 0 on the 142 UCR
+# problems, aeon head (~/Code/aeon-head first on PYTHONPATH), Iridis X H200s.
+# LITETime has no internal train estimate, so the train file is 10-fold CV (about 10x the
+# resample 0 fit: 83 GPU hours in total, longest problem 5.1 h, so ~750 GPU hours and up
+# to ~46 h for one task). The test files already exist (iridisx_universe_ucr_deep.toml)
+# and are kept: tsml-eval only builds the missing train file.
+# Separate experiment because train_files is part of the settings fingerprint.
+#
+# Supervisor on the Iridis X login node, from the Iridis 6 checkout (shared home):
+#   cd ~/Code/tsml-eval/_tsml_research_resources/slurm
+#   python tsml_slurm.py check experiments/iridisx_universe_ucr_litetime_train0.toml
+#   python tsml_slurm.py start experiments/iridisx_universe_ucr_litetime_train0.toml
+
+[experiment]
+name = "universe-ucr-litetime-train0"
+cluster = "iridisx"
+resources = "gpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-gpu"
+branch = "ajb/slurm-runner"
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/Universe/UCR"
+resamples = [0]
+smallest_datasets_first = true
+train_files = true
+max_attempts = 2
+
+[estimators]
+DeepLearning = ["LITETime"]
+
+[slurm]
+env_name = "tsml-eval-gpu"
+memory_gb = [32, 64, 128]
+time_limit = "2-12:00:00"           # partition maximum
+max_active = 24                     # ahead of the deep test backfill (16)
+setup = [
+  'export PYTHONNOUSERSITE=1',
+  'export PYTHONPATH=/iridisfs/home/ajb2u23/Code/aeon-head:$PYTHONPATH',
+]
