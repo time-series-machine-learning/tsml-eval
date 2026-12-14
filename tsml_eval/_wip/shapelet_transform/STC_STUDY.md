@@ -121,3 +121,24 @@ the pinned `96202dc3` checkout. The same minimum times were applied to
 the 97 eligible arrays in this refill. Their record is
 `~/tsml-slurm/stc-ucr-r1-29/stc-backfill-5407603-5407744.tsv`.
 Subsequent automatic submissions use the controller defaults.
+
+## Pause for the [retained shapelet study](WIDTH_STUDY.md)
+
+On 14 December 2026 the resample 0 supervisor was restarted at 16:56 UTC
+and its jobs continued throughout. The follow-up and quality supervisors
+have STOP files. Slurm holds cover the 409 waiting follow-up tasks and all
+142 quality tasks. The 63 follow-ups already running were left to finish.
+The holds count towards the queue budget.
+
+To resume either study later, check queue capacity and verify the saved IDs
+against the study name and `JobHeldUser` state in Slurm. The ID files are
+`~/tsml-slurm/<study>/paused-for-width-20261214.txt`. Release only verified
+IDs with `scontrol release`, retaining any array task suffix. Then from
+`tsml_eval/_wip/shapelet_transform` in the corresponding Hali worktree, run
+`~/.conda/envs/tsml-eval/bin/python hali.py start <config>` to clear its STOP
+file and reconcile completed results.
+
+| Study | Worktree under ~/Code | Config |
+| --- | --- | --- |
+| stc-ucr-r1-29 | tsml-eval-stc-r1-29 | hali_resamples.toml |
+| stc-quality-r0 | tsml-eval-stc-quality | hali_quality.toml |

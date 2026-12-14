@@ -15,13 +15,13 @@ from tsml_eval._wip.shapelet_transform._quality_study import SELECTORS
 NAMES = ("STC", "STC-Fixed", "STC-Batch")
 
 
-def read_triplet(root, dataset, names=NAMES):
+def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None):
     """Check labels, provenance and timing units before pairing results."""
     rows = []
     labels = None
     identity = None
     for name in names:
-        path = root / name / "Predictions" / dataset / "testResample0.csv"
+        path = root / name / "Predictions" / dataset / f"testResample{resample}.csv"
         r = load_classifier_results(path, calculate_stats=False)
         meta = json.loads(r.parameter_info)
         if (
@@ -29,12 +29,13 @@ def read_triplet(root, dataset, names=NAMES):
             and (meta["quality_measure"], meta["exclude_source"]) != SELECTORS[name]
         ):
             raise ValueError(f"Unexpected selector in {path}")
-        if (r.dataset_name, r.classifier_name, r.split, r.resample_id) != (
+        if (r.dataset_name, r.classifier_name, r.split, r.resample_id, r.time_unit) != (
             dataset,
             name,
             "TEST",
-            0,
-        ):
+            resample,
+            "milliseconds",
+        ) or meta["seed"] != resample:
             raise ValueError(f"Unexpected experiment in {path}")
         run = {
             k: meta[k]
@@ -55,6 +56,10 @@ def read_triplet(root, dataset, names=NAMES):
         }
         if labels is None:
             labels, identity = r.class_labels, run
+            if expected_labels is not None and not np.array_equal(
+                labels, expected_labels
+            ):
+                raise ValueError(f"Unpaired test labels in {path}")
         if run != identity or not np.array_equal(r.class_labels, labels):
             raise ValueError(f"Unpaired results in {path}")
         if not np.array_equal(r.predictions, r.probabilities.argmax(axis=1)):
