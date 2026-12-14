@@ -8,12 +8,17 @@ from tsml_eval._wip.shapelet_transform.profile_batch import replay, workload
 
 
 @pytest.mark.parametrize("length", [20, None])
-def test_replay(length):
+@pytest.mark.parametrize("step", [None, 4])
+def test_replay(length, step):
     """Include partial batches, multichannel input and non-consecutive labels."""
     X, y, _ = workload(20, 2, length)
     y = y * 3 + 10
     model = BatchShapeletTransform(
-        n_shapelet_samples=47, batch_size=11, max_shapelets=12, random_state=42
+        n_shapelet_samples=47,
+        batch_size=11,
+        max_shapelets=12,
+        random_state=42,
+        execution_batch_size=step,
     )
     train = model.fit_transform(X, y)
     stages = replay(X, y, model, train)

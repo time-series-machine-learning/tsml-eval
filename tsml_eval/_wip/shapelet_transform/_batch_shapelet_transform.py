@@ -3,6 +3,7 @@
 __all__ = ["BatchShapeletTransform"]
 
 from contextlib import contextmanager
+from numbers import Integral
 from time import perf_counter
 
 import numpy as np
@@ -13,8 +14,8 @@ from sklearn.utils import check_random_state
 from ._fixed_shapelet_transform import (
     FixedRandomShapeletTransform,
     _normalise_shapelet,
-    _online_shapelet_distance,
 )
+from ._shapelet_distance import _batch_distances, _channel, _distance_row
 from ._shapelet_quality import QUALITY_MEASURES, _shapelet_quality
 
 _RANDOM = -1
@@ -43,6 +44,12 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         Discard overlapping candidates from the same source case and channel.
     batch_size : int, default=100
         Candidates evaluated before each selection. Can affect the survivors.
+    execution_batch_size : int or None, default=None
+        Maximum templates per distance call. None fuses matching and scoring
+        on CPU during training and transforms all retained templates at once.
+        A positive integer separates matching from scoring and bounds temporary
+        storage. Training blocks end at each logical batch boundary. With fixed
+        draws this changes neither selection nor output order.
     quality_measure : str, default="information_gain"
         "information_gain" scores legal distance thresholds. "auc" uses
         absolute rank separation, abs(2 * AUC - 1). Both compare the source
@@ -104,7 +111,9 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         random_state=None,
         verbose: int = 0,
         exclude_source: bool = False,
+        execution_batch_size: int | None = None,
     ):
+        self.execution_batch_size = execution_batch_size
         self.exclude_source = exclude_source
         self.quality_measure = quality_measure
         super().__init__(
@@ -120,6 +129,14 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
             random_state=random_state,
             verbose=verbose,
         )
+
+    def _check_parameters(self):
+        super()._check_parameters()
+        size = self.execution_batch_size
+        if size is not None and (
+            isinstance(size, bool) or not isinstance(size, Integral) or size < 1
+        ):
+            raise ValueError("execution_batch_size must be a positive integer or None")
 
     def _fit_shapelets(self, X, y, cache_distance_vectors):
         random = self.quality_measure == "random"
@@ -186,6 +203,7 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
                     per_class,
                     self.remove_self_similar,
                     self.exclude_source,
+                    self.execution_batch_size,
                 )
                 self.n_shapelet_samples_ += size
                 if self.verbose >= 2:
@@ -239,17 +257,24 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         if not self.shapelets:
             return np.empty((len(X), 0))
         values, offsets = self._pack_collection(X)
+        width = len(self.shapelets)
+        step = self.execution_batch_size or width
+        output = np.empty((len(X), width))
         with _numba_threads(self._n_jobs):
-            return _transform_collection(
-                values,
-                offsets,
-                self.n_channels_,
-                self._transform_positions,
-                self._transform_channels,
-                self._transform_values,
-                self._transform_sorted_indices,
-                self._transform_offsets,
-            )
+            for start in range(0, width, step):
+                stop = min(start + step, width)
+                _batch_distances(
+                    values,
+                    offsets,
+                    self.n_channels_,
+                    self._transform_positions[start:stop],
+                    self._transform_channels[start:stop],
+                    self._transform_values,
+                    self._transform_sorted_indices,
+                    self._transform_offsets[start : stop + 1],
+                    output[:, start:stop],
+                )
+        return output
 
 
 @contextmanager
@@ -262,13 +287,6 @@ def _numba_threads(n_jobs):
             yield
         finally:
             set_num_threads(previous)
-
-
-@njit(cache=True)
-def _channel(values, offsets, n_channels, case, channel):
-    length = (offsets[case + 1] - offsets[case]) // n_channels
-    start = offsets[case] + channel * length
-    return values[start : start + length]
 
 
 @njit(cache=True)
@@ -288,7 +306,96 @@ def _finalise(values, offsets, n_channels, candidates, selected):
     return templates
 
 
+@njit(cache=True)
+def _draw_candidates(
+    offsets, n_channels, draws, first, min_length, max_length, candidates, ids
+):
+    """Assign the logical batch its source coordinates before scheduling work."""
+    for i, slot in enumerate(ids):
+        case = (first + i) % (len(offsets) - 1)
+        channel = int(draws[i, 0] * n_channels)
+        size = (offsets[case + 1] - offsets[case]) // n_channels
+        upper = min(size, max_length)
+        length = min_length + int(draws[i, 1] * (upper - min_length + 1))
+        position = int(draws[i, 2] * (size - length + 1))
+        candidates[slot, 0] = case
+        candidates[slot, 1] = length
+        candidates[slot, 2] = position
+        candidates[slot, 3] = channel
+
+
 @njit(cache=True, parallel=True, nogil=True)
+def _score_fused(
+    values,
+    offsets,
+    n_channels,
+    candidates,
+    ids,
+    y,
+    counts,
+    klog,
+    measure,
+    exclude_source,
+    scores,
+    cache,
+):
+    """Default CPU path. Consume each distance row on the worker that built it."""
+    for i in prange(len(ids)):
+        slot = ids[i]
+        case, length, position, channel = candidates[slot]
+        source = _channel(values, offsets, n_channels, case, channel)
+        template, order = _template(source, position, length)
+        distances = cache[slot] if len(cache) else np.empty(len(y))
+        _distance_row(
+            values, offsets, n_channels, position, channel, template, order, distances
+        )
+        scores[slot] = _shapelet_quality(
+            distances, y, y[case], counts, klog, measure, case if exclude_source else -1
+        )
+
+
+@njit(cache=True)
+def _prepare_templates(values, offsets, n_channels, candidates, ids):
+    """Pack an execution batch in the same layout as the fitted dictionary."""
+    positions = np.empty(len(ids), dtype=np.int32)
+    channels = np.empty(len(ids), dtype=np.int32)
+    boundaries = np.zeros(len(ids) + 1, dtype=np.int64)
+    for i, slot in enumerate(ids):
+        boundaries[i + 1] = boundaries[i] + candidates[slot, 1]
+    templates = np.empty(boundaries[-1])
+    orders = np.empty(boundaries[-1], dtype=np.int32)
+    for i, slot in enumerate(ids):
+        case, length, position, channel = candidates[slot]
+        positions[i] = position
+        channels[i] = channel
+        source = _channel(values, offsets, n_channels, case, channel)
+        lo = boundaries[i]
+        hi = boundaries[i + 1]
+        templates[lo:hi], orders[lo:hi] = _template(source, position, length)
+    return positions, channels, templates, orders, boundaries
+
+
+@njit(cache=True, parallel=True, nogil=True)
+def _score_batch(
+    distances, candidates, ids, y, counts, klog, measure, exclude_source, scores, cache
+):
+    """Score candidate-major rows and scatter to permanent logical slots."""
+    for i in prange(len(ids)):
+        slot = ids[i]
+        case = candidates[slot, 0]
+        if len(cache):
+            cache[slot] = distances[i]
+        scores[slot] = _shapelet_quality(
+            distances[i],
+            y,
+            y[case],
+            counts,
+            klog,
+            measure,
+            case if exclude_source else -1,
+        )
+
+
 def _evaluate_batch(
     values,
     offsets,
@@ -309,34 +416,51 @@ def _evaluate_batch(
     per_class,
     remove_self_similar,
     exclude_source,
+    execution_batch_size,
 ):
-    """Score independent candidates, then reduce them in stable priority order."""
-    for i in prange(len(draws)):
-        slot = slots[kept + i]
-        case = (first + i) % len(y)
-        channel = int(draws[i, 0] * n_channels)
-        source = _channel(values, offsets, n_channels, case, channel)
-        upper = min(len(source), max_length)
-        length = min_length + int(draws[i, 1] * (upper - min_length + 1))
-        position = int(draws[i, 2] * (len(source) - length + 1))
-        candidates[slot, 0] = case
-        candidates[slot, 1] = length
-        candidates[slot, 2] = position
-        candidates[slot, 3] = channel
-
-        if measure == _RANDOM:
-            scores[slot] = draws[i, 3]
-            continue
-        template, order = _template(source, position, length)
-        distances = cache[slot] if len(cache) else np.empty(len(y))
-        for j in range(len(y)):
-            series = _channel(values, offsets, n_channels, j, channel)
-            distances[j] = _online_shapelet_distance(
-                series, template, order, position, length
-            )
-        scores[slot] = _shapelet_quality(
-            distances, y, y[case], counts, klog, measure, case if exclude_source else -1
+    """Keep one stable selection boundary regardless of execution batch size."""
+    ids = slots[kept : kept + len(draws)]
+    _draw_candidates(
+        offsets, n_channels, draws, first, min_length, max_length, candidates, ids
+    )
+    if measure == _RANDOM:
+        scores[ids] = draws[:, 3]
+    elif execution_batch_size is None:
+        _score_fused(
+            values,
+            offsets,
+            n_channels,
+            candidates,
+            ids,
+            y,
+            counts,
+            klog,
+            measure,
+            exclude_source,
+            scores,
+            cache,
         )
+    else:
+        # Reuse candidate-major scratch, including for fit without a cache.
+        step = min(execution_batch_size, len(ids))
+        scratch = np.empty((step, len(y)))
+        for start in range(0, len(ids), step):
+            block = ids[start : start + step]
+            packed = _prepare_templates(values, offsets, n_channels, candidates, block)
+            rows = scratch[: len(block)]
+            _batch_distances(values, offsets, n_channels, *packed, rows.T)
+            _score_batch(
+                rows,
+                candidates,
+                block,
+                y,
+                counts,
+                klog,
+                measure,
+                exclude_source,
+                scores,
+                cache,
+            )
 
     return _select(
         candidates,
@@ -384,23 +508,3 @@ def _select(candidates, scores, slots, size, y, n_classes, per_class, remove_ove
             free -= 1
             slots[free] = slot
     return kept
-
-
-@njit(cache=True, parallel=True, nogil=True)
-def _transform_collection(
-    values, offsets, n_channels, positions, channels, templates, orders, boundaries
-):
-    """Write disjoint case-template pairs directly into the final matrix."""
-    n_cases = len(offsets) - 1
-    width = len(channels)
-    output = np.empty((n_cases, width))
-    for pair in prange(n_cases * width):
-        case = pair // width
-        column = pair % width
-        series = _channel(values, offsets, n_channels, case, channels[column])
-        lo = boundaries[column]
-        hi = boundaries[column + 1]
-        output[case, column] = _online_shapelet_distance(
-            series, templates[lo:hi], orders[lo:hi], positions[column], hi - lo
-        )
-    return output

@@ -12,20 +12,23 @@ from time import perf_counter
 
 import numpy as np
 import psutil
-from numba import config, njit
+from numba import config
 from threadpoolctl import threadpool_limits
 
 from tsml_eval._wip.shapelet_transform._batch_shapelet_transform import (
     BatchShapeletTransform,
-    _channel,
-    _online_shapelet_distance,
+    _draw_candidates,
+    _numba_threads,
+    _prepare_templates,
+    _score_batch,
     _select,
     _template,
 )
-from tsml_eval._wip.shapelet_transform._shapelet_quality import (
-    _INFORMATION_GAIN,
-    _shapelet_quality,
+from tsml_eval._wip.shapelet_transform._shapelet_distance import (
+    _batch_distances,
+    _channel,
 )
+from tsml_eval._wip.shapelet_transform._shapelet_quality import _INFORMATION_GAIN
 
 # H1 sizes (cases, channels, time points or ragged, draws, feature cap).
 WORKLOADS = {
@@ -53,43 +56,7 @@ def workload(cases, channels, length):
     return series[:cases], labels[:cases], series[cases:]
 
 
-@njit(cache=True)
-def _prepare(values, offsets, channels, draws, first, candidates, ids, bank, orders):
-    for i, slot in enumerate(ids):
-        case = (first + i) % (len(offsets) - 1)
-        channel = int(draws[i, 0] * channels)
-        series = _channel(values, offsets, channels, case, channel)
-        length = 3 + int(draws[i, 1] * (len(series) - 2))
-        pos = int(draws[i, 2] * (len(series) - length + 1))
-        candidates[slot, 0] = case
-        candidates[slot, 1] = length
-        candidates[slot, 2] = pos
-        candidates[slot, 3] = channel
-        tpl, order = _template(series, pos, length)
-        bank[i, :length] = tpl
-        orders[i, :length] = order
-
-
-@njit(cache=True)
-def _match(values, offsets, channels, candidates, ids, bank, orders, cache):
-    for i, slot in enumerate(ids):
-        _, length, pos, channel = candidates[slot]
-        for j in range(len(offsets) - 1):
-            series = _channel(values, offsets, channels, j, channel)
-            cache[slot, j] = _online_shapelet_distance(
-                series, bank[i, :length], orders[i, :length], pos, length
-            )
-
-
-@njit(cache=True)
-def _score(candidates, ids, cache, y, counts, klog, scores):
-    for slot in ids:
-        case = candidates[slot, 0]
-        scores[slot] = _shapelet_quality(
-            cache[slot], y, y[case], counts, klog, _INFORMATION_GAIN, -1
-        )
-
-
+@_numba_threads(1)
 def replay(X, y, model, expected):
     """Measure elapsed seconds for a default IG fit on the same draws."""
     if (
@@ -111,8 +78,8 @@ def replay(X, y, model, expected):
     scores = np.empty(capacity)
     cache = np.empty((capacity, len(y)))
     slots = np.arange(capacity, dtype=np.int64)
-    bank = np.empty((batch, model.max_n_timepoints_))
-    orders = np.empty_like(bank, dtype=np.int32)
+    step = min(batch, model.execution_batch_size or batch, capacity)
+    scratch = np.empty((step, len(y)))
     kept = 0
     rng = np.random.RandomState(model.random_state)
     times = defaultdict(float)
@@ -121,14 +88,40 @@ def replay(X, y, model, expected):
         n = min(batch, model.n_shapelet_samples_ - first)
         draws = rng.random_sample((n, 3))
         ids = slots[kept : kept + n]
-        _prepare(values, offsets, channels, draws, first, candidates, ids, bank, orders)
+        _draw_candidates(
+            offsets,
+            channels,
+            draws,
+            first,
+            model._min_shapelet_length,
+            model._max_shapelet_length,
+            candidates,
+            ids,
+        )
         times["prepare"] += perf_counter() - start
-        start = perf_counter()
-        _match(values, offsets, channels, candidates, ids, bank, orders, cache)
-        times["match"] += perf_counter() - start
-        start = perf_counter()
-        _score(candidates, ids, cache, y, model._class_counts, model._klog, scores)
-        times["score"] += perf_counter() - start
+        for offset in range(0, n, step):
+            start = perf_counter()
+            block = ids[offset : offset + step]
+            packed = _prepare_templates(values, offsets, channels, candidates, block)
+            rows = scratch[: len(block)]
+            times["prepare"] += perf_counter() - start
+            start = perf_counter()
+            _batch_distances(values, offsets, channels, *packed, rows.T)
+            times["match"] += perf_counter() - start
+            start = perf_counter()
+            _score_batch(
+                rows,
+                candidates,
+                block,
+                y,
+                model._class_counts,
+                model._klog,
+                _INFORMATION_GAIN,
+                False,
+                scores,
+                cache,
+            )
+            times["score"] += perf_counter() - start
         start = perf_counter()
         kept = _select(
             candidates,
@@ -163,12 +156,15 @@ def replay(X, y, model, expected):
     return dict(times)
 
 
-def run(name, workers, repeats, cap):
+def run(name, workers, repeats, cap, execution_batch_size=None):
     """Measure warm elapsed seconds and require exact inter-worker parity."""
     n, channels, length, draws, width = WORKLOADS[name]
     X, y, query = workload(n, channels, length)
     params = dict(
-        n_shapelet_samples=min(draws, cap), max_shapelets=width, random_state=42
+        n_shapelet_samples=min(draws, cap),
+        max_shapelets=width,
+        random_state=42,
+        execution_batch_size=execution_batch_size,
     )
     times = {}
     baseline = None
@@ -196,6 +192,8 @@ def run(name, workers, repeats, cap):
     return {
         "workload": name,
         "draws": model.n_shapelet_samples_,
+        "batch_size": model.batch_size,
+        "execution_batch_size": execution_batch_size,
         "width": train.shape[1],
         "stage_wall_s": stages,
         "fit_transform_and_test_s": times,
@@ -209,18 +207,27 @@ def main():
     parser.add_argument("--workers", nargs="+", type=int, default=[1, 2, 4, 8, 16, 32])
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--draw-cap", type=int, default=2000)
+    parser.add_argument(
+        "--execution-batch-size", type=int, help="Separate matching and scoring"
+    )
     args = parser.parse_args()
     affinity = psutil.Process().cpu_affinity()
     limit = min(len(affinity), config.NUMBA_NUM_THREADS)
     workers = [p for p in args.workers if 0 < p <= limit]
     if not workers or args.repeats < 1 or args.draw_cap < 1:
         parser.error("Need available workers and positive repeats and draws")
+    if args.execution_batch_size is not None and args.execution_batch_size < 1:
+        parser.error("Execution batch size must be positive")
     with threadpool_limits(limits=1, user_api="blas"), args.output.open("x") as f:
         start = perf_counter()
         X, y, test = workload(16, 1, 24)
         for p in workers:
             model = BatchShapeletTransform(
-                n_shapelet_samples=21, max_shapelets=8, n_jobs=p, random_state=42
+                n_shapelet_samples=21,
+                max_shapelets=8,
+                n_jobs=p,
+                random_state=42,
+                execution_batch_size=args.execution_batch_size,
             )
             replay(X, y, model, model.fit_transform(X, y))
             model.transform(test)
@@ -230,7 +237,9 @@ def main():
             flush=True,
         )
         for name in WORKLOADS:
-            row = run(name, workers, args.repeats, args.draw_cap)
+            row = run(
+                name, workers, args.repeats, args.draw_cap, args.execution_batch_size
+            )
             print(json.dumps(row), file=f, flush=True)
 
 

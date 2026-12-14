@@ -1,5 +1,7 @@
 """Check that each Phase 2 intervention changes only the intended scores."""
 
+from itertools import product
+
 import numpy as np
 import pytest
 from numpy.testing import assert_array_equal
@@ -42,7 +44,7 @@ def test_same_draws_and_distances(monkeypatch):
 
     monkeypatch.setattr(batch, "_evaluate_batch", capture)
     ref = None
-    for measure, exclude in compare.SELECTORS.values():
+    for (measure, exclude), step in product(compare.SELECTORS.values(), (None, 6)):
         seen.clear()
         model = BatchShapeletTransform(
             random_state=7,
@@ -51,6 +53,7 @@ def test_same_draws_and_distances(monkeypatch):
             n_shapelet_samples=71,
             max_shapelets=12,
             batch_size=23,
+            execution_batch_size=step,
             n_jobs=2,
         )
         train = model.fit_transform(X, y)

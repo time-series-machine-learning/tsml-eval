@@ -63,3 +63,31 @@ The first JSON line records affinity and warm-up time. Subsequent lines give
 stage seconds and pairs of `fit_transform` and held-out `transform` seconds
 for each worker count. Use `--repeats` to repeat public timings, or
 `--draw-cap` for a quick diagnostic.
+
+## Comparing distance execution batches
+
+The current [batch transform](_batch_shapelet_transform.py) separates two
+settings. `batch_size=100` means selection runs after 100 candidates, or
+after the remaining draws at the end. `execution_batch_size=32` splits
+each full training batch into blocks of 32, 32, 32 and 4. All scores go
+back to their original slots before selection. Inference also limits each
+call to 32 fitted templates. A larger execution block never crosses a
+training selection boundary. Changing the logical batch size can change
+the winners. With a time contract, throughput can change the draw count.
+
+Leave `execution_batch_size=None` for the default fused CPU fit. A positive
+integer uses the same [distance function](_shapelet_distance.py) in staged
+training and inference. It consumes packed series and templates and writes
+one distance per case and template. The caller handles labels, scores,
+cache slots and selection. The new execution path runs on CPU. The existing
+Hali studies use their original pinned versions.
+
+Use the same inputs and worker counts for both timings. The serial replay
+now calls the production preparation, distance and scoring functions. The
+figures above describe the original pilot at `26fe724b` with its separate
+profiling helpers.
+
+```sh
+python -m tsml_eval._wip.shapelet_transform.profile_batch fused.jsonl --workers 1 2
+python -m tsml_eval._wip.shapelet_transform.profile_batch staged.jsonl --workers 1 2 --execution-batch-size 32
+```
