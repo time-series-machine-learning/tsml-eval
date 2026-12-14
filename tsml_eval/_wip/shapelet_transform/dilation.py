@@ -116,9 +116,15 @@ def _fit_arm(train, y, test):
     return probs, fit, perf_counter() - start
 
 
-def _evaluate_pool(name, X, y, X_test, draws, width, seed):
+def _evaluate_pool(name, X, y, X_test, draws, width, seed, *, fixed_points=None):
     dilated, mixed = DILATION_DESIGNS[name]
     lengths = point_counts(X.shape[2], mixed)
+    if fixed_points is not None:
+        if name != "MinIG-Dilated" or fixed_points not in point_counts(
+            X.shape[2], True
+        ):
+            raise ValueError("Invalid fixed point count for the dilated screen")
+        lengths = np.array([fixed_points], dtype=np.int_)
     start = perf_counter()
     pool = sample_pool(X, y, lengths, dilated, draws, seed)
     sampled = perf_counter() - start
@@ -130,7 +136,7 @@ def _evaluate_pool(name, X, y, X_test, draws, width, seed):
     groups = select_groups(scores, pool[-1], len(np.unique(y)), width, seed)
     selection = perf_counter() - start
     arms = {name: (0, 1, 2)}
-    if name == "MinIG-Dilated":
+    if name == "MinIG-Dilated" and fixed_points is None:
         arms.update(DILATION_CONTROLS)
     stats = dict(
         draws=draws,

@@ -10,7 +10,11 @@ import pandas as pd
 from scipy.stats import wilcoxon
 
 from tsml_eval.evaluation.storage.classifier_results import load_classifier_results
-from tsml_eval._wip.shapelet_transform._quality_study import SELECTORS, WIDTH_ARMS
+from tsml_eval._wip.shapelet_transform._quality_study import (
+    DILATION_ARMS,
+    SELECTORS,
+    WIDTH_ARMS,
+)
 
 NAMES = ("STC", "STC-Fixed", "STC-Batch")
 
@@ -64,6 +68,9 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 "quality_measure",
             ):
                 run[key] = meta[key]
+        if name in DILATION_ARMS:
+            for key in ("series_length", "template_budget", "classifier_type"):
+                run[key] = meta[key]
         if labels is None:
             labels, identity = r.class_labels, run
             if expected_labels is not None and not np.array_equal(
@@ -93,6 +100,21 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
             rows[-1].update(
                 retained_counts=meta["retained_counts"], selection_s=meta["selection_s"]
             )
+        if name in DILATION_ARMS:
+            for key in (
+                "ranking",
+                "features",
+                "point_counts",
+                "allow_dilation",
+                "candidates",
+                "candidate_histogram",
+                "retained",
+                "retained_histogram",
+                "sample_s",
+                "bank_s",
+                "selection_s",
+            ):
+                rows[-1][key] = meta[key]
     return rows
 
 

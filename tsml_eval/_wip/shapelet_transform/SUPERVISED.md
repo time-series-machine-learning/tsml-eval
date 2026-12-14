@@ -93,6 +93,9 @@ budget was explored after the 256 results were available.
 
 ## Next test
 
+The [dilation and length experiment](DILATION.md) applies this rule on
+Hali and reports separate checks for length, stride and feature choice.
+
 Benchmark the simpler MinIG rule at a fixed budget on a broader set.
 Include Batch with both Rotation Forest and Ridge, the full dilated pool
 with Ridge and an equally wide random selection as controls. Compare
