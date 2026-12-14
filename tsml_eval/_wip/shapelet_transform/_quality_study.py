@@ -1,4 +1,6 @@
-"""Phase 2 selector names shared with the standard-library Slurm controller."""
+"""Study labels shared with the standard-library Slurm controller."""
+
+WIDTH_ARMS = ("Batch-Full", "Batch-Matched")
 
 # name -> (quality_measure, exclude_source)
 SELECTORS = {

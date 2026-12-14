@@ -15,6 +15,7 @@ RESAMPLES = {
     "stc-ucr-r0": (0,),
     "stc-ucr-r1-29": tuple(range(1, 30)),
     "stc-quality-r0": (0,),
+    "stc-width-r0": (0,),
 }
 
 
@@ -23,8 +24,11 @@ def paired_module(experiment):
     if (
         experiment.task != "stc-comparison"
         or experiment.resamples != RESAMPLES.get(experiment.name)
-        or (experiment.name == "stc-quality-r0")
-        != ("--quality" in experiment.extra_args)
+        or experiment.extra_args
+        != {
+            "stc-quality-r0": ("--quality",),
+            "stc-width-r0": ("--matched-width",),
+        }.get(experiment.name, ())
         or experiment.n_jobs != 1
         or [e.name for e in experiment.estimators] != ["STC"]
     ):
@@ -33,20 +37,21 @@ def paired_module(experiment):
 
 
 def configure(runner):
-    """Register the paired module and require every Phase 2 result for completion."""
+    """Require all outputs from each paired intervention before completion."""
     if __package__:
-        from ._quality_study import SELECTORS
+        from ._quality_study import SELECTORS, WIDTH_ARMS
     else:
-        from _quality_study import SELECTORS
+        from _quality_study import SELECTORS, WIDTH_ARMS
 
     original = runner.result_files
 
     def result_files(experiment, task):
-        if experiment.name != "stc-quality-r0":
+        names = {"stc-quality-r0": SELECTORS, "stc-width-r0": WIDTH_ARMS}
+        if experiment.name not in names:
             return original(experiment, task)
         return [
             path
-            for name in SELECTORS
+            for name in names[experiment.name]
             for path in original(experiment, replace(task, estimator=name))
         ]
 

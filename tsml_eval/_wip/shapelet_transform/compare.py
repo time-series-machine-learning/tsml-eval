@@ -23,7 +23,8 @@ from tsml_eval._wip.shapelet_transform import (
     BatchShapeletTransform,
     FixedRandomShapeletTransform,
 )
-from tsml_eval._wip.shapelet_transform._quality_study import SELECTORS
+from tsml_eval._wip.shapelet_transform._quality_study import SELECTORS, WIDTH_ARMS
+from tsml_eval._wip.shapelet_transform.width_compare import evaluate_width
 from tsml_eval.utils.datasets import load_experiment_data
 from tsml_eval.utils.resampling import stratified_resample_data
 from tsml_eval.utils.results_writing import write_classification_results
@@ -115,10 +116,14 @@ def _write_prediction(root, name, dataset, y, probabilities, metadata):
         (Path(tmp) / filename).replace(folder / filename)
 
 
-def compare(data, results, dataset, resample=0, *, quality=False):
-    """Use the standard tsml-eval split and seed once for all three variants."""
+def compare(data, results, dataset, resample=0, *, quality=False, matched_width=False):
+    """Use the standard tsml-eval split and seed once for all variants."""
     results = Path(results)
     variants = SELECTORS if quality else TRANSFORMS
+    if matched_width:
+        if resample != 0 or quality:
+            raise ValueError("The matched width comparison uses resample 0 only")
+        variants = WIDTH_ARMS
     files = [
         results / name / "Predictions" / dataset / f"testResample{resample}.csv"
         for name in variants
@@ -156,14 +161,20 @@ def compare(data, results, dataset, resample=0, *, quality=False):
     with threadpool_limits(limits=1):
         # Compile and load caches on disjoint data before measuring any variant.
         warm = np.random.default_rng(1).normal(size=(16, 1, 24))
-        for name in order:
-            start = perf_counter()
-            evaluate(name, warm, np.arange(16) % 2, warm[:4], draws=30, trees=2)
-            print(f"{name} warm-up {perf_counter() - start:.3f}s", flush=True)
-        outputs = {}
-        for name in order:
-            probs, stats = evaluate(name, X_train, y_train, X_test, seed=resample)
-            print(
+        if matched_width:
+            evaluate_width(order, warm, np.arange(16) % 2, warm[:4], draws=30, trees=2)
+            outputs = evaluate_width(order, X_train, y_train, X_test)
+        else:
+            for name in order:
+                start = perf_counter()
+                evaluate(name, warm, np.arange(16) % 2, warm[:4], draws=30, trees=2)
+                print(f"{name} warm-up {perf_counter() - start:.3f}s", flush=True)  # noqa: T201
+            outputs = {
+                name: evaluate(name, X_train, y_train, X_test, seed=resample)
+                for name in order
+            }
+        for name, (probs, stats) in outputs.items():
+            print(  # noqa: T201
                 dataset,
                 name,
                 stats,
@@ -171,7 +182,7 @@ def compare(data, results, dataset, resample=0, *, quality=False):
                 np.mean(probs.argmax(1) == y_test),
                 flush=True,
             )
-            outputs[name] = (probs, {**metadata, **stats})
+            stats.update(metadata)
 
     # Publish the reference last so a failed task is never marked complete.
     for name in reversed(variants):
@@ -185,6 +196,15 @@ if __name__ == "__main__":
     parser.add_argument("estimator", choices=["STC"])
     parser.add_argument("dataset")
     parser.add_argument("resample", type=int, choices=range(30))
-    parser.add_argument("--quality", action="store_true")
+    study = parser.add_mutually_exclusive_group()
+    study.add_argument("--quality", action="store_true")
+    study.add_argument("--matched-width", action="store_true")
     args = parser.parse_args()
-    compare(args.data, args.results, args.dataset, args.resample, quality=args.quality)
+    compare(
+        args.data,
+        args.results,
+        args.dataset,
+        args.resample,
+        quality=args.quality,
+        matched_width=args.matched_width,
+    )
