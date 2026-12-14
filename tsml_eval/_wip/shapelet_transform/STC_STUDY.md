@@ -1,7 +1,7 @@
-# STC on Hali, resample 0
+# STC on Hali, resamples 0 to 29
 
-Each of the 142 UCR datasets gets one single-CPU task. All three variants use
-the supplied train/test split, seed 0, 10,000 candidates in batches of 100,
+Each dataset and resample gets one single-CPU task. All three variants use
+the same train/test split, the resample ID as seed, 10,000 candidates in batches of 100,
 default shapelet quotas, information gain and the same 200-tree Rotation Forest
 configuration. The reference follows aeon `276368489`, the Universe revision.
 The original [laptop notes](HANDOVER.md) describe the two local transforms.
@@ -15,12 +15,12 @@ The original [laptop notes](HANDOVER.md) describe the two local transforms.
 [The driver](compare.py) implements the two stages of default STC explicitly
 to time them. The reference regression test checks probability equality with
 aeon's classifier. All three variants warm up on synthetic data before timing.
-Run order is randomised deterministically by dataset. Candidate streams, selection
+Run order is randomised deterministically by dataset and resample. Candidate streams, selection
 and retained widths can differ, so these measurements cannot isolate the effect
 of parallelisation. Transform time includes training `fit_transform` and held-out
 `transform`. Total time includes the forest and excludes data loading and warm-up.
 
-## Running and inspecting
+## Supplied split
 
 The Hali worktree `~/Code/tsml-eval-stc` is pinned to `371d3ec7`. Keep it at
 that revision while jobs are active. The adapter uses the Slurm controller
@@ -34,7 +34,23 @@ Task logs are under `~/tsml-slurm/stc-ucr-r0/logs/STC/<dataset>/`.
 The supervisor handles retries. The submitted command from the STC worktree was
 `~/.conda/envs/tsml-eval/bin/python tsml_eval/_wip/shapelet_transform/hali.py start`.
 
-## Analysis
+## Remaining resamples
+
+The separate Hali worktree `~/Code/tsml-eval-stc-r1-29` uses the same controller,
+dataset list and aeon revision. [The follow-up configuration](hali_resamples.toml)
+requests 4,118 tasks, starting at 1 and stopping before 30. Each task uses
+`stratified_resample_data` before label encoding, as in tsml-eval classification.
+Results live in `~/Results/STC/UCR-r1-29`. No task can overwrite resample 0.
+
+Run from `~/Code/tsml-eval-stc-r1-29/tsml_eval/_wip/shapelet_transform` on Hali.
+The launch command is `~/.conda/envs/tsml-eval/bin/python hali.py start hali_resamples.toml`.
+Read progress with `cat ~/tsml-slurm/stc-ucr-r1-29/report.txt`.
+The supervisor requests a new cycle after 15 minutes. Each cycle tops up to
+500 pending or running study tasks, subject to a budget of 2,000 tasks
+across the user's compute queue at submission time. Other studies submit
+independently. Slurm decides when queued tasks and supervisors start.
+
+## Analysis of resample 0
 
 Keep the result tree separate from Universe. On the desktop, from a checkout
 containing [analyse.py](analyse.py), run the following after copying the

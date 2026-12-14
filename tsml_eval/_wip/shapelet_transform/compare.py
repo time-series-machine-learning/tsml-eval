@@ -24,6 +24,7 @@ from tsml_eval._wip.shapelet_transform import (
     FixedRandomShapeletTransform,
 )
 from tsml_eval.utils.datasets import load_experiment_data
+from tsml_eval.utils.resampling import stratified_resample_data
 from tsml_eval.utils.results_writing import write_classification_results
 
 TRANSFORMS = {
@@ -33,16 +34,16 @@ TRANSFORMS = {
 }
 
 
-def evaluate(name, X_train, y_train, X_test, *, draws=10000, trees=200):
+def evaluate(name, X_train, y_train, X_test, *, seed=0, draws=10000, trees=200):
     """Reproduce aeon STC's default non-contracted fit and probability prediction.
 
     STC constructs RST internally. Split its two stages here to time each without
     editing aeon. _clone_estimator reproduces STC's derived Rotation Forest seed.
     """
     transform = TRANSFORMS[name](
-        n_shapelet_samples=draws, batch_size=100, n_jobs=1, random_state=0
+        n_shapelet_samples=draws, batch_size=100, n_jobs=1, random_state=seed
     )
-    forest = _clone_estimator(RotationForestClassifier(n_estimators=trees), 0)
+    forest = _clone_estimator(RotationForestClassifier(n_estimators=trees), seed)
     forest.n_jobs = 1
 
     start = perf_counter()
@@ -86,7 +87,7 @@ def _write_prediction(root, name, dataset, y, probabilities, metadata):
             dataset,
             tmp,
             split="TEST",
-            resample_id=0,
+            resample_id=metadata["seed"],
             time_unit="MILLISECONDS",
             parameter_info=json.dumps(metadata, sort_keys=True, allow_nan=False),
             accuracy=float(np.mean(y == prediction)),
@@ -94,25 +95,34 @@ def _write_prediction(root, name, dataset, y, probabilities, metadata):
             predict_time=round(1000 * metadata["predict_s"]),
             n_classes=probabilities.shape[1],
         )
-        filename = "testResample0.csv"
+        filename = f"testResample{metadata['seed']}.csv"
         (Path(tmp) / filename).replace(folder / filename)
 
 
-def compare(data, results, dataset):
-    """Pair the supplied train/test split and seed across the three transforms."""
+def compare(data, results, dataset, resample=0):
+    """Use the standard tsml-eval split and seed once for all three variants."""
     results = Path(results)
     files = [
-        results / name / "Predictions" / dataset / "testResample0.csv"
+        results / name / "Predictions" / dataset / f"testResample{resample}.csv"
         for name in TRANSFORMS
     ]
     if all(f.is_file() and f.stat().st_size for f in files):
         return
-    X_train, y_train, X_test, y_test, _ = load_experiment_data(data, dataset, 0, False)
+    X_train, y_train, X_test, y_test, shuffle = load_experiment_data(
+        data, dataset, resample, False
+    )
+    if shuffle:
+        X_train, y_train, X_test, y_test = stratified_resample_data(
+            X_train, y_train, X_test, y_test, random_state=resample
+        )
     encoder = LabelEncoder().fit(y_train)
     y_train = encoder.transform(y_train)
     y_test = encoder.transform(y_test)
-    seed = int.from_bytes(hashlib.sha256(dataset.encode()).digest()[:4], "big")
-    order = np.random.default_rng(seed).permutation(list(TRANSFORMS)).tolist()
+    # Retain the original order for split zero. Vary run order independently
+    # of the RNGs used for resampling, candidate generation and the forest.
+    key = dataset if resample == 0 else f"{dataset}:{resample}"
+    order_seed = int.from_bytes(hashlib.sha256(key.encode()).digest()[:4], "big")
+    order = np.random.default_rng(order_seed).permutation(list(TRANSFORMS)).tolist()
     metadata = {
         "host": platform.node(),
         "job": os.environ.get("SLURM_JOB_ID"),
@@ -123,7 +133,7 @@ def compare(data, results, dataset):
         "numpy": np.__version__,
         "numba": numba.__version__,
         "order": order,
-        "seed": 0,
+        "seed": resample,
         "classes": encoder.classes_.tolist(),
     }
     with threadpool_limits(limits=1):
@@ -135,7 +145,7 @@ def compare(data, results, dataset):
             print(f"{name} warm-up {perf_counter() - start:.3f}s", flush=True)
         outputs = {}
         for name in order:
-            probs, stats = evaluate(name, X_train, y_train, X_test)
+            probs, stats = evaluate(name, X_train, y_train, X_test, seed=resample)
             print(
                 dataset, name, stats, "accuracy", np.mean(probs.argmax(1) == y_test),
                 flush=True,
@@ -154,6 +164,6 @@ if __name__ == "__main__":
     parser.add_argument("results")
     parser.add_argument("estimator", choices=["STC"])
     parser.add_argument("dataset")
-    parser.add_argument("resample", choices=["0"])
+    parser.add_argument("resample", type=int, choices=range(30))
     args = parser.parse_args()
-    compare(args.data, args.results, args.dataset)
+    compare(args.data, args.results, args.dataset, args.resample)

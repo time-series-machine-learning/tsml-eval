@@ -9,10 +9,11 @@ from aeon.classification.sklearn import RotationForestClassifier
 from numpy.testing import assert_array_equal
 
 from tsml_eval._wip.shapelet_transform import compare
+from tsml_eval.utils.resampling import stratified_resample_data
 
 
-@pytest.mark.parametrize("classes", [2, 3])
-def test_reference_is_aeon_stc(classes):
+@pytest.mark.parametrize("classes, seed", [(2, 0), (3, 0), (3, 29)])
+def test_reference_is_aeon_stc(classes, seed):
     """Compare probabilities, including the derived Rotation Forest seed."""
     rng = np.random.default_rng(76)
     X = rng.normal(size=(25, 1, 30))
@@ -20,9 +21,11 @@ def test_reference_is_aeon_stc(classes):
     model = ShapeletTransformClassifier(
         n_shapelet_samples=125,
         estimator=RotationForestClassifier(n_estimators=7),
-        random_state=0,
+        random_state=seed,
     ).fit(X[:18], y)
-    probs, stats = compare.evaluate("STC", X[:18], y, X[18:], draws=125, trees=7)
+    probs, stats = compare.evaluate(
+        "STC", X[:18], y, X[18:], draws=125, trees=7, seed=seed
+    )
     assert_array_equal(probs, model.predict_proba(X[18:]))
     assert stats["width"] == len(model.transformer_.shapelets)
     assert 0 < stats["fit_transform_s"] <= stats["fit_s"]
@@ -62,3 +65,39 @@ def test_paired_files(tmp_path, monkeypatch):
         assert len(lines) == 7
         assert json.loads(lines[1])["transform"] == transform.__name__
         assert [int(row.split(",")[0]) for row in lines[3:]] == [0, 1, 0, 1]
+
+
+def test_resamples_share_split_seed_and_skip_completed_files(tmp_path, monkeypatch):
+    """Exercise both endpoints of the follow-up run in one results tree."""
+    X = np.arange(20 * 8).reshape(20, 1, 8)
+    y = np.arange(20) % 2
+    source = X[:12], y[:12], X[12:], y[12:]
+    monkeypatch.setattr(
+        compare, "load_experiment_data", lambda *args: (*source, True)
+    )
+    calls = []
+
+    def record(name, train, labels, test, *, seed=None, **kwargs):
+        if seed is not None:
+            a, b, c, _ = stratified_resample_data(*source, random_state=seed)
+            assert_array_equal(train, a)
+            assert_array_equal(labels, b)
+            assert_array_equal(test, c)
+            calls.append((seed, name))
+        return np.full((len(test), 2), 0.5), {"fit_s": 1, "predict_s": 1}
+
+    monkeypatch.setattr(compare, "evaluate", record)
+    for seed in (1, 29):
+        compare.compare(".", tmp_path, "Tiny", seed)
+        compare.compare(".", tmp_path, "Tiny", seed)
+        assert sorted(n for s, n in calls if s == seed) == sorted(compare.TRANSFORMS)
+    for name in compare.TRANSFORMS:
+        folder = tmp_path / name / "Predictions" / "Tiny"
+        assert sorted(f.name for f in folder.iterdir()) == [
+            "testResample1.csv",
+            "testResample29.csv",
+        ]
+        for seed in (1, 29):
+            lines = (folder / f"testResample{seed}.csv").read_text().splitlines()
+            assert lines[0].split(",")[3] == str(seed)
+            assert json.loads(lines[1])["seed"] == seed
