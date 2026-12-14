@@ -1,4 +1,4 @@
-"""Run three STCs on the same UCR split and CPU, keeping separate predictions."""
+"""Run paired STCs on the same UCR split and CPU, keeping separate predictions."""
 
 import argparse
 import hashlib
@@ -23,6 +23,7 @@ from tsml_eval._wip.shapelet_transform import (
     BatchShapeletTransform,
     FixedRandomShapeletTransform,
 )
+from tsml_eval._wip.shapelet_transform._quality_study import SELECTORS
 from tsml_eval.utils.datasets import load_experiment_data
 from tsml_eval.utils.resampling import stratified_resample_data
 from tsml_eval.utils.results_writing import write_classification_results
@@ -34,14 +35,28 @@ TRANSFORMS = {
 }
 
 
-def evaluate(name, X_train, y_train, X_test, *, seed=0, draws=10000, trees=200):
+def evaluate(
+    name, X_train, y_train, X_test, *, seed=0, draws=10000, trees=200, width=None
+):
     """Reproduce aeon STC's default non-contracted fit and probability prediction.
 
     STC constructs RST internally. Split its two stages here to time each without
     editing aeon. _clone_estimator reproduces STC's derived Rotation Forest seed.
     """
-    transform = TRANSFORMS[name](
-        n_shapelet_samples=draws, batch_size=100, n_jobs=1, random_state=seed
+    options = {}
+    if name in SELECTORS:
+        measure, exclude = SELECTORS[name]
+        options = {"quality_measure": measure, "exclude_source": exclude}
+        cls = BatchShapeletTransform
+    else:
+        cls = TRANSFORMS[name]
+    transform = cls(
+        n_shapelet_samples=draws,
+        batch_size=100,
+        n_jobs=1,
+        random_state=seed,
+        max_shapelets=width,
+        **options,
     )
     forest = _clone_estimator(RotationForestClassifier(n_estimators=trees), seed)
     forest.n_jobs = 1
@@ -62,6 +77,7 @@ def evaluate(name, X_train, y_train, X_test, *, seed=0, draws=10000, trees=200):
     )
     predict = perf_counter() - start
     return probabilities, {
+        **options,
         "transform": type(transform).__name__,
         "draws": draws,
         "trees": trees,
@@ -99,12 +115,13 @@ def _write_prediction(root, name, dataset, y, probabilities, metadata):
         (Path(tmp) / filename).replace(folder / filename)
 
 
-def compare(data, results, dataset, resample=0):
+def compare(data, results, dataset, resample=0, *, quality=False):
     """Use the standard tsml-eval split and seed once for all three variants."""
     results = Path(results)
+    variants = SELECTORS if quality else TRANSFORMS
     files = [
         results / name / "Predictions" / dataset / f"testResample{resample}.csv"
-        for name in TRANSFORMS
+        for name in variants
     ]
     if all(f.is_file() and f.stat().st_size for f in files):
         return
@@ -122,7 +139,7 @@ def compare(data, results, dataset, resample=0):
     # of the RNGs used for resampling, candidate generation and the forest.
     key = dataset if resample == 0 else f"{dataset}:{resample}"
     order_seed = int.from_bytes(hashlib.sha256(key.encode()).digest()[:4], "big")
-    order = np.random.default_rng(order_seed).permutation(list(TRANSFORMS)).tolist()
+    order = np.random.default_rng(order_seed).permutation(list(variants)).tolist()
     metadata = {
         "host": platform.node(),
         "job": os.environ.get("SLURM_JOB_ID"),
@@ -147,14 +164,17 @@ def compare(data, results, dataset, resample=0):
         for name in order:
             probs, stats = evaluate(name, X_train, y_train, X_test, seed=resample)
             print(
-                dataset, name, stats, "accuracy", np.mean(probs.argmax(1) == y_test),
+                dataset,
+                name,
+                stats,
+                "accuracy",
+                np.mean(probs.argmax(1) == y_test),
                 flush=True,
             )
             outputs[name] = (probs, {**metadata, **stats})
 
-    # The controller tracks STC. Publish its real predictions last, after both
-    # other files, so a failed task cannot look like a completed comparison.
-    for name in reversed(TRANSFORMS):
+    # Publish the reference last so a failed task is never marked complete.
+    for name in reversed(variants):
         _write_prediction(results, name, dataset, y_test, *outputs[name])
 
 
@@ -165,5 +185,6 @@ if __name__ == "__main__":
     parser.add_argument("estimator", choices=["STC"])
     parser.add_argument("dataset")
     parser.add_argument("resample", type=int, choices=range(30))
+    parser.add_argument("--quality", action="store_true")
     args = parser.parse_args()
-    compare(args.data, args.results, args.dataset, args.resample)
+    compare(args.data, args.results, args.dataset, args.resample, quality=args.quality)

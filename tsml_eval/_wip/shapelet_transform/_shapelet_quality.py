@@ -17,13 +17,19 @@ QUALITY_MEASURES = {
 
 
 @njit(cache=True)
-def _shapelet_quality(values, y, source_class, counts, klog, measure):
+def _shapelet_quality(values, y, source_class, counts, klog, measure, exclude=-1):
     """Score one feature without changing the case order of its cached values."""
+    positives = counts[source_class]
+    if exclude >= 0:
+        if positives == 1:
+            return 0.0
+        positives -= 1
+        keep = np.arange(len(y)) != exclude
+        values = values[keep]
+        y = y[keep]
     if measure == _F_STATISTIC or measure == _BINARY_F:
         return _f_statistic(values, y, source_class, len(counts), measure == _BINARY_F)
-    return _binary_quality(
-        values, y, source_class, counts[source_class], klog, measure == _AUC
-    )
+    return _binary_quality(values, y, source_class, positives, klog, measure == _AUC)
 
 
 @njit(cache=True)

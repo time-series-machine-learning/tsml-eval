@@ -17,6 +17,8 @@ from ._fixed_shapelet_transform import (
 )
 from ._shapelet_quality import QUALITY_MEASURES, _shapelet_quality
 
+_RANDOM = -1
+
 
 class BatchShapeletTransform(FixedRandomShapeletTransform):
     """Random shapelet transform with compiled batch scoring and selection.
@@ -48,6 +50,11 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         classes and "binary_f" compares the source class with the rest.
         F scores are zero without residual degrees of freedom and infinite
         for perfect separation with no within-group variation.
+        "random" assigns independent random priorities under the same class
+        quotas and overlap rules. Only the finalists need distance vectors.
+    exclude_source : bool, default=False
+        Leave the source case out of supervised scoring only. Retain its
+        actual training distance. Singleton source classes cannot be scored.
     time_limit_in_minutes : float, default=0
         Positive values replace the sample budget with a time contract checked
         between batches. The first batch may include compilation time.
@@ -96,7 +103,9 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         n_jobs: int = 1,
         random_state=None,
         verbose: int = 0,
+        exclude_source: bool = False,
     ):
+        self.exclude_source = exclude_source
         self.quality_measure = quality_measure
         super().__init__(
             n_shapelet_samples=n_shapelet_samples,
@@ -113,14 +122,21 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         )
 
     def _fit_shapelets(self, X, y, cache_distance_vectors):
-        if self.quality_measure not in QUALITY_MEASURES:
+        random = self.quality_measure == "random"
+        if not random and self.quality_measure not in QUALITY_MEASURES:
             raise ValueError(
-                f"quality_measure must be one of {tuple(QUALITY_MEASURES)}"
+                f"quality_measure must be one of {(*QUALITY_MEASURES, 'random')}"
             )
+        if random and self.exclude_source:
+            raise ValueError("exclude_source applies only to supervised scores")
         y = self._set_fit_attributes(X, y)
         values, offsets = self._pack_collection(X)
         rng = check_random_state(self.random_state)
-        measure = QUALITY_MEASURES[self.quality_measure]
+        measure = _RANDOM if random else QUALITY_MEASURES[self.quality_measure]
+        # Do not consume any of the three draws that define each candidate.
+        if random:
+            state = rng.get_state()
+            priority_rng = np.random.default_rng(np.append(state[1], state[2]))
         contracted = self.time_limit_in_minutes > 0
         limit = (
             self.contract_max_n_shapelet_samples
@@ -137,7 +153,8 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         slots = np.arange(capacity, dtype=np.int64)
         candidates = np.empty((capacity, 4), dtype=np.int64)
         scores = np.empty(capacity)
-        cache = np.empty((capacity if cache_distance_vectors else 0, len(y)))
+        cache_rows = capacity if cache_distance_vectors and not random else 0
+        cache = np.empty((cache_rows, len(y)))
         kept = 0
         self.n_shapelet_samples_ = 0
         with _numba_threads(self._n_jobs):
@@ -147,6 +164,8 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
                 # The random stream is independent of thread scheduling and
                 # batch boundaries. No worker shares mutable RNG state.
                 draws = rng.random_sample((size, 3))
+                if random:
+                    draws = np.column_stack((draws, 1.0 - priority_rng.random(size)))
                 kept = _evaluate_batch(
                     values,
                     offsets,
@@ -166,6 +185,7 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
                     kept,
                     per_class,
                     self.remove_self_similar,
+                    self.exclude_source,
                 )
                 self.n_shapelet_samples_ += size
                 if self.verbose >= 2:
@@ -210,6 +230,8 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
                 f"retained={len(self.shapelets)}"
             )
         if cache_distance_vectors:
+            if random:
+                return self._transform(X)
             return cache[columns].T
         return None
 
@@ -286,6 +308,7 @@ def _evaluate_batch(
     kept,
     per_class,
     remove_self_similar,
+    exclude_source,
 ):
     """Score independent candidates, then reduce them in stable priority order."""
     for i in prange(len(draws)):
@@ -301,6 +324,9 @@ def _evaluate_batch(
         candidates[slot, 2] = position
         candidates[slot, 3] = channel
 
+        if measure == _RANDOM:
+            scores[slot] = draws[i, 3]
+            continue
         template, order = _template(source, position, length)
         distances = cache[slot] if len(cache) else np.empty(len(y))
         for j in range(len(y)):
@@ -308,7 +334,9 @@ def _evaluate_batch(
             distances[j] = _online_shapelet_distance(
                 series, template, order, position, length
             )
-        scores[slot] = _shapelet_quality(distances, y, y[case], counts, klog, measure)
+        scores[slot] = _shapelet_quality(
+            distances, y, y[case], counts, klog, measure, case if exclude_source else -1
+        )
 
     return _select(
         candidates,

@@ -10,19 +10,25 @@ import pandas as pd
 from scipy.stats import wilcoxon
 
 from tsml_eval.evaluation.storage.classifier_results import load_classifier_results
+from tsml_eval._wip.shapelet_transform._quality_study import SELECTORS
 
 NAMES = ("STC", "STC-Fixed", "STC-Batch")
 
 
-def read_triplet(root, dataset):
-    """Check labels, provenance and timing units before pairing three results."""
+def read_triplet(root, dataset, names=NAMES):
+    """Check labels, provenance and timing units before pairing results."""
     rows = []
     labels = None
     identity = None
-    for name in NAMES:
+    for name in names:
         path = root / name / "Predictions" / dataset / "testResample0.csv"
         r = load_classifier_results(path, calculate_stats=False)
         meta = json.loads(r.parameter_info)
+        if (
+            name in SELECTORS
+            and (meta["quality_measure"], meta["exclude_source"]) != SELECTORS[name]
+        ):
+            raise ValueError(f"Unexpected selector in {path}")
         if (r.dataset_name, r.classifier_name, r.split, r.resample_id) != (
             dataset,
             name,
@@ -71,16 +77,26 @@ def read_triplet(root, dataset):
     return rows
 
 
-def summarise(frame):
+def summarise(frame, *, quality=False):
     """Positive deltas and speedups above one favour the candidate."""
     results = []
     accuracy = frame.pivot(index="dataset", columns="classifier", values="accuracy")
-    if set(accuracy.columns) != set(NAMES) or accuracy.isna().any().any():
-        raise ValueError("Every dataset needs three results")
+    names = tuple(SELECTORS) if quality else NAMES
+    if set(accuracy.columns) != set(names) or accuracy.isna().any().any():
+        raise ValueError(
+            "Every dataset needs all six results"
+            if quality
+            else "Every dataset needs three results"
+        )
     # Resample whole dataset pairs for marginal intervals on the mean change.
     rng = np.random.default_rng(42)
     indices = rng.integers(len(accuracy), size=(10000, len(accuracy)))
-    for reference, candidate in combinations(NAMES, 2):
+    contrasts = (
+        [("Batch-IG", name) for name in names if name != "Batch-IG"]
+        if quality
+        else combinations(names, 2)
+    )
+    for reference, candidate in contrasts:
         delta = (accuracy[candidate] - accuracy[reference]).to_numpy()
         # Avoid spurious rank distinctions for equal differences in proportions.
         d = np.round(delta, 12)
@@ -107,7 +123,7 @@ def summarise(frame):
         results.append(row)
 
     table = pd.DataFrame(results)
-    # Holm adjustment across the three two-sided accuracy tests.
+    # Holm adjustment within the prespecified family of accuracy tests.
     ordered = table.p.sort_values()
     adjusted = (ordered * np.arange(len(ordered), 0, -1)).cummax().clip(upper=1)
     table["p_holm"] = adjusted
@@ -119,6 +135,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="Results/STC/UCR-r0")
     parser.add_argument("datasets", type=Path, help="Universe 142 dataset list")
+    parser.add_argument(
+        "--quality", action="store_true", help="Compare the six Phase 2 selectors"
+    )
     args = parser.parse_args()
     names = args.datasets.read_text(encoding="utf-8-sig").split()
     if len(names) != 142 or len(set(names)) != 142:
@@ -126,7 +145,13 @@ def main():
     rows, missing = [], []
     for dataset in names:
         try:
-            rows.extend(read_triplet(args.root / "ShapeletBased", dataset))
+            rows.extend(
+                read_triplet(
+                    args.root / "ShapeletBased",
+                    dataset,
+                    SELECTORS if args.quality else NAMES,
+                )
+            )
         except FileNotFoundError:
             missing.append(dataset)
     if missing:
@@ -143,7 +168,7 @@ def main():
         or not (frame.trees == 200).all()
     ):
         raise ValueError("Unexpected run settings or mixed environments")
-    table = summarise(frame)
+    table = summarise(frame, quality=args.quality)
     print(
         frame.groupby("classifier").agg(
             accuracy=("accuracy", "mean"),
