@@ -30,6 +30,24 @@ eight small datasets, 2,000 draws and up to 256 features. It reports both
 accuracy and balanced accuracy. Average folds within datasets first.
 It is exploratory and uses a smaller budget than the Hali run.
 
+On 14 December 2026 the 144 local fits gave the following means. Each
+dataset has equal weight. Wins, ties and losses compare each dataset's
+mean balanced accuracy with Batch-IG.
+
+| Selector | Accuracy (%) | Balanced accuracy (%) | Wins / ties / losses |
+| --- | ---: | ---: | ---: |
+| Batch-IG | 97.20 | 97.30 | — |
+| Batch-BinaryF | 96.58 | 96.66 | 0 / 7 / 1 |
+| Batch-F | 96.44 | 96.52 | 0 / 6 / 2 |
+| Batch-IG-NoSource | 96.37 | 96.45 | 0 / 5 / 3 |
+| Batch-AUC | 96.23 | 96.17 | 0 / 6 / 2 |
+| Batch-Random | 94.08 | 94.04 | 0 / 4 / 4 |
+
+ECG200 accounted for the entire gap between BinaryF and IG. Six datasets
+are binary and several reached perfect accuracy, so this panel has little
+power to distinguish multiclass scores. Retain IG as the reference pending
+the full UCR comparison.
+
 ## Hali
 
 From `~/Code/tsml-eval-stc-quality/tsml_eval/_wip/shapelet_transform` use

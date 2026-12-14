@@ -69,5 +69,41 @@ contrasts at 5%. A non-significant result does not establish equivalence.
 Speedups are medians of reference seconds divided by candidate seconds per
 dataset. One split cannot quantify sensitivity to resampling.
 
-> This pull request includes code written with the assistance of AI.
-> The code has **not yet been reviewed** by a human.
+## Related experiments
+
+The [selector screen](QUALITY.md) and [batch transform profile](PROFILE.md)
+use the structured implementation. Neither measures the effect of the fixes
+relative to the aeon reference. Keep those results separate from the paired
+three-way comparisons above.
+
+## Universe CPU pause on 14 December 2026
+
+To give STC priority on Hali, both Universe CPU supervisors were stopped.
+The 927 unstarted Round 2 tasks withdrawn from Slurm are listed in
+`~/tsml-slurm/universe-ucr-round2/stc-deferred-20261214.tsv`. Running tasks,
+the lower-priority HC2 arrays and the GPU study were left in place.
+
+When resuming Universe, check the compute queue budget first. From
+`~/Code/tsml-eval-fire/_tsml_research_resources/slurm`, use the controller's
+`start` command with `experiments/hali_universe_ucr_round2.toml` and
+`experiments/hali_universe_ucr_hc2_components.toml` separately. Each removes
+its own STOP file and reconciles existing results and queued work. Use the
+saved task list to check for any deferred tasks reported as terminal.
+
+## Slurm backfill on 14 December 2026
+
+The first four paired tasks started when Slurm could use gaps of at least
+two hours. All four finished in 54–68 seconds. For the remaining queue,
+the scheduling estimates came from completed one-CPU STC-aeon jobs in
+Hali accounting since 12 December. Only elapsed times were used.
+
+For 65 datasets with at least two runs and a maximum of 120 seconds, the
+Slurm minimum was two hours. For another 32 with a maximum of 300 seconds,
+it was six hours. The other 45 kept the original request. Backfill can
+shorten the actual allocation from seven days. No classifier time contract
+was used. Check the Slurm state if a task finishes without results.
+
+These settings cover the submitted arrays listed in
+`~/tsml-slurm/stc-ucr-r0/stc-backfill-20261214.tsv`. The file records array
+ID, job name, maximum historical seconds and requested minimum time.
+Subsequent submissions use the controller defaults.
