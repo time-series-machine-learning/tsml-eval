@@ -80,8 +80,18 @@ three-way comparisons above.
 
 To give STC priority on Hali, both Universe CPU supervisors were stopped.
 The 927 unstarted Round 2 tasks withdrawn from Slurm are listed in
-`~/tsml-slurm/universe-ucr-round2/stc-deferred-20261214.tsv`. Running tasks,
-the lower-priority HC2 arrays and the GPU study were left in place.
+`~/tsml-slurm/universe-ucr-round2/stc-deferred-20261214.tsv`. Running tasks
+and the GPU study were left in place.
+
+At 16:42 UTC the 929 pending HC2 tasks ranked ahead of the next STC
+resamples. Slurm confirmed a user hold on those 710 arrays. Held tasks
+count towards the compute queue budget. The three running HC2 tasks
+continued. Restarting a supervisor alone does not release a Slurm hold.
+
+To resume HC2 on Hali, first verify that the saved IDs still identify
+your held `tsml-universe-ucr-hc2-components` arrays. Then release those
+arrays with `scontrol release` using the comma-separated list from
+`paste -sd, ~/tsml-slurm/universe-ucr-hc2-components/held-for-stc-20261214.txt`.
 
 When resuming Universe, check the compute queue budget first. From
 `~/Code/tsml-eval-fire/_tsml_research_resources/slurm`, use the controller's
@@ -106,4 +116,8 @@ was used. Check the Slurm state if a task finishes without results.
 These settings cover the submitted arrays listed in
 `~/tsml-slurm/stc-ucr-r0/stc-backfill-20261214.tsv`. The file records array
 ID, job name, maximum historical seconds and requested minimum time.
-Subsequent submissions use the controller defaults.
+At 16:40 UTC a single controller cycle added 394 resample tasks using
+the pinned `96202dc3` checkout. The same minimum times were applied to
+the 97 eligible arrays in this refill. Their record is
+`~/tsml-slurm/stc-ucr-r1-29/stc-backfill-5407603-5407744.tsv`.
+Subsequent automatic submissions use the controller defaults.
