@@ -5,6 +5,9 @@ pilot.** Keep aeon's short default as the reference pending the full Hali
 results. Longer templates survived IG selection more often, but performed
 no better when evaluated separately on this panel.
 
+**Deferred work.** Revisit alternative shapelet sampling schemes only
+after we settle the dilation decision.
+
 ## What length means
 
 A shapelet with *k* sampled points and stride *d* covers
