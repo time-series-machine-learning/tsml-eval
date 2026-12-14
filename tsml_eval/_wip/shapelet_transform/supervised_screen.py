@@ -9,16 +9,17 @@ from aeon.datasets import load_from_ts_file
 from aeon.transformations.collection.shapelet_based import (
     RandomDilatedShapeletTransform,
 )
-from numba import njit
-from sklearn.linear_model import RidgeClassifierCV
 from sklearn.metrics import balanced_accuracy_score
 from sklearn.model_selection import train_test_split
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import LabelEncoder, StandardScaler
+from sklearn.preprocessing import LabelEncoder
 from threadpoolctl import threadpool_limits
 
 from tsml_eval._wip.shapelet_transform import BatchShapeletTransform
-from tsml_eval._wip.shapelet_transform._shapelet_quality import _binary_quality
+from tsml_eval._wip.shapelet_transform.dilation import (
+    feature_scores,
+    select_groups,
+    ridge_model,
+)
 from tsml_eval._wip.shapelet_transform.compare import evaluate
 from tsml_eval._wip.shapelet_transform.screen import PANEL
 
@@ -32,40 +33,6 @@ MULTICLASS = (
     "Trace",
     "CricketX",
 )
-
-
-@njit(cache=True)
-def feature_scores(features, y, sources):
-    """Score each minimum, location and count against its template source class."""
-    counts = np.bincount(y)
-    klog = np.zeros(len(y) + 1)
-    for i in range(1, len(klog)):
-        klog[i] = i * np.log2(i)
-    scores = np.empty((len(sources), 3))
-    for i, c in enumerate(sources):
-        for j in range(3):
-            scores[i, j] = _binary_quality(
-                features[:, 3 * i + j], y, c, counts[c], klog, False
-            )
-    return scores
-
-
-def select_groups(scores, sources, classes, width, seed):
-    """Use the same available per-class counts for all three rankings."""
-    rng = np.random.default_rng(seed)
-    priorities = {
-        "Random": rng.random(len(scores)),
-        "MinIG": scores[:, 0],
-        "GroupIG": scores.max(axis=1),
-    }
-    result = {name: [] for name in priorities}
-    for c in range(classes):
-        ids = np.flatnonzero(sources == c)
-        n = min(max(1, width // classes), np.count_nonzero(scores[ids, 0] > 0))
-        for name, priority in priorities.items():
-            best = np.argsort(-priority[ids], kind="stable")[:n]
-            result[name].extend(ids[best])
-    return {name: np.array(sorted(ids), dtype=int) for name, ids in result.items()}
 
 
 def dictionaries(train, y, val, seed, draws=2000, dilated_width=256):
@@ -101,12 +68,8 @@ def dictionaries(train, y, val, seed, draws=2000, dilated_width=256):
 
 
 def ridge_predictions(train, y, val):
-    """Use aeon's default RDST estimator for all representations in this screen."""
-    model = make_pipeline(
-        StandardScaler(),
-        RidgeClassifierCV(alphas=np.logspace(-4, 4, 20)),
-    )
-    return model.fit(train, y).predict(val)
+    """Use the same Ridge reference for each representation."""
+    return ridge_model().fit(train, y).predict(val)
 
 
 def main():

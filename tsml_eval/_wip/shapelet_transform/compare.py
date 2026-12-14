@@ -23,7 +23,13 @@ from tsml_eval._wip.shapelet_transform import (
     BatchShapeletTransform,
     FixedRandomShapeletTransform,
 )
-from tsml_eval._wip.shapelet_transform._quality_study import SELECTORS, WIDTH_ARMS
+from tsml_eval._wip.shapelet_transform._quality_study import (
+    DILATION_ARMS,
+    DILATION_CONTROLS,
+    DILATION_DESIGNS,
+    SELECTORS,
+    WIDTH_ARMS,
+)
 from tsml_eval._wip.shapelet_transform.width_compare import evaluate_width
 from tsml_eval.utils.datasets import load_experiment_data
 from tsml_eval.utils.resampling import stratified_resample_data
@@ -116,10 +122,23 @@ def _write_prediction(root, name, dataset, y, probabilities, metadata):
         (Path(tmp) / filename).replace(folder / filename)
 
 
-def compare(data, results, dataset, resample=0, *, quality=False, matched_width=False):
+def compare(
+    data,
+    results,
+    dataset,
+    resample=0,
+    *,
+    quality=False,
+    matched_width=False,
+    dilation=False,
+):
     """Use the standard tsml-eval split and seed once for all variants."""
     results = Path(results)
     variants = SELECTORS if quality else TRANSFORMS
+    if dilation:
+        if resample != 0 or quality or matched_width:
+            raise ValueError("The dilation comparison uses resample 0 only")
+        variants = DILATION_ARMS
     if matched_width:
         if resample != 0 or quality:
             raise ValueError("The matched width comparison uses resample 0 only")
@@ -144,7 +163,11 @@ def compare(data, results, dataset, resample=0, *, quality=False, matched_width=
     # of the RNGs used for resampling, candidate generation and the forest.
     key = dataset if resample == 0 else f"{dataset}:{resample}"
     order_seed = int.from_bytes(hashlib.sha256(key.encode()).digest()[:4], "big")
-    order = np.random.default_rng(order_seed).permutation(list(variants)).tolist()
+    pools = DILATION_DESIGNS if dilation else variants
+    order = np.random.default_rng(order_seed).permutation(list(pools)).tolist()
+    if dilation:
+        i = order.index("MinIG-Dilated") + 1
+        order[i:i] = list(DILATION_CONTROLS)
     metadata = {
         "host": platform.node(),
         "job": os.environ.get("SLURM_JOB_ID"),
@@ -161,7 +184,14 @@ def compare(data, results, dataset, resample=0, *, quality=False, matched_width=
     with threadpool_limits(limits=1):
         # Compile and load caches on disjoint data before measuring any variant.
         warm = np.random.default_rng(1).normal(size=(16, 1, 24))
-        if matched_width:
+        if dilation:
+            from tsml_eval._wip.shapelet_transform.dilation import evaluate_dilation
+
+            evaluate_dilation(
+                order, warm, np.arange(16) % 2, warm[:4], draws=30, width=10
+            )
+            outputs = evaluate_dilation(order, X_train, y_train, X_test)
+        elif matched_width:
             evaluate_width(order, warm, np.arange(16) % 2, warm[:4], draws=30, trees=2)
             outputs = evaluate_width(order, X_train, y_train, X_test)
         else:
@@ -177,7 +207,7 @@ def compare(data, results, dataset, resample=0, *, quality=False, matched_width=
             print(  # noqa: T201
                 dataset,
                 name,
-                stats,
+                {k: v for k, v in stats.items() if not k.endswith("_histogram")},
                 "accuracy",
                 np.mean(probs.argmax(1) == y_test),
                 flush=True,
@@ -199,6 +229,7 @@ if __name__ == "__main__":
     study = parser.add_mutually_exclusive_group()
     study.add_argument("--quality", action="store_true")
     study.add_argument("--matched-width", action="store_true")
+    study.add_argument("--dilation", action="store_true")
     args = parser.parse_args()
     compare(
         args.data,
@@ -207,4 +238,5 @@ if __name__ == "__main__":
         args.resample,
         quality=args.quality,
         matched_width=args.matched_width,
+        dilation=args.dilation,
     )

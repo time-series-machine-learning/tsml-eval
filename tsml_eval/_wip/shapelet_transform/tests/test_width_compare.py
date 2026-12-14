@@ -9,7 +9,7 @@ import pytest
 from numpy.testing import assert_array_equal
 
 from tsml_eval._wip.shapelet_transform import BatchShapeletTransform, compare, hali
-from tsml_eval._wip.shapelet_transform._quality_study import WIDTH_ARMS
+from tsml_eval._wip.shapelet_transform._quality_study import DILATION_ARMS, WIDTH_ARMS
 from tsml_eval._wip.shapelet_transform.width_compare import (
     _counts,
     evaluate_width,
@@ -110,3 +110,10 @@ def test_width_controller():
     exp.extra_args = ("--quality",)
     assert runner._entry_module(exp).endswith(".compare")
     assert len(runner.result_files(exp, Task("STC"))) == 6
+    exp.name = "stc-dilation-r0"
+    exp.extra_args = ("--dilation",)
+    assert runner._entry_module(exp).endswith(".compare")
+    assert runner.result_files(exp, Task("STC")) == list(DILATION_ARMS)
+    exp.resamples = (1,)
+    with pytest.raises(ValueError):
+        runner._entry_module(exp)

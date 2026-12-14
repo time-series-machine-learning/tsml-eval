@@ -16,6 +16,7 @@ RESAMPLES = {
     "stc-ucr-r1-29": tuple(range(1, 30)),
     "stc-quality-r0": (0,),
     "stc-width-r0": (0,),
+    "stc-dilation-r0": (0,),
 }
 
 
@@ -28,6 +29,7 @@ def paired_module(experiment):
         != {
             "stc-quality-r0": ("--quality",),
             "stc-width-r0": ("--matched-width",),
+            "stc-dilation-r0": ("--dilation",),
         }.get(experiment.name, ())
         or experiment.n_jobs != 1
         or [e.name for e in experiment.estimators] != ["STC"]
@@ -39,14 +41,18 @@ def paired_module(experiment):
 def configure(runner):
     """Require all outputs from each paired intervention before completion."""
     if __package__:
-        from ._quality_study import SELECTORS, WIDTH_ARMS
+        from ._quality_study import DILATION_ARMS, SELECTORS, WIDTH_ARMS
     else:
-        from _quality_study import SELECTORS, WIDTH_ARMS
+        from _quality_study import DILATION_ARMS, SELECTORS, WIDTH_ARMS
 
     original = runner.result_files
 
     def result_files(experiment, task):
-        names = {"stc-quality-r0": SELECTORS, "stc-width-r0": WIDTH_ARMS}
+        names = {
+            "stc-quality-r0": SELECTORS,
+            "stc-width-r0": WIDTH_ARMS,
+            "stc-dilation-r0": DILATION_ARMS,
+        }
         if experiment.name not in names:
             return original(experiment, task)
         return [
