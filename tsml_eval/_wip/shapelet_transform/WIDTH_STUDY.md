@@ -131,6 +131,9 @@ these matrices. The Hali results use 200 trees.
 
 ## Next comparison
 
+The [paired width study](MATCHED_WIDTH.md) was submitted to Hali on 14 December.
+The [supervised pilot](SUPERVISED.md) assesses dilated shapelets with IG ranking.
+
 Keep the existing estimators unchanged as controls. Compare full Batch with
 a version that retains the top Batch features per source class up to Fixed's
 observed per-class counts on the training split. Record any shortfall.

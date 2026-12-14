@@ -10,7 +10,7 @@ import pandas as pd
 from scipy.stats import wilcoxon
 
 from tsml_eval.evaluation.storage.classifier_results import load_classifier_results
-from tsml_eval._wip.shapelet_transform._quality_study import SELECTORS
+from tsml_eval._wip.shapelet_transform._quality_study import SELECTORS, WIDTH_ARMS
 
 NAMES = ("STC", "STC-Fixed", "STC-Batch")
 
@@ -54,6 +54,16 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 "trees",
             )
         }
+        if name in WIDTH_ARMS:
+            for key in (
+                "fixed_counts",
+                "batch_counts",
+                "shortfall",
+                "calibration_s",
+                "discovery_s",
+                "quality_measure",
+            ):
+                run[key] = meta[key]
         if labels is None:
             labels, identity = r.class_labels, run
             if expected_labels is not None and not np.array_equal(
@@ -79,6 +89,10 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 **{k: v for k, v in run.items() if k not in ("classes", "order")},
             }
         )
+        if name in WIDTH_ARMS:
+            rows[-1].update(
+                retained_counts=meta["retained_counts"], selection_s=meta["selection_s"]
+            )
     return rows
 
 
