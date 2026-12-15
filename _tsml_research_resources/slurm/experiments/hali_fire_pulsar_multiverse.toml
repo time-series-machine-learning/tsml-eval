@@ -34,6 +34,7 @@ Experimental = [
 ]
 
 [slurm]
+time_limit = "12:00:00"   # short dev tasks: lets Slurm backfill them around whole-node reservations
 env_name = "tsml-eval"
 memory_gb = [8, 16, 32, 64, 128, 256, 480]
 setup = ['export PYTHONNOUSERSITE=1']
