@@ -41,6 +41,48 @@ and after selection alongside accuracy, retained width, fit and prediction
 time and peak RSS. Summarise the two panels separately. The existing
 MinIG comparisons below use a different pipeline.
 
+### Where the RDST gap appears on resample 0
+
+At 12:57:58 UTC on 15 December 2026, Slurm recorded 76 completed UCR
+jobs in the first step comparison. The first download covered 74. The
+next two were InsectWingbeatSound and SwedishLeaf. All 76 have matching
+ordered test labels across methods. The structured STC baseline reproduced
+every previous Batch prediction. Treat this as a snapshot selected by
+completion time, which favours quicker problems.
+
+| First 76 datasets | Mean accuracy | RDST lead (points) | Median fit + predict (s) | Median peak RSS (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Structured STC | 85.04% | 3.00 | 14.28 | 230 |
+| + dilation | 85.31% | 2.74 | 13.00 | 227 |
+| + fixed point count | 84.17% | 3.87 | 10.71 | 237 |
+| Universe RDST | 88.04% | 0.00 | 1.72 (Iridis X) | Unavailable |
+
+The STC costs are from Hali. The archived UCR RDST runs on Iridis X
+recorded an increase during fit (median 19.19 MiB). Absolute peak RSS
+is unavailable. Hardware and measurement differences preclude a direct
+cost comparison.
+
+RDST beat structured STC on 52, tied on 7 and lost on 17. Dilation
+gained 0.26 points. Fixing the point count then lost 1.14 points.
+On the same 76, the earlier supervised MinIG pipeline reached 87.17%
+using distance alone and 87.79% with count. Count gained 0.62 points
+on the same templates. The remaining differences between that pipeline
+and structured STC include the distance metric, normalisation, sampling,
+selection and classifier. This comparison cannot isolate their effects.
+
+The **RDST minus structured STC** gap is available on the whole panel
+from earlier paired baseline runs. It was 1.55 points on the other 53
+datasets, bringing the overall lead down to 2.40 points. The full-panel
+gaps for the new dilation and fixed-length steps are still pending.
+
+| UCR panel | Structured STC | RDST | RDST lead (points) |
+| --- | ---: | ---: | ---: |
+| All 129 retained | 82.62% | 85.03% | 2.40 |
+| Retained 103 of the clean 112 | 84.21% | 86.17% | 1.96 |
+| Original clean 112 before exclusions | 84.56% | 86.43% | 1.87 |
+
+All gaps use unrounded, equally weighted dataset accuracies.
+
 ### Running the paired steps
 
 The [UCR](hali_steps_ucr.toml) and [Multiverse](hali_steps_mv.toml)
