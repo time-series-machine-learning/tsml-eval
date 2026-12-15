@@ -7,8 +7,44 @@ Both comparisons use aeon's short default. The Multiverse supplied split
 is complete. [UCR resamples 1 to 29](#ucr-resamples-1-to-29) continue on
 129 datasets, including 103 of the clean 112.
 
-**Next round.** Use `MinIG-Count` (minimum distance and occurrence count)
-for the supervised model. Adding the location of the minimum changed mean
+## Planned first steps from structured STC to RDST
+
+Use the supplied train/test split and seed 0 for the same 129 UCR and 48
+Multiverse datasets. Run three paired models per dataset. Start with the
+[structured STC](STC_STUDY.md) and carry each change forward.
+
+| Step | Model | Point count | Stride |
+| --- | --- | --- | --- |
+| 0 | STC-Batch | Original variable lengths | 1 |
+| 1 | STC-Batch + dilation | Same variable lengths as step 0 | RDST draw conditional on length |
+| 2 | STC-Batch + dilation + fixed length | 11 where possible, using aeon's short-series rule | Same stride rule as step 1 |
+
+Keep 10,000 draws, batches of 100, single-channel windows, 100% local
+z-normalisation, minimum mean squared distance, source-class information
+gain, STC quotas and redundancy filters, and 200-tree Rotation Forest.
+The classifier sees only minimum distance. Defer mixed normalisation,
+count, location and changes to the classifier or candidate sampler.
+
+Pair the source case, channel and start quantile across steps. Draw strides
+from a separate random stream so the first change preserves the original
+length draws. For shortest training length *m* and point count *k*, use
+`D = max(1, (m - 1) // (k - 1))` and `d = floor(2 ** (u * log2(D)))`
+for uniform *u* in [0, 1). Keep stride 1 and the existing short-query
+fallback for original lengths above *m*. In step 2 use
+`k = min(11, max(2, m // 2))`. A fixed point count still gives a variable
+span of `1 + (k - 1) * d`.
+
+Report step 1 minus 0 for dilation at STC lengths and step 2 minus 1 for
+fixed length with dilation enabled. A new point count also changes the
+feasible stride range. Record the fraction with stride above one before
+and after selection alongside accuracy, retained width, fit and prediction
+time and peak RSS. Summarise the two panels separately. The existing
+MinIG comparisons below use a different pipeline.
+
+## Supervised RDST feature choice
+
+Use `MinIG-Count` (minimum distance and occurrence count) when comparing
+against the supervised RDST model. Adding the location of the minimum changed mean
 accuracy by −0.42 percentage points on UCR resamples 1–7 and +0.48 on the
 Multiverse supplied split, with no consistent benefit. Keep the current
 four-way comparison intact through resample 29. Its `MinIG-Dilated` arm
