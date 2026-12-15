@@ -20,7 +20,40 @@ count. Mixing lengths gained another 0.34 points at a median 1.63 times
 the runtime. Distance and count beat RDST on 47 datasets, tied on 22 and
 lost on 71. These are exploratory comparisons on one split.
 
-## Resamples 1 to 29
+## Multiverse core, supplied split
+
+Use [48 datasets](multiverse_core48.txt) for the multivariate comparison.
+Start from the 65 in `aeon.datasets.tsc_datasets.multiverse_core` at
+`276368489`. The older 66-entry Slurm file also includes
+`BenzeneConcentration_disc`.
+
+Use the 30 test files per dataset in
+`D:/Results/Multiverse/ShapeletBased/RDST/Predictions`. Add fit and
+prediction milliseconds for each resample and retain datasets whose
+90th percentile is at most 30 minutes. All runs use one thread and 10,000
+draws. Accuracy plays no part in selection. The largest retained percentile
+is 29.8 minutes for IEEEPPG_disc. The next is 42.8 minutes for
+TactileTextureRecognition. This removes 14 slow datasets. AustraliaRainfall_disc,
+Tiselac and USCActivity have no completed RDST reference in the archive.
+
+The selected datasets account for 18% of the recorded RDST time across
+the 62 with results. On the supplied split, all 45,030 ordered test labels
+match the local data and the mean dataset accuracy is 78.22%. Treat this
+as a reference for the selected subset only.
+
+The current runner assumes a rectangular array. Keep six unequal-length
+datasets in the panel and handle them explicitly before running all 48.
+They are AsphaltObstaclesCoordinates, AsphaltRegularityCoordinates,
+CharacterTrajectories, CounterMovementJump, JapaneseVowels and
+SpokenArabicDigits. On AsphaltRegularityCoordinates the shortest test
+case has 66 time points and the shortest training case has 95.
+
+## UCR resamples 1 to 29
+
+Paused on 15 December 2026 for the Multiverse comparison. The supervisor
+has a STOP file. The 484 held Slurm task IDs are recorded in
+`~/tsml-slurm/stc-dilation-r1-29/paused-for-multiverse-20261215-071558.txt`.
+Already running tasks were left to finish.
 
 The [Hali follow-up](hali_dilation_resamples.toml) uses 4,060 paired tasks
 under `stc-dilation-r1-29`. Each task uses one CPU, a shared stratified
