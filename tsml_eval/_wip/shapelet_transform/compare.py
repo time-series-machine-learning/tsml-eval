@@ -28,6 +28,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     DILATION_ARMS,
     DILATION_CONTROLS,
     DILATION_DESIGNS,
+    MIXED_ARMS,
     SELECTORS,
     STEP_ARMS,
     WIDTH_ARMS,
@@ -55,6 +56,7 @@ def evaluate(
     trees=200,
     width=None,
     stc_steps=False,
+    cache_dir=None,
 ):
     """Reproduce aeon STC's default non-contracted fit and probability prediction.
 
@@ -71,13 +73,17 @@ def evaluate(
         )
         from tsml_eval._wip.shapelet_transform.dilation import point_counts
 
-        step = STEP_ARMS.index(name)
+        step = 2 if name in MIXED_ARMS else STEP_ARMS.index(name)
         shortest = min(x.shape[1] for x in X_train)
         cls = BatchShapeletTransform
         options["use_dilation"] = step > 0
         if step == 2:
             k = int(point_counts(shortest, False)[0])
             options.update(min_shapelet_length=k, max_shapelet_length=k)
+            options.update(
+                proba_normalisation=1.0 if name == STEP_ARMS[2] else 0.8,
+                remove_self_similar=name != MIXED_ARMS[2],
+            )
     elif name in SELECTORS:
         measure, exclude = SELECTORS[name]
         options = {"quality_measure": measure, "exclude_source": exclude}
@@ -124,6 +130,8 @@ def evaluate(
             n_channels=X_train[0].shape[0],
             dilated_candidates=int(transform.n_dilated_candidates_),
             dilated_retained=int(np.count_nonzero(transform.dilations_ > 1)),
+            raw_candidates=transform.n_raw_candidates_,
+            raw_retained=int(np.count_nonzero(~transform.normalise_)),
             max_stride=int(transform.dilations_.max()),
             baseline_rss_bytes=baseline,
             fit_peak_rss_bytes=fit_peak,
@@ -132,6 +140,15 @@ def evaluate(
             rss_scope="phase" if fit_reset and predict_reset else "worker",
             fit_memory_bytes=max(0, fit_peak - baseline),
         )
+        if cache_dir is not None and name in MIXED_ARMS[1:]:
+            # Outside timing and RSS measurements. Keep the IG-ordered columns
+            # so the overlap comparison can also hold each class count fixed.
+            np.savez(
+                Path(cache_dir) / name,
+                train=train,
+                test=test,
+                source=[s[5] for s in transform.shapelets],
+            )
     return probabilities, {
         **options,
         "transform": type(transform).__name__,
@@ -143,6 +160,55 @@ def evaluate(
         "fit_s": fit,
         "predict_s": predict,
     }
+
+
+def _match_overlap_counts(outputs, cache_dir, y):
+    """Refit only the forests that lose columns under common class quotas."""
+    classes = len(np.unique(y))
+    sources = {}
+    for name in MIXED_ARMS[1:]:
+        with np.load(Path(cache_dir) / f"{name}.npz") as bank:
+            sources[name] = bank["source"]
+    counts = np.minimum.reduce(
+        [np.bincount(s, minlength=classes) for s in sources.values()]
+    )
+    if not counts.sum():
+        raise ValueError("Overlap variants have no common class budget")
+    for name, source in sources.items():
+        probs, stats = outputs[name]
+        if len(source) > counts.sum():
+            cols = np.sort(
+                np.concatenate(
+                    [np.flatnonzero(source == c)[:n] for c, n in enumerate(counts)]
+                )
+            )
+            forest = _clone_estimator(
+                RotationForestClassifier(n_estimators=stats["trees"]), 0
+            )
+            forest.n_jobs = 1
+            with np.load(Path(cache_dir) / f"{name}.npz") as bank:
+                forest.fit(bank["train"][:, cols], y)
+                probs = forest.predict_proba(bank["test"][:, cols])
+        stats.update(
+            matched_counts=counts.tolist(), matched_predictions=probs.argmax(1).tolist()
+        )
+
+
+def _interpolate_missing(X):
+    """Fill each affected channel within its own case, without using labels."""
+    missing = 0
+    for case in X:
+        for series in case:
+            mask = np.isnan(series)
+            if mask.any():
+                missing += int(mask.sum())
+                valid = np.flatnonzero(~mask)
+                series[mask] = (
+                    np.interp(np.flatnonzero(mask), valid, series[valid])
+                    if valid.size
+                    else 0.0
+                )
+    return missing
 
 
 def _write_prediction(root, name, dataset, y, probabilities, metadata):
@@ -184,13 +250,15 @@ def compare(
     confirm_dilation=False,
     multiverse=False,
     stc_steps=False,
+    stc_mixed=False,
 ):
     """Use the standard tsml-eval split and seed once for all variants."""
     results = Path(results)
     variants = SELECTORS if quality else TRANSFORMS
-    if stc_steps:
+    if stc_steps or stc_mixed:
         if (
             resample
+            or (stc_steps and stc_mixed)
             or quality
             or matched_width
             or dilation
@@ -198,7 +266,7 @@ def compare(
             or multiverse
         ):
             raise ValueError("STC steps use resample 0 only")
-        variants = STEP_ARMS
+        variants = MIXED_ARMS if stc_mixed else STEP_ARMS
     if multiverse:
         if resample != 0 or quality or matched_width or dilation or confirm_dilation:
             raise ValueError("Multiverse uses resample 0 only")
@@ -256,10 +324,29 @@ def compare(
     with threadpool_limits(limits=1):
         # Compile and load caches on disjoint data before measuring any variant.
         warm = np.random.default_rng(1).normal(size=(16, 1, 24))
-        if stc_steps:
+        if stc_steps or stc_mixed:
             from tsml_eval._wip.shapelet_transform.confirmation import run_step
 
-            outputs = {name: run_step(name, X_train, y_train, X_test) for name in order}
+            metadata["imputed_train"] = _interpolate_missing(X_train)
+            metadata["imputed_test"] = _interpolate_missing(X_test)
+            if stc_mixed:
+                with tempfile.TemporaryDirectory() as cache:
+                    outputs = {
+                        name: run_step(name, X_train, y_train, X_test, cache_dir=cache)
+                        for name in order
+                    }
+                    _match_overlap_counts(outputs, cache, y_train)
+                # The earlier STC steps failed on the four datasets with NaNs.
+                # Recover their missing controls on the identical filled arrays.
+                if metadata["imputed_train"] or metadata["imputed_test"]:
+                    variants = (*variants, *STEP_ARMS[:2])
+                    order.extend(STEP_ARMS[:2])
+                    for name in STEP_ARMS[:2]:
+                        outputs[name] = run_step(name, X_train, y_train, X_test)
+            else:
+                outputs = {
+                    name: run_step(name, X_train, y_train, X_test) for name in order
+                }
         elif confirm_dilation or multiverse:
             from tsml_eval._wip.shapelet_transform.confirmation import run_isolated
 
@@ -290,7 +377,11 @@ def compare(
             print(  # noqa: T201
                 dataset,
                 name,
-                {k: v for k, v in stats.items() if not k.endswith("_histogram")},
+                {
+                    k: v
+                    for k, v in stats.items()
+                    if not k.endswith(("_histogram", "_predictions"))
+                },
                 "accuracy",
                 np.mean(probs.argmax(1) == y_test),
                 flush=True,
@@ -316,6 +407,7 @@ if __name__ == "__main__":
     study.add_argument("--confirm-dilation", action="store_true")
     study.add_argument("--multiverse", action="store_true")
     study.add_argument("--stc-steps", action="store_true")
+    study.add_argument("--stc-mixed", action="store_true")
     args = parser.parse_args()
     compare(
         args.data,
@@ -328,4 +420,5 @@ if __name__ == "__main__":
         confirm_dilation=args.confirm_dilation,
         multiverse=args.multiverse,
         stc_steps=args.stc_steps,
+        stc_mixed=args.stc_mixed,
     )

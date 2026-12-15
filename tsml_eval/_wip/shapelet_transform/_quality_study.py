@@ -2,6 +2,7 @@
 
 WIDTH_ARMS = ("Batch-Full", "Batch-Matched")
 STEP_ARMS = ("STC-Batch", "STC-Batch-Dilated", "STC-Batch-Dilated-FixedLength")
+MIXED_ARMS = (STEP_ARMS[2], "STC-Mixed", "STC-Mixed-AllowOverlap")
 
 # Each design has one independent pool. Controls reuse the first pool.
 # Values are (allow dilation, mix lengths).

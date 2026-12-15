@@ -116,6 +116,42 @@ with the original UCR 142 list or `multiverse_core48.txt`. The analysis
 applies the UCR exclusions and adjusts the two consecutive comparisons
 within each archive using Holm's method.
 
+## Mixed normalisation and overlap on resample 0
+
+Use [UCR 129](hali_mixed_ucr.toml) and [Multiverse 48](hali_mixed_mv.toml).
+Each task evaluates three fixed-length dilated STCs in seeded random order,
+each in a fresh warmed process. Keep squared distance, IG, class quotas,
+duplicate removal, 10,000 candidates, 200 Rotation Forest trees and distance
+alone. The three contrasts are prespecified separately for each collection.
+
+1. Compare the 100% normalised step 2 control with `STC-Mixed`, which
+   normalises each proposed shapelet with probability 0.8. Use an independent
+   random stream seeded by [seed, 2]. The source, channel, start, length and
+   stride draws are unchanged. A raw template matches raw windows. Raw and
+   normalised templates remain distinct during duplicate removal.
+2. Compare `STC-Mixed-AllowOverlap` with `STC-Mixed`. Only the former allows
+   intersecting spans from the same source case and channel. Both receive
+   the same raw flags. Their retained widths can differ.
+3. Repeat the overlap contrast at equal per-class counts. After deduplication
+   keep the highest IG columns up to the smaller available count per class.
+   Refit only forests losing columns. Record the counts and test predictions
+   in the two mixed result headers. These supplementary fits reuse the
+   feature matrices and are outside the three main time and RSS measurements.
+
+Four Multiverse datasets failed the previous steps because they contain
+missing values. For BeijingPM10Quality_disc, BeijingPM25Quality_disc and
+HouseholdPowerConsumption{1,2}_disc, linearly interpolate within each case
+and channel, extend the nearest value at either end, and use zero for an
+entirely missing channel. Record the train and test counts separately.
+On these four, also recover steps 0 and 1 in the mixed output directory
+using the same filled data. Keep the archived results unchanged. Report
+these four separately when comparing with historical RDST.
+
+Use `hali.py status hali_mixed_ucr.toml` and `hali.py status hali_mixed_mv.toml`.
+Run `python -m tsml_eval._wip.shapelet_transform.analyse ROOT LIST --stc-mixed`
+on each completed collection using the same lists as the first steps.
+The three paired tests use Holm adjustment within each collection.
+
 ## Supervised RDST feature choice
 
 Use `MinIG-Count` (minimum distance and occurrence count) when comparing

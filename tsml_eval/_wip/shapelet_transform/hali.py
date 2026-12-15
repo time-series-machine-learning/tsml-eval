@@ -21,6 +21,8 @@ RESAMPLES = {
     "stc-multiverse-r0": (0,),
     "stc-steps-ucr-r0": (0,),
     "stc-steps-mv-r0": (0,),
+    "stc-mixed-ucr-r0": (0,),
+    "stc-mixed-mv-r0": (0,),
 }
 
 
@@ -38,6 +40,8 @@ def paired_module(experiment):
             "stc-multiverse-r0": ("--multiverse",),
             "stc-steps-ucr-r0": ("--stc-steps",),
             "stc-steps-mv-r0": ("--stc-steps",),
+            "stc-mixed-ucr-r0": ("--stc-mixed",),
+            "stc-mixed-mv-r0": ("--stc-mixed",),
         }.get(experiment.name, ())
         or experiment.n_jobs != 1
         or [e.name for e in experiment.estimators] != ["STC"]
@@ -64,6 +68,8 @@ def configure(runner):
             "stc-multiverse-r0": study.CONFIRM_ARMS,
             "stc-steps-ucr-r0": study.STEP_ARMS,
             "stc-steps-mv-r0": study.STEP_ARMS,
+            "stc-mixed-ucr-r0": study.MIXED_ARMS,
+            "stc-mixed-mv-r0": study.MIXED_ARMS,
         }
         if experiment.name not in names:
             return original(experiment, task)

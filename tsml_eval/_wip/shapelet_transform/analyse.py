@@ -13,6 +13,7 @@ from tsml_eval.evaluation.storage.classifier_results import load_classifier_resu
 from tsml_eval._wip.shapelet_transform._quality_study import (
     CONFIRM_ARMS,
     DILATION_ARMS,
+    MIXED_ARMS,
     SELECTORS,
     STEP_ARMS,
     WIDTH_ARMS,
@@ -26,6 +27,9 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
     rows = []
     labels = None
     identity = None
+    mixed = tuple(names) == MIXED_ARMS
+    matched_counts = None
+    raw = None
     for name in names:
         path = root / name / "Predictions" / dataset / f"testResample{resample}.csv"
         r = load_classifier_results(path, calculate_stats=False)
@@ -75,8 +79,8 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 run[key] = meta[key]
             if "RDST" not in names:
                 run["template_budget"] = meta["template_budget"]
-        if tuple(names) == STEP_ARMS:
-            step = STEP_ARMS.index(name)
+        if mixed or tuple(names) == STEP_ARMS:
+            step = 2 if mixed else STEP_ARMS.index(name)
             k = min(11, max(2, meta["series_length"] // 2)) if step == 2 else None
             if (
                 resample != 0
@@ -94,6 +98,36 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 raise ValueError(f"Inconsistent structured STC step in {path}")
             for key in ("series_length", "n_channels", "padded_test_cases"):
                 run[key] = meta[key]
+        if mixed:
+            for key in ("imputed_train", "imputed_test", "dilated_candidates"):
+                run[key] = meta[key]
+            control = name == MIXED_ARMS[0]
+            if (
+                meta["proba_normalisation"] != (1.0 if control else 0.8)
+                or meta["remove_self_similar"] != (name != MIXED_ARMS[2])
+                or not 0
+                <= meta["raw_retained"]
+                <= min(meta["raw_candidates"], meta["width"])
+                or meta["raw_candidates"] > meta["draws"]
+                or (control and meta["raw_candidates"])
+            ):
+                raise ValueError(
+                    f"Unexpected normalisation or overlap settings in {path}"
+                )
+            if not control:
+                counts = meta["matched_counts"]
+                predictions = np.asarray(meta["matched_predictions"])
+                if (
+                    len(counts) != len(meta["classes"])
+                    or min(counts) < 0
+                    or not 0 < sum(counts) <= meta["width"]
+                    or predictions.shape != r.class_labels.shape
+                    or not np.isin(predictions, np.arange(len(counts))).all()
+                    or (matched_counts is not None and counts != matched_counts)
+                    or (raw is not None and raw != meta["raw_candidates"])
+                ):
+                    raise ValueError(f"Unpaired overlap control in {path}")
+                matched_counts, raw = counts, meta["raw_candidates"]
         if labels is None:
             labels, identity = r.class_labels, run
             if expected_labels is not None and not np.array_equal(
@@ -138,7 +172,18 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 "selection_s",
             ):
                 rows[-1][key] = meta[key]
-        if tuple(names) == STEP_ARMS:
+        if mixed:
+            for key in (
+                "raw_candidates",
+                "raw_retained",
+                "proba_normalisation",
+                "remove_self_similar",
+            ):
+                rows[-1][key] = meta[key]
+            if not control:
+                rows[-1]["matched_width"] = sum(counts)
+                rows[-1]["matched_accuracy"] = np.mean(predictions == labels)
+        if mixed or tuple(names) == STEP_ARMS:
             for key in (
                 "step",
                 "dilated_candidates",
@@ -167,11 +212,13 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
     return rows
 
 
-def summarise(frame, *, quality=False, stc_steps=False):
+def summarise(frame, *, quality=False, stc_steps=False, stc_mixed=False):
     """Positive deltas and speedups above one favour the candidate."""
     results = []
     accuracy = frame.pivot(index="dataset", columns="classifier", values="accuracy")
     names = STEP_ARMS if stc_steps else tuple(SELECTORS) if quality else NAMES
+    if stc_mixed:
+        names = MIXED_ARMS
     if set(accuracy.columns) != set(names) or accuracy.isna().any().any():
         raise ValueError(
             "Every dataset needs all six results"
@@ -186,8 +233,17 @@ def summarise(frame, *, quality=False, stc_steps=False):
         if quality
         else combinations(names, 2)
     )
-    if stc_steps:
+    if stc_steps or stc_mixed:
         contrasts = [(names[0], names[1]), (names[1], names[2])]
+    if stc_mixed:
+        matched = frame.pivot(
+            index="dataset", columns="classifier", values="matched_accuracy"
+        )
+        for name in names[1:]:
+            if matched[name].isna().any():
+                raise ValueError("Missing matched comparison")
+            accuracy[name + "-Matched"] = matched[name]
+        contrasts.append((names[1] + "-Matched", names[2] + "-Matched"))
     for reference, candidate in contrasts:
         delta = (accuracy[candidate] - accuracy[reference]).to_numpy()
         # Avoid spurious rank distinctions for equal differences in proportions.
@@ -205,7 +261,10 @@ def summarise(frame, *, quality=False, stc_steps=False):
             "high_pp": 100 * high,
             "p": p,
         }
-        for metric in ("transform_s", "total_s"):
+        # The matched forests reuse features and have no standalone timings.
+        for metric in (
+            () if candidate.endswith("-Matched") else ("transform_s", "total_s")
+        ):
             times = frame.pivot(index="dataset", columns="classifier", values=metric)
             if not np.isfinite(times).all().all() or (times <= 0).any().any():
                 raise ValueError(f"Invalid {metric}")
@@ -234,14 +293,18 @@ def main():
     study.add_argument(
         "--stc-steps", action="store_true", help="Compare consecutive steps"
     )
+    study.add_argument(
+        "--stc-mixed", action="store_true", help="Compare normalisation and overlap"
+    )
     args = parser.parse_args()
     names = args.datasets.read_text(encoding="utf-8-sig").split()
-    if args.stc_steps:
+    if args.stc_steps or args.stc_mixed:
         import tomllib
 
         folder = Path(__file__).parent
         if len(names) == 142:
-            cfg = tomllib.loads((folder / "hali_steps_ucr.toml").read_text())
+            config = "hali_mixed_ucr.toml" if args.stc_mixed else "hali_steps_ucr.toml"
+            cfg = tomllib.loads((folder / config).read_text())
             names = sorted(set(names) - set(cfg["experiment"]["exclude_datasets"]))
             if len(names) != 129:
                 parser.error("Expected the 129 retained UCR datasets")
@@ -252,6 +315,8 @@ def main():
     elif len(names) != 142 or len(set(names)) != 142:
         parser.error("Expected the 142 unique UCR dataset names")
     arms = STEP_ARMS if args.stc_steps else SELECTORS if args.quality else NAMES
+    if args.stc_mixed:
+        arms = MIXED_ARMS
     rows, missing = [], []
     for dataset in names:
         try:
@@ -281,8 +346,18 @@ def main():
         or not (frame.trees == 200).all()
     ):
         raise ValueError("Unexpected run settings or mixed environments")
-    table = summarise(frame, quality=args.quality, stc_steps=args.stc_steps)
-    if args.stc_steps:
+    table = summarise(
+        frame, quality=args.quality, stc_steps=args.stc_steps, stc_mixed=args.stc_mixed
+    )
+    if args.stc_mixed:
+        frame["raw_proposed_fraction"] = frame.raw_candidates / frame.draws
+        frame["raw_retained_fraction"] = frame.raw_retained / frame.width
+        print(  # noqa: T201
+            frame.groupby("classifier")[
+                ["raw_proposed_fraction", "raw_retained_fraction", "matched_accuracy"]
+            ].mean()
+        )
+    if args.stc_steps or args.stc_mixed:
         frame["peak_mib"] = frame.peak_rss_bytes / 2**20
         frame["proposal_fraction"] = frame.dilated_candidates / frame.draws
         frame["retained_fraction"] = frame.dilated_retained / frame.width
