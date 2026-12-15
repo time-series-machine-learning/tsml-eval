@@ -188,6 +188,15 @@ with `python -m tsml_eval._wip.shapelet_transform.analyse ROOT LIST --stc-occurr
 using the original UCR 142 or Multiverse 48 list. Apply Holm adjustment
 to the three paired accuracy comparisons within each collection.
 
+On 15 December 2026 at 18:51 UTC, Hali started both controllers at
+`~/Code/tsml-eval-stc-occurrence-r0` pinned to `63920d7b` and aeon
+`276368489`. The first submission comprised Multiverse jobs
+5420528–5420575 and UCR jobs 5420577–5420646. Supervisors 5420576
+and 5420647 handle retries and capacity for the remaining 59 UCR tasks.
+The results directories are `~/Results/STC/Occurrence-Multiverse-r0`
+and `~/Results/STC/Occurrence-UCR-r0`. Compare the distance-only
+predictions against `STC-Mixed-AllowOverlap` from the Mixed runs.
+
 ## Supervised RDST feature choice
 
 Use `MinIG-Count` (minimum distance and occurrence count) when comparing
