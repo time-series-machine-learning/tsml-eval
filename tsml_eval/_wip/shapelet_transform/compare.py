@@ -29,6 +29,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     DILATION_CONTROLS,
     DILATION_DESIGNS,
     SELECTORS,
+    STEP_ARMS,
     WIDTH_ARMS,
 )
 from tsml_eval._wip.shapelet_transform.width_compare import evaluate_width
@@ -44,7 +45,16 @@ TRANSFORMS = {
 
 
 def evaluate(
-    name, X_train, y_train, X_test, *, seed=0, draws=10000, trees=200, width=None
+    name,
+    X_train,
+    y_train,
+    X_test,
+    *,
+    seed=0,
+    draws=10000,
+    trees=200,
+    width=None,
+    stc_steps=False,
 ):
     """Reproduce aeon STC's default non-contracted fit and probability prediction.
 
@@ -52,7 +62,23 @@ def evaluate(
     editing aeon. _clone_estimator reproduces STC's derived Rotation Forest seed.
     """
     options = {}
-    if name in SELECTORS:
+    if stc_steps:
+        import psutil
+
+        from tsml_eval._wip.shapelet_transform.confirmation import (
+            _peak_bytes,
+            _reset_peak,
+        )
+        from tsml_eval._wip.shapelet_transform.dilation import point_counts
+
+        step = STEP_ARMS.index(name)
+        shortest = min(x.shape[1] for x in X_train)
+        cls = BatchShapeletTransform
+        options["use_dilation"] = step > 0
+        if step == 2:
+            k = int(point_counts(shortest, False)[0])
+            options.update(min_shapelet_length=k, max_shapelet_length=k)
+    elif name in SELECTORS:
         measure, exclude = SELECTORS[name]
         options = {"quality_measure": measure, "exclude_source": exclude}
         cls = BatchShapeletTransform
@@ -69,6 +95,9 @@ def evaluate(
     forest = _clone_estimator(RotationForestClassifier(n_estimators=trees), seed)
     forest.n_jobs = 1
 
+    if stc_steps:
+        baseline = psutil.Process().memory_info().rss
+        fit_reset = _reset_peak()
     start = perf_counter()
     train = transform.fit_transform(X_train, y_train)
     fit_transform = perf_counter() - start
@@ -76,6 +105,9 @@ def evaluate(
         raise ValueError(f"{name} retained no features, cannot fit Rotation Forest")
     forest.fit(np.nan_to_num(train, copy=False, nan=-1, posinf=-1, neginf=-1), y_train)
     fit = perf_counter() - start
+    if stc_steps:
+        fit_peak = _peak_bytes()
+        predict_reset = _reset_peak()
 
     start = perf_counter()
     test = transform.transform(X_test)
@@ -84,6 +116,22 @@ def evaluate(
         np.nan_to_num(test, copy=False, nan=-1, posinf=-1, neginf=-1)
     )
     predict = perf_counter() - start
+    if stc_steps:
+        predict_peak = _peak_bytes()
+        options.update(
+            step=step,
+            series_length=shortest,
+            n_channels=X_train[0].shape[0],
+            dilated_candidates=int(transform.n_dilated_candidates_),
+            dilated_retained=int(np.count_nonzero(transform.dilations_ > 1)),
+            max_stride=int(transform.dilations_.max()),
+            baseline_rss_bytes=baseline,
+            fit_peak_rss_bytes=fit_peak,
+            predict_peak_rss_bytes=predict_peak if predict_reset else None,
+            peak_rss_bytes=max(fit_peak, predict_peak),
+            rss_scope="phase" if fit_reset and predict_reset else "worker",
+            fit_memory_bytes=max(0, fit_peak - baseline),
+        )
     return probabilities, {
         **options,
         "transform": type(transform).__name__,
@@ -135,10 +183,22 @@ def compare(
     dilation=False,
     confirm_dilation=False,
     multiverse=False,
+    stc_steps=False,
 ):
     """Use the standard tsml-eval split and seed once for all variants."""
     results = Path(results)
     variants = SELECTORS if quality else TRANSFORMS
+    if stc_steps:
+        if (
+            resample
+            or quality
+            or matched_width
+            or dilation
+            or confirm_dilation
+            or multiverse
+        ):
+            raise ValueError("STC steps use resample 0 only")
+        variants = STEP_ARMS
     if multiverse:
         if resample != 0 or quality or matched_width or dilation or confirm_dilation:
             raise ValueError("Multiverse uses resample 0 only")
@@ -196,7 +256,11 @@ def compare(
     with threadpool_limits(limits=1):
         # Compile and load caches on disjoint data before measuring any variant.
         warm = np.random.default_rng(1).normal(size=(16, 1, 24))
-        if confirm_dilation or multiverse:
+        if stc_steps:
+            from tsml_eval._wip.shapelet_transform.confirmation import run_step
+
+            outputs = {name: run_step(name, X_train, y_train, X_test) for name in order}
+        elif confirm_dilation or multiverse:
             from tsml_eval._wip.shapelet_transform.confirmation import run_isolated
 
             outputs = {
@@ -251,6 +315,7 @@ if __name__ == "__main__":
     study.add_argument("--dilation", action="store_true")
     study.add_argument("--confirm-dilation", action="store_true")
     study.add_argument("--multiverse", action="store_true")
+    study.add_argument("--stc-steps", action="store_true")
     args = parser.parse_args()
     compare(
         args.data,
@@ -262,4 +327,5 @@ if __name__ == "__main__":
         dilation=args.dilation,
         confirm_dilation=args.confirm_dilation,
         multiverse=args.multiverse,
+        stc_steps=args.stc_steps,
     )

@@ -14,6 +14,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     CONFIRM_ARMS,
     DILATION_ARMS,
     SELECTORS,
+    STEP_ARMS,
     WIDTH_ARMS,
 )
 
@@ -74,6 +75,25 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 run[key] = meta[key]
             if "RDST" not in names:
                 run["template_budget"] = meta["template_budget"]
+        if tuple(names) == STEP_ARMS:
+            step = STEP_ARMS.index(name)
+            k = min(11, max(2, meta["series_length"] // 2)) if step == 2 else None
+            if (
+                resample != 0
+                or meta["step"] != step
+                or meta["use_dilation"] != (step > 0)
+                or meta.get("min_shapelet_length") != k
+                or meta.get("max_shapelet_length") != k
+                or not 0 <= meta["dilated_candidates"] <= meta["draws"]
+                or not 0 <= meta["dilated_retained"] <= meta["width"]
+                or (step == 0 and meta["dilated_candidates"] != 0)
+                or meta["dilated_retained"] > meta["dilated_candidates"]
+                or meta["peak_rss_bytes"] < meta["fit_peak_rss_bytes"]
+                or r.memory_usage != meta["fit_memory_bytes"]
+            ):
+                raise ValueError(f"Inconsistent structured STC step in {path}")
+            for key in ("series_length", "n_channels", "padded_test_cases"):
+                run[key] = meta[key]
         if labels is None:
             labels, identity = r.class_labels, run
             if expected_labels is not None and not np.array_equal(
@@ -118,6 +138,17 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 "selection_s",
             ):
                 rows[-1][key] = meta[key]
+        if tuple(names) == STEP_ARMS:
+            for key in (
+                "step",
+                "dilated_candidates",
+                "dilated_retained",
+                "max_stride",
+                "fit_memory_bytes",
+                "peak_rss_bytes",
+                "rss_scope",
+            ):
+                rows[-1][key] = meta[key]
         if name in CONFIRM_ARMS and "RDST" in names:
             if r.memory_usage != meta["fit_memory_bytes"]:
                 raise ValueError(f"Inconsistent fit memory in {path}")
@@ -136,11 +167,11 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
     return rows
 
 
-def summarise(frame, *, quality=False):
+def summarise(frame, *, quality=False, stc_steps=False):
     """Positive deltas and speedups above one favour the candidate."""
     results = []
     accuracy = frame.pivot(index="dataset", columns="classifier", values="accuracy")
-    names = tuple(SELECTORS) if quality else NAMES
+    names = STEP_ARMS if stc_steps else tuple(SELECTORS) if quality else NAMES
     if set(accuracy.columns) != set(names) or accuracy.isna().any().any():
         raise ValueError(
             "Every dataset needs all six results"
@@ -155,6 +186,8 @@ def summarise(frame, *, quality=False):
         if quality
         else combinations(names, 2)
     )
+    if stc_steps:
+        contrasts = [(names[0], names[1]), (names[1], names[2])]
     for reference, candidate in contrasts:
         delta = (accuracy[candidate] - accuracy[reference]).to_numpy()
         # Avoid spurious rank distinctions for equal differences in proportions.
@@ -194,13 +227,31 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="Results/STC/UCR-r0")
     parser.add_argument("datasets", type=Path, help="Universe 142 dataset list")
-    parser.add_argument(
+    study = parser.add_mutually_exclusive_group()
+    study.add_argument(
         "--quality", action="store_true", help="Compare the six Phase 2 selectors"
+    )
+    study.add_argument(
+        "--stc-steps", action="store_true", help="Compare consecutive steps"
     )
     args = parser.parse_args()
     names = args.datasets.read_text(encoding="utf-8-sig").split()
-    if len(names) != 142 or len(set(names)) != 142:
+    if args.stc_steps:
+        import tomllib
+
+        folder = Path(__file__).parent
+        if len(names) == 142:
+            cfg = tomllib.loads((folder / "hali_steps_ucr.toml").read_text())
+            names = sorted(set(names) - set(cfg["experiment"]["exclude_datasets"]))
+            if len(names) != 129:
+                parser.error("Expected the 129 retained UCR datasets")
+        elif sorted(names) != sorted(
+            (folder / "multiverse_core48.txt").read_text().split()
+        ):
+            parser.error("Supply the original UCR 142 or selected Multiverse 48 list")
+    elif len(names) != 142 or len(set(names)) != 142:
         parser.error("Expected the 142 unique UCR dataset names")
+    arms = STEP_ARMS if args.stc_steps else SELECTORS if args.quality else NAMES
     rows, missing = [], []
     for dataset in names:
         try:
@@ -208,13 +259,16 @@ def main():
                 read_triplet(
                     args.root / "ShapeletBased",
                     dataset,
-                    SELECTORS if args.quality else NAMES,
+                    arms,
                 )
             )
         except FileNotFoundError:
             missing.append(dataset)
     if missing:
-        print(f"{len(names) - len(missing)}/142 complete. Missing {', '.join(missing)}")
+        print(  # noqa: T201
+            f"{len(names) - len(missing)}/{len(names)} complete. "
+            f"Missing {', '.join(missing)}"
+        )
         return
     frame = pd.DataFrame(rows)
     versions = frame[["aeon", "tsml_eval", "sklearn", "numpy", "numba"]]
@@ -227,8 +281,23 @@ def main():
         or not (frame.trees == 200).all()
     ):
         raise ValueError("Unexpected run settings or mixed environments")
-    table = summarise(frame, quality=args.quality)
-    print(
+    table = summarise(frame, quality=args.quality, stc_steps=args.stc_steps)
+    if args.stc_steps:
+        frame["peak_mib"] = frame.peak_rss_bytes / 2**20
+        frame["proposal_fraction"] = frame.dilated_candidates / frame.draws
+        frame["retained_fraction"] = frame.dilated_retained / frame.width
+        print(  # noqa: T201
+            frame.groupby("classifier")
+            .agg(
+                median_fit_s=("fit_s", "median"),
+                median_predict_s=("predict_s", "median"),
+                median_peak_mib=("peak_mib", "median"),
+                dilated_proposed=("proposal_fraction", "mean"),
+                dilated_retained=("retained_fraction", "mean"),
+            )
+            .to_string()
+        )
+    print(  # noqa: T201
         frame.groupby("classifier").agg(
             accuracy=("accuracy", "mean"),
             median_width=("width", "median"),
@@ -236,7 +305,7 @@ def main():
             total_hours=("total_s", lambda x: x.sum() / 3600),
         )
     )
-    print(table.to_string(index=False))
+    print(table.to_string(index=False))  # noqa: T201
     frame.to_csv(args.root / "stc-by-dataset.csv", index=False)
     table.to_csv(args.root / "stc-paired.csv", index=False)
 

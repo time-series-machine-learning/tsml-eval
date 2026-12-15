@@ -49,7 +49,7 @@ def _cases(X):
     return List([np.ascontiguousarray(case, dtype=np.float64) for case in X])
 
 
-def _prepare_cases(X, test):
+def _pad_test(X, test):
     """Extend only test cases shorter than the training minimum."""
     shortest = min(case.shape[-1] for case in X)
     channels = X[0].shape[0]
@@ -67,6 +67,11 @@ def _prepare_cases(X, test):
             else case
             for case in test
         ]
+    return test, padded
+
+
+def _prepare_cases(X, test):
+    test, padded = _pad_test(X, test)
     return _cases(X), _cases(test), padded
 
 
@@ -172,3 +177,29 @@ def run_isolated(name, X, y, test, seed, *, draws=10000, width=1000):
         max_workers=1, mp_context=multiprocessing.get_context("spawn")
     ) as executor:
         return executor.submit(_worker, name, X, y, test, seed, draws, width).result()
+
+
+def _step_worker(name, X, y, test, draws, trees):
+    from tsml_eval._wip.shapelet_transform.compare import evaluate
+
+    # BatchShapeletTransform acquires aeon's non-reentrant Numba lock itself.
+    with threadpool_limits(limits=1):
+        test, padded = _pad_test(X, test)
+        warm = np.random.default_rng(1).normal(size=(16, X[0].shape[0], 48))
+        evaluate(
+            name, warm, np.arange(16) % 2, warm[:4], draws=50, trees=2, stc_steps=True
+        )
+        gc.collect()
+        probs, stats = evaluate(
+            name, X, y, test, draws=draws, trees=trees, stc_steps=True
+        )
+        stats["padded_test_cases"] = padded
+        return probs, stats
+
+
+def run_step(name, X, y, test, *, draws=10000, trees=200):
+    """Measure each structured STC in its own warmed process on split zero."""
+    with ProcessPoolExecutor(
+        max_workers=1, mp_context=multiprocessing.get_context("spawn")
+    ) as executor:
+        return executor.submit(_step_worker, name, X, y, test, draws, trees).result()

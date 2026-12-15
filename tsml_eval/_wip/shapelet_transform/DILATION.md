@@ -4,10 +4,10 @@
 points of RDST** in mean accuracy on the 48 selected Multiverse datasets
 and on the 129 retained UCR datasets across the first seven resamples.
 Both comparisons use aeon's short default. The Multiverse supplied split
-is complete. [UCR resamples 1 to 29](#ucr-resamples-1-to-29) continue on
-129 datasets, including 103 of the clean 112.
+is complete. [UCR resamples 1 to 29](#ucr-resamples-1-to-29) are paused
+on 129 datasets, including 103 of the clean 112.
 
-## Planned first steps from structured STC to RDST
+## First steps from structured STC to RDST
 
 Use the supplied train/test split and seed 0 for the same 129 UCR and 48
 Multiverse datasets. Run three paired models per dataset. Start with the
@@ -40,6 +40,25 @@ feasible stride range. Record the fraction with stride above one before
 and after selection alongside accuracy, retained width, fit and prediction
 time and peak RSS. Summarise the two panels separately. The existing
 MinIG comparisons below use a different pipeline.
+
+### Running the paired steps
+
+The [UCR](hali_steps_ucr.toml) and [Multiverse](hali_steps_mv.toml)
+experiments share a pinned Hali worktree at `~/Code/tsml-eval-stc-steps-r0`.
+Each task runs all three methods sequentially in a seeded random order.
+Use a fresh process after warm-up for each timing and peak RSS measurement.
+The three prediction files are required for completion. As in the
+Multiverse comparison below, edge-pad the one short test case for all arms.
+Self-similarity uses overlapping spans on the same source and channel.
+Two otherwise identical templates with different strides remain distinct.
+
+Use `hali.py status hali_steps_ucr.toml` and `hali.py status hali_steps_mv.toml`
+from the package directory. Copy the two trees under `~/Results/STC`,
+`Steps-UCR-r0` and `Steps-Multiverse-r0`. For each, run
+`python -m tsml_eval._wip.shapelet_transform.analyse ROOT LIST --stc-steps`
+with the original UCR 142 list or `multiverse_core48.txt`. The analysis
+applies the UCR exclusions and adjusts the two consecutive comparisons
+within each archive using Holm's method.
 
 ## Supervised RDST feature choice
 
@@ -173,6 +192,13 @@ Other local work ran concurrently, so treat the timings as indicative.
 | Epilepsy | Dilated MinIG with count | 4.91 | 253.2 | 39.0 |
 
 ## UCR resamples 1 to 29
+
+Paused again on 15 December to prioritise the structured STC steps.
+The controller STOP file prevents top-ups. The 329 waiting elements were
+held and recorded in `~/tsml-slurm/stc-dilation-r1-29/held-for-steps-20261215-122835.txt`.
+Four active tasks were left to finish. To resume, verify the saved task IDs
+against the current queue and controller, release only the matching held
+elements and start the reduced config below.
 
 On 15 December 2026 the [Hali follow-up](hali_dilation_resamples.toml)
 resumed after the Multiverse pause. All 140 datasets had completed

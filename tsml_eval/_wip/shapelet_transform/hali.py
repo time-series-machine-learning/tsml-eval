@@ -19,6 +19,8 @@ RESAMPLES = {
     "stc-dilation-r0": (0,),
     "stc-dilation-r1-29": tuple(range(1, 30)),
     "stc-multiverse-r0": (0,),
+    "stc-steps-ucr-r0": (0,),
+    "stc-steps-mv-r0": (0,),
 }
 
 
@@ -34,6 +36,8 @@ def paired_module(experiment):
             "stc-dilation-r0": ("--dilation",),
             "stc-dilation-r1-29": ("--confirm-dilation",),
             "stc-multiverse-r0": ("--multiverse",),
+            "stc-steps-ucr-r0": ("--stc-steps",),
+            "stc-steps-mv-r0": ("--stc-steps",),
         }.get(experiment.name, ())
         or experiment.n_jobs != 1
         or [e.name for e in experiment.estimators] != ["STC"]
@@ -45,19 +49,21 @@ def paired_module(experiment):
 def configure(runner):
     """Require all outputs from each paired intervention before completion."""
     if __package__:
-        from ._quality_study import CONFIRM_ARMS, DILATION_ARMS, SELECTORS, WIDTH_ARMS
+        from . import _quality_study as study
     else:
-        from _quality_study import CONFIRM_ARMS, DILATION_ARMS, SELECTORS, WIDTH_ARMS
+        import _quality_study as study
 
     original = runner.result_files
 
     def result_files(experiment, task):
         names = {
-            "stc-quality-r0": SELECTORS,
-            "stc-width-r0": WIDTH_ARMS,
-            "stc-dilation-r0": DILATION_ARMS,
-            "stc-dilation-r1-29": CONFIRM_ARMS,
-            "stc-multiverse-r0": CONFIRM_ARMS,
+            "stc-quality-r0": study.SELECTORS,
+            "stc-width-r0": study.WIDTH_ARMS,
+            "stc-dilation-r0": study.DILATION_ARMS,
+            "stc-dilation-r1-29": study.CONFIRM_ARMS,
+            "stc-multiverse-r0": study.CONFIRM_ARMS,
+            "stc-steps-ucr-r0": study.STEP_ARMS,
+            "stc-steps-mv-r0": study.STEP_ARMS,
         }
         if experiment.name not in names:
             return original(experiment, task)

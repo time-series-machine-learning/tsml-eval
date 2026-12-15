@@ -62,6 +62,10 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
     exclude_source : bool, default=False
         Leave the source case out of supervised scoring only. Retain its
         actual training distance. Singleton source classes cannot be scored.
+    use_dilation : bool, default=False
+        Draw a log-uniform stride conditional on the sampled point count.
+        Overlap uses the entire span. Every possible start is searched.
+        Queries must be at least as long as the longest dilated span.
     time_limit_in_minutes : float, default=0
         Positive values replace the sample budget with a time contract checked
         between batches. The first batch may include compilation time.
@@ -83,6 +87,10 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         Training labels in encoded order.
     n_shapelet_samples_ : int
         Number of candidates evaluated.
+    dilations_ : np.ndarray
+        Stride of each retained template in output order.
+    n_dilated_candidates_ : int
+        Number of proposals with stride greater than one before selection.
 
     Notes
     -----
@@ -112,7 +120,9 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         verbose: int = 0,
         exclude_source: bool = False,
         execution_batch_size: int | None = None,
+        use_dilation: bool = False,
     ):
+        self.use_dilation = use_dilation
         self.execution_batch_size = execution_batch_size
         self.exclude_source = exclude_source
         self.quality_measure = quality_measure
@@ -149,6 +159,16 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         y = self._set_fit_attributes(X, y)
         values, offsets = self._pack_collection(X)
         rng = check_random_state(self.random_state)
+        shortest = min(case.shape[1] for case in X)
+        if self.use_dilation:
+            # A separate stream preserves the exact source, channel, point
+            # count and relative start draws of the contiguous baseline.
+            if isinstance(self.random_state, Integral):
+                entropy = [int(self.random_state), 1]
+            else:
+                state = rng.get_state()
+                entropy = [*state[1], state[2], 1]
+            stride_rng = np.random.default_rng(entropy)
         measure = _RANDOM if random else QUALITY_MEASURES[self.quality_measure]
         # Do not consume any of the three draws that define each candidate.
         if random:
@@ -169,6 +189,8 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         # retained training vectors need neither copying nor renumbering.
         slots = np.arange(capacity, dtype=np.int64)
         candidates = np.empty((capacity, 4), dtype=np.int64)
+        strides = np.ones(capacity, dtype=np.int64)
+        self.n_dilated_candidates_ = 0
         scores = np.empty(capacity)
         cache_rows = capacity if cache_distance_vectors and not random else 0
         cache = np.empty((cache_rows, len(y)))
@@ -183,6 +205,11 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
                 draws = rng.random_sample((size, 3))
                 if random:
                     draws = np.column_stack((draws, 1.0 - priority_rng.random(size)))
+                if self.use_dilation:
+                    draws = np.column_stack((draws, stride_rng.random(size)))
+                new_slots = None
+                if self.use_dilation:
+                    new_slots = slots[kept : kept + size].copy()
                 kept = _evaluate_batch(
                     values,
                     offsets,
@@ -204,7 +231,14 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
                     self.remove_self_similar,
                     self.exclude_source,
                     self.execution_batch_size,
+                    strides,
+                    shortest,
+                    self.use_dilation,
                 )
+                if new_slots is not None:
+                    self.n_dilated_candidates_ += np.count_nonzero(
+                        strides[new_slots] > 1
+                    )
                 self.n_shapelet_samples_ += size
                 if self.verbose >= 2:
                     self._log(f"Evaluated {self.n_shapelet_samples_}, kept {kept}")
@@ -216,14 +250,16 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
 
         # Extract the survivors from the same packed float64 data used in fit.
         selected = slots[:kept]
-        templates = _finalise(values, offsets, self.n_channels_, candidates, selected)
+        templates = _finalise(
+            values, offsets, self.n_channels_, candidates, selected, strides
+        )
         self.shapelets = []
         self._sorted_indices = []
         columns = []
         seen = set()
         for slot, (template, order) in zip(selected, templates):
             case, length, position, channel = map(int, candidates[slot])
-            key = (channel, template.tobytes())
+            key = (channel, strides[slot], template.tobytes())
             if key in seen:
                 continue
             seen.add(key)
@@ -241,6 +277,7 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
             )
             self._sorted_indices.append(order)
             columns.append(slot)
+        self.dilations_ = strides[columns]
         self._build_transform_inputs()
         if self.verbose:
             self._log(
@@ -258,11 +295,19 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
             return np.empty((len(X), 0))
         values, offsets = self._pack_collection(X)
         width = len(self.shapelets)
+        dilated = self.dilations_ > 1
+        if np.any(dilated):
+            spans = (self._transform_lengths[dilated] - 1) * self.dilations_[
+                dilated
+            ] + 1
+            if min(case.shape[1] for case in X) < spans.max():
+                raise ValueError("Query shorter than the dilated shapelet span")
         step = self.execution_batch_size or width
         output = np.empty((len(X), width))
         with _numba_threads(self._n_jobs):
             for start in range(0, width, step):
                 stop = min(start + step, width)
+                extra = (self.dilations_[start:stop],) if self.use_dilation else ()
                 _batch_distances(
                     values,
                     offsets,
@@ -273,6 +318,7 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
                     self._transform_sorted_indices,
                     self._transform_offsets[start : stop + 1],
                     output[:, start:stop],
+                    *extra,
                 )
         return output
 
@@ -290,19 +336,21 @@ def _numba_threads(n_jobs):
 
 
 @njit(cache=True)
-def _template(series, position, length):
-    template = _normalise_shapelet(series[position : position + length])
+def _template(series, position, length, stride=1):
+    template = _normalise_shapelet(
+        series[position : position + length * stride : stride]
+    )
     order = np.argsort(-np.abs(template), kind="mergesort").astype(np.int32)
     return template, order
 
 
 @njit(cache=True)
-def _finalise(values, offsets, n_channels, candidates, selected):
+def _finalise(values, offsets, n_channels, candidates, selected, strides):
     templates = []
     for slot in selected:
         case, length, position, channel = candidates[slot]
         series = _channel(values, offsets, n_channels, case, channel)
-        templates.append(_template(series, position, length))
+        templates.append(_template(series, position, length, strides[slot]))
     return templates
 
 
@@ -324,6 +372,18 @@ def _draw_candidates(
         candidates[slot, 3] = channel
 
 
+@njit(cache=True)
+def _dilate(offsets, n_channels, shortest, draws, candidates, ids, strides):
+    """Use aeon's RDST stride law, preserving STC's length and start quantile."""
+    for i, slot in enumerate(ids):
+        case, length, _, _ = candidates[slot]
+        limit = max(1, (shortest - 1) // (length - 1)) if length > 1 else 1
+        stride = int(2.0 ** (draws[i, -1] * np.log2(limit)))
+        strides[slot] = stride
+        size = (offsets[case + 1] - offsets[case]) // n_channels
+        candidates[slot, 2] = int(draws[i, 2] * (size - (length - 1) * stride))
+
+
 @njit(cache=True, parallel=True, nogil=True)
 def _score_fused(
     values,
@@ -338,16 +398,26 @@ def _score_fused(
     exclude_source,
     scores,
     cache,
+    strides=None,
 ):
     """Default CPU path. Consume each distance row on the worker that built it."""
     for i in prange(len(ids)):
         slot = ids[i]
         case, length, position, channel = candidates[slot]
         source = _channel(values, offsets, n_channels, case, channel)
-        template, order = _template(source, position, length)
+        stride = 1 if strides is None else strides[slot]
+        template, order = _template(source, position, length, stride)
         distances = cache[slot] if len(cache) else np.empty(len(y))
         _distance_row(
-            values, offsets, n_channels, position, channel, template, order, distances
+            values,
+            offsets,
+            n_channels,
+            position,
+            channel,
+            template,
+            order,
+            distances,
+            stride,
         )
         scores[slot] = _shapelet_quality(
             distances, y, y[case], counts, klog, measure, case if exclude_source else -1
@@ -355,7 +425,7 @@ def _score_fused(
 
 
 @njit(cache=True)
-def _prepare_templates(values, offsets, n_channels, candidates, ids):
+def _prepare_templates(values, offsets, n_channels, candidates, ids, strides=None):
     """Pack an execution batch in the same layout as the fitted dictionary."""
     positions = np.empty(len(ids), dtype=np.int32)
     channels = np.empty(len(ids), dtype=np.int32)
@@ -371,7 +441,8 @@ def _prepare_templates(values, offsets, n_channels, candidates, ids):
         source = _channel(values, offsets, n_channels, case, channel)
         lo = boundaries[i]
         hi = boundaries[i + 1]
-        templates[lo:hi], orders[lo:hi] = _template(source, position, length)
+        stride = 1 if strides is None else strides[slot]
+        templates[lo:hi], orders[lo:hi] = _template(source, position, length, stride)
     return positions, channels, templates, orders, boundaries
 
 
@@ -417,12 +488,17 @@ def _evaluate_batch(
     remove_self_similar,
     exclude_source,
     execution_batch_size,
+    strides,
+    shortest,
+    use_dilation,
 ):
     """Keep one stable selection boundary regardless of execution batch size."""
     ids = slots[kept : kept + len(draws)]
     _draw_candidates(
         offsets, n_channels, draws, first, min_length, max_length, candidates, ids
     )
+    if use_dilation:
+        _dilate(offsets, n_channels, shortest, draws, candidates, ids, strides)
     if measure == _RANDOM:
         scores[ids] = draws[:, 3]
     elif execution_batch_size is None:
@@ -439,6 +515,7 @@ def _evaluate_batch(
             exclude_source,
             scores,
             cache,
+            strides,
         )
     else:
         # Reuse candidate-major scratch, including for fit without a cache.
@@ -446,9 +523,12 @@ def _evaluate_batch(
         scratch = np.empty((step, len(y)))
         for start in range(0, len(ids), step):
             block = ids[start : start + step]
-            packed = _prepare_templates(values, offsets, n_channels, candidates, block)
+            packed = _prepare_templates(
+                values, offsets, n_channels, candidates, block, strides
+            )
             rows = scratch[: len(block)]
-            _batch_distances(values, offsets, n_channels, *packed, rows.T)
+            extra = (strides[block],) if use_dilation else ()
+            _batch_distances(values, offsets, n_channels, *packed, rows.T, *extra)
             _score_batch(
                 rows,
                 candidates,
@@ -471,11 +551,22 @@ def _evaluate_batch(
         len(counts),
         per_class,
         remove_self_similar,
+        strides,
     )
 
 
 @njit(cache=True)
-def _select(candidates, scores, slots, size, y, n_classes, per_class, remove_overlap):
+def _select(
+    candidates,
+    scores,
+    slots,
+    size,
+    y,
+    n_classes,
+    per_class,
+    remove_overlap,
+    strides=None,
+):
     """Partition active slots into ordered survivors and reusable storage."""
     active = slots[:size].copy()
     ranking = np.argsort(-scores[active], kind="mergesort")
@@ -491,9 +582,13 @@ def _select(candidates, scores, slots, size, y, n_classes, per_class, remove_ove
         label = y[case]
         accept = scores[slot] > 0 and used[label] < per_class
         if accept and remove_overlap:
+            if strides is not None:
+                length = 1 + (length - 1) * strides[slot]
             other = heads[case]
             while other >= 0:
                 _, width, pos, dim = candidates[other]
+                if strides is not None:
+                    width = 1 + (width - 1) * strides[other]
                 if dim == channel and start < pos + width and pos < start + length:
                     accept = False
                     break
