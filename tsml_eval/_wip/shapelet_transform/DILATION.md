@@ -7,6 +7,14 @@ Both comparisons use aeon's short default. The Multiverse supplied split
 is complete. [UCR resamples 1 to 29](#ucr-resamples-1-to-29) continue on
 129 datasets, including 103 of the clean 112.
 
+**Next round.** Use `MinIG-Count` (minimum distance and occurrence count)
+for the supervised model. Adding the location of the minimum changed mean
+accuracy by −0.42 percentage points on UCR resamples 1–7 and +0.48 on the
+Multiverse supplied split, with no consistent benefit. Keep the current
+four-way comparison intact through resample 29. Its `MinIG-Dilated` arm
+includes location. Both supervised dilated arms rank shapelets on the
+information gain of minimum distance alone, source class versus rest.
+
 ## UCR resample 0 before the runtime cut
 
 All 142 dilation tasks completed. The original follow-up excluded
