@@ -89,7 +89,9 @@ def sample_pool(X, y, lengths, dilated, draws, seed):
 
 
 def _transform(X, pool):
-    if not len(pool[2]) or np.max((pool[2] - 1) * pool[3]) >= X.shape[2]:
+    if not len(pool[2]) or np.max((pool[2] - 1) * pool[3]) >= min(
+        case.shape[1] for case in X
+    ):
         raise ValueError("Empty dictionary or template span longer than input")
     values = dilated_shapelet_transform(X, pool)
     if not np.isfinite(values).all():

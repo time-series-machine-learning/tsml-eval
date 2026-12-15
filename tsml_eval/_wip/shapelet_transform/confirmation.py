@@ -9,6 +9,7 @@ from time import perf_counter
 
 import numpy as np
 import psutil
+from numba.typed import List
 from threadpoolctl import threadpool_limits
 
 from tsml_eval._wip.shapelet_transform import dilation
@@ -41,6 +42,34 @@ def _peak_bytes():
     return peak if sys.platform == "darwin" else peak * 1024
 
 
+def _cases(X):
+    """Convert ragged cases in the worker, after crossing the process boundary."""
+    if isinstance(X, np.ndarray) and X.ndim == 3:
+        return np.ascontiguousarray(X, dtype=np.float64)
+    return List([np.ascontiguousarray(case, dtype=np.float64) for case in X])
+
+
+def _prepare_cases(X, test):
+    """Extend only test cases shorter than the training minimum."""
+    shortest = min(case.shape[-1] for case in X)
+    channels = X[0].shape[0]
+    if any(
+        case.ndim != 2 or case.shape[0] != channels or not case.shape[1]
+        for collection in (X, test)
+        for case in collection
+    ):
+        raise ValueError("Expected nonempty cases with matching channel counts")
+    padded = sum(case.shape[-1] < shortest for case in test)
+    if padded:
+        test = [
+            np.pad(case, ((0, 0), (0, shortest - case.shape[1])), mode="edge")
+            if case.shape[1] < shortest
+            else case
+            for case in test
+        ]
+    return _cases(X), _cases(test), padded
+
+
 def _evaluate(name, X, y, test, seed, draws, width):
     """Regenerate the same seeded dictionary independently for each method."""
     if name not in CONFIRM_ARMS:
@@ -48,7 +77,8 @@ def _evaluate(name, X, y, test, seed, draws, width):
     dilated = name != "MinIG-Count-Contiguous"
     supervised = name != "RDST"
     features = [0, 2] if name.startswith("MinIG-Count") else [0, 1, 2]
-    lengths = dilation.point_counts(X.shape[2], False)
+    shortest = min(case.shape[1] for case in X)
+    lengths = dilation.point_counts(shortest, False)
 
     initial = psutil.Process().memory_info().rss
     fit_reset = _reset_peak()
@@ -96,7 +126,8 @@ def _evaluate(name, X, y, test, seed, draws, width):
         trees=None,
         classifier_type="RidgeClassifierCV",
         template_budget=width if supervised else draws,
-        series_length=X.shape[2],
+        series_length=shortest,
+        n_channels=X[0].shape[0],
         point_counts=lengths.tolist(),
         allow_dilation=dilated,
         candidates=sum(n for _, _, n in candidates),
@@ -124,10 +155,15 @@ def _evaluate(name, X, y, test, seed, draws, width):
 
 def _worker(name, X, y, test, seed, draws, width):
     with threadpool_limits(limits=1), _numba_threads(1):
-        warm = np.random.default_rng(1).normal(size=(16, 1, 24))
+        X, test, padded = _prepare_cases(X, test)
+        warm = np.random.default_rng(1).normal(size=(16, X[0].shape[0], 24))
+        if not isinstance(X, np.ndarray):
+            warm = _cases(list(warm))
         _evaluate(name, warm, np.arange(16) % 2, warm[:4], seed, 30, 10)
         gc.collect()
-        return _evaluate(name, X, y, test, seed, draws, width)
+        probs, stats = _evaluate(name, X, y, test, seed, draws, width)
+        stats["padded_test_cases"] = padded
+        return probs, stats
 
 
 def run_isolated(name, X, y, test, seed, *, draws=10000, width=1000):
@@ -135,13 +171,4 @@ def run_isolated(name, X, y, test, seed, *, draws=10000, width=1000):
     with ProcessPoolExecutor(
         max_workers=1, mp_context=multiprocessing.get_context("spawn")
     ) as executor:
-        return executor.submit(
-            _worker,
-            name,
-            np.asarray(X, dtype=np.float64),
-            y,
-            np.asarray(test, dtype=np.float64),
-            seed,
-            draws,
-            width,
-        ).result()
+        return executor.submit(_worker, name, X, y, test, seed, draws, width).result()

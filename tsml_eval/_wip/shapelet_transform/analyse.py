@@ -72,7 +72,7 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
         if name in DILATION_ARMS or name in CONFIRM_ARMS:
             for key in ("series_length", "classifier_type"):
                 run[key] = meta[key]
-            if resample == 0:
+            if "RDST" not in names:
                 run["template_budget"] = meta["template_budget"]
         if labels is None:
             labels, identity = r.class_labels, run
@@ -118,7 +118,7 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 "selection_s",
             ):
                 rows[-1][key] = meta[key]
-        if name in CONFIRM_ARMS and resample != 0:
+        if name in CONFIRM_ARMS and "RDST" in names:
             if r.memory_usage != meta["fit_memory_bytes"]:
                 raise ValueError(f"Inconsistent fit memory in {path}")
             for key in (
@@ -131,6 +131,8 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 "rss_scope",
             ):
                 rows[-1][key] = meta[key]
+            rows[-1]["padded_test_cases"] = meta.get("padded_test_cases", 0)
+            rows[-1]["n_channels"] = meta.get("n_channels", 1)
     return rows
 
 

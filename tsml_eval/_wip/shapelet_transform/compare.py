@@ -134,10 +134,15 @@ def compare(
     matched_width=False,
     dilation=False,
     confirm_dilation=False,
+    multiverse=False,
 ):
     """Use the standard tsml-eval split and seed once for all variants."""
     results = Path(results)
     variants = SELECTORS if quality else TRANSFORMS
+    if multiverse:
+        if resample != 0 or quality or matched_width or dilation or confirm_dilation:
+            raise ValueError("Multiverse uses resample 0 only")
+        variants = CONFIRM_ARMS
     if confirm_dilation:
         if resample not in range(1, 30) or quality or matched_width or dilation:
             raise ValueError("Dilation confirmation uses resamples 1-29 only")
@@ -191,7 +196,7 @@ def compare(
     with threadpool_limits(limits=1):
         # Compile and load caches on disjoint data before measuring any variant.
         warm = np.random.default_rng(1).normal(size=(16, 1, 24))
-        if confirm_dilation:
+        if confirm_dilation or multiverse:
             from tsml_eval._wip.shapelet_transform.confirmation import run_isolated
 
             outputs = {
@@ -245,6 +250,7 @@ if __name__ == "__main__":
     study.add_argument("--matched-width", action="store_true")
     study.add_argument("--dilation", action="store_true")
     study.add_argument("--confirm-dilation", action="store_true")
+    study.add_argument("--multiverse", action="store_true")
     args = parser.parse_args()
     compare(
         args.data,
@@ -255,4 +261,5 @@ if __name__ == "__main__":
         matched_width=args.matched_width,
         dilation=args.dilation,
         confirm_dilation=args.confirm_dilation,
+        multiverse=args.multiverse,
     )

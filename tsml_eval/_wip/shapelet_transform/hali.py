@@ -18,6 +18,7 @@ RESAMPLES = {
     "stc-width-r0": (0,),
     "stc-dilation-r0": (0,),
     "stc-dilation-r1-29": tuple(range(1, 30)),
+    "stc-multiverse-r0": (0,),
 }
 
 
@@ -32,6 +33,7 @@ def paired_module(experiment):
             "stc-width-r0": ("--matched-width",),
             "stc-dilation-r0": ("--dilation",),
             "stc-dilation-r1-29": ("--confirm-dilation",),
+            "stc-multiverse-r0": ("--multiverse",),
         }.get(experiment.name, ())
         or experiment.n_jobs != 1
         or [e.name for e in experiment.estimators] != ["STC"]
@@ -55,6 +57,7 @@ def configure(runner):
             "stc-width-r0": WIDTH_ARMS,
             "stc-dilation-r0": DILATION_ARMS,
             "stc-dilation-r1-29": CONFIRM_ARMS,
+            "stc-multiverse-r0": CONFIRM_ARMS,
         }
         if experiment.name not in names:
             return original(experiment, task)
