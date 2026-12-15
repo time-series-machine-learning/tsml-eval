@@ -44,9 +44,17 @@ MinIG comparisons below use a different pipeline.
 ### Running the paired steps
 
 The [UCR](hali_steps_ucr.toml) and [Multiverse](hali_steps_mv.toml)
-experiments share a pinned Hali worktree at `~/Code/tsml-eval-stc-steps-r0`.
+experiments share a Hali worktree at `~/Code/tsml-eval-stc-steps-r0`
+pinned to `3cbb97e9` with aeon `276368489`. On 15 December at 12:33 UTC
+Hali accepted UCR jobs 5417472–5417600 and Multiverse jobs 5417602–5417649.
+Their controller directories are `~/tsml-slurm/stc-steps-ucr-r0` and
+`~/tsml-slurm/stc-steps-mv-r0`. Each contains a record of reduced Slurm
+backfill minima in `backfill-steps-20261215-123528.tsv`. These use prior
+three-way Hali STC elapsed time for UCR and archived single STC fit plus
+prediction time for Multiverse. They do not change the candidate budget.
+
 Each task runs all three methods sequentially in a seeded random order.
-Use a fresh process after warm-up for each timing and peak RSS measurement.
+Each method warms up in its own process before timing and peak RSS measurement.
 The three prediction files are required for completion. As in the
 Multiverse comparison below, edge-pad the one short test case for all arms.
 Self-similarity uses overlapping spans on the same source and channel.
