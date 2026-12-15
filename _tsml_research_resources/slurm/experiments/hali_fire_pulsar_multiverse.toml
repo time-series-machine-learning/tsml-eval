@@ -1,0 +1,39 @@
+# PULSAR against FIRE on Multiverse (15 Dec 2026), first step of extending PULSAR/FIRE
+# to multivariate. Both handle channels the same naive way: every interval on every
+# channel, per-channel feature blocks concatenated. Arms: PULSAR, the FIRE base
+# (eta2rank, 0.856 on UCR 142) and the base with receptive fields (-rf16).
+# Same 55 problems as the earlier FIRE Multiverse runs: Multiverse-Mini without
+# PenDigits and the ten largest (> 400 MB).
+#
+#   python tsml_slurm.py check experiments/hali_fire_pulsar_multiverse.toml
+#   python tsml_slurm.py start experiments/hali_fire_pulsar_multiverse.toml
+
+[experiment]
+name = "fire-pulsar-multiverse-hali"
+cluster = "hali"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-fire"
+branch = "ajb/fire"
+data_dir = "{home}/Data/Multiverse"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/MultivariateClassification66-MultiverseMini.txt"
+exclude_datasets = [
+    "PenDigits", "PEMS-SF", "CrowdSourced", "Alzheimers", "MotorImagery",
+    "BIDMC32HR_disc", "BIDMC32SpO2_disc", "MindReading", "FaceDetection", "Skoda", "STEW",
+]
+results_dir = "{home}/Results/FIRE/Multiverse"
+resamples = [0]
+smallest_datasets_first = true
+max_attempts = 2
+
+[estimators]
+Experimental = [
+    "PULSAR",
+    "FIRE-fisher-60-w-d-eta2rank-r-base+hlocal+periodogram",
+    "FIRE-fisher-60-w-d-eta2rank-rf16-r-base+hlocal+periodogram",
+]
+
+[slurm]
+env_name = "tsml-eval"
+memory_gb = [8, 16, 32, 64, 128, 256, 480]
+setup = ['export PYTHONNOUSERSITE=1']
