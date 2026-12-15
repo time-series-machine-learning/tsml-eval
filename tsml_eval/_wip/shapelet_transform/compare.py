@@ -29,6 +29,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     DILATION_CONTROLS,
     DILATION_DESIGNS,
     MIXED_ARMS,
+    OCCURRENCE_ARMS,
     SELECTORS,
     STEP_ARMS,
     WIDTH_ARMS,
@@ -64,6 +65,7 @@ def evaluate(
     editing aeon. _clone_estimator reproduces STC's derived Rotation Forest seed.
     """
     options = {}
+    occurrence = name in OCCURRENCE_ARMS[1:]
     if stc_steps:
         import psutil
 
@@ -73,7 +75,7 @@ def evaluate(
         )
         from tsml_eval._wip.shapelet_transform.dilation import point_counts
 
-        step = 2 if name in MIXED_ARMS else STEP_ARMS.index(name)
+        step = 2 if name in MIXED_ARMS or occurrence else STEP_ARMS.index(name)
         shortest = min(x.shape[1] for x in X_train)
         cls = BatchShapeletTransform
         options["use_dilation"] = step > 0
@@ -82,7 +84,7 @@ def evaluate(
             options.update(min_shapelet_length=k, max_shapelet_length=k)
             options.update(
                 proba_normalisation=1.0 if name == STEP_ARMS[2] else 0.8,
-                remove_self_similar=name != MIXED_ARMS[2],
+                remove_self_similar=name not in OCCURRENCE_ARMS,
             )
     elif name in SELECTORS:
         measure, exclude = SELECTORS[name]
@@ -100,12 +102,23 @@ def evaluate(
     )
     forest = _clone_estimator(RotationForestClassifier(n_estimators=trees), seed)
     forest.n_jobs = 1
+    if name in OCCURRENCE_ARMS:
+        from tsml_eval._wip.shapelet_transform.occurrence import (
+            augment,
+            dictionary_digest,
+            thresholds,
+        )
+
+        ppv = name == OCCURRENCE_ARMS[2]
 
     if stc_steps:
         baseline = psutil.Process().memory_info().rss
         fit_reset = _reset_peak()
     start = perf_counter()
     train = transform.fit_transform(X_train, y_train)
+    if occurrence:
+        cutoffs = thresholds(transform, X_train, y_train, seed)
+        train = augment(transform, X_train, train, cutoffs, ppv=ppv)
     fit_transform = perf_counter() - start
     if train.ndim != 2 or not train.shape[1]:
         raise ValueError(f"{name} retained no features, cannot fit Rotation Forest")
@@ -117,6 +130,8 @@ def evaluate(
 
     start = perf_counter()
     test = transform.transform(X_test)
+    if occurrence:
+        test = augment(transform, X_test, test, cutoffs, ppv=ppv)
     transform_time = perf_counter() - start
     probabilities = forest.predict_proba(
         np.nan_to_num(test, copy=False, nan=-1, posinf=-1, neginf=-1)
@@ -140,6 +155,22 @@ def evaluate(
             rss_scope="phase" if fit_reset and predict_reset else "worker",
             fit_memory_bytes=max(0, fit_peak - baseline),
         )
+        if name in OCCURRENCE_ARMS:
+            options.update(
+                occurrence=("ppv" if ppv else "count") if occurrence else "none",
+                templates=len(transform.shapelets),
+                dictionary_sha256=dictionary_digest(transform),
+                variable_length=any(
+                    case.shape[1] != shortest
+                    for split in (X_train, X_test)
+                    for case in split
+                ),
+            )
+            if occurrence:
+                options.update(
+                    thresholds_sha256=hashlib.sha256(cutoffs.tobytes()).hexdigest(),
+                    zero_thresholds=int(np.count_nonzero(cutoffs == 0)),
+                )
         if cache_dir is not None and name in MIXED_ARMS[1:]:
             # Outside timing and RSS measurements. Keep the IG-ordered columns
             # so the overlap comparison can also hold each class count fixed.
@@ -251,14 +282,15 @@ def compare(
     multiverse=False,
     stc_steps=False,
     stc_mixed=False,
+    stc_occurrence=False,
 ):
     """Use the standard tsml-eval split and seed once for all variants."""
     results = Path(results)
     variants = SELECTORS if quality else TRANSFORMS
-    if stc_steps or stc_mixed:
+    if stc_steps or stc_mixed or stc_occurrence:
         if (
             resample
-            or (stc_steps and stc_mixed)
+            or sum((stc_steps, stc_mixed, stc_occurrence)) != 1
             or quality
             or matched_width
             or dilation
@@ -267,6 +299,8 @@ def compare(
         ):
             raise ValueError("STC steps use resample 0 only")
         variants = MIXED_ARMS if stc_mixed else STEP_ARMS
+        if stc_occurrence:
+            variants = OCCURRENCE_ARMS
     if multiverse:
         if resample != 0 or quality or matched_width or dilation or confirm_dilation:
             raise ValueError("Multiverse uses resample 0 only")
@@ -324,7 +358,7 @@ def compare(
     with threadpool_limits(limits=1):
         # Compile and load caches on disjoint data before measuring any variant.
         warm = np.random.default_rng(1).normal(size=(16, 1, 24))
-        if stc_steps or stc_mixed:
+        if stc_steps or stc_mixed or stc_occurrence:
             from tsml_eval._wip.shapelet_transform.confirmation import run_step
 
             metadata["imputed_train"] = _interpolate_missing(X_train)
@@ -347,6 +381,16 @@ def compare(
                 outputs = {
                     name: run_step(name, X_train, y_train, X_test) for name in order
                 }
+                if stc_occurrence:
+                    baseline, count, ppv = [outputs[name][1] for name in variants]
+                    if (
+                        len({m["dictionary_sha256"] for m in (baseline, count, ppv)})
+                        != 1
+                        or count["thresholds_sha256"] != ppv["thresholds_sha256"]
+                    ):
+                        raise ValueError(
+                            "Unpaired occurrence dictionaries or thresholds"
+                        )
         elif confirm_dilation or multiverse:
             from tsml_eval._wip.shapelet_transform.confirmation import run_isolated
 
@@ -408,6 +452,7 @@ if __name__ == "__main__":
     study.add_argument("--multiverse", action="store_true")
     study.add_argument("--stc-steps", action="store_true")
     study.add_argument("--stc-mixed", action="store_true")
+    study.add_argument("--stc-occurrence", action="store_true")
     args = parser.parse_args()
     compare(
         args.data,
@@ -421,4 +466,5 @@ if __name__ == "__main__":
         multiverse=args.multiverse,
         stc_steps=args.stc_steps,
         stc_mixed=args.stc_mixed,
+        stc_occurrence=args.stc_occurrence,
     )

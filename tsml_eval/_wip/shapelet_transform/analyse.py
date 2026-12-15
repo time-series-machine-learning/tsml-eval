@@ -14,6 +14,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     CONFIRM_ARMS,
     DILATION_ARMS,
     MIXED_ARMS,
+    OCCURRENCE_ARMS,
     SELECTORS,
     STEP_ARMS,
     WIDTH_ARMS,
@@ -28,6 +29,9 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
     labels = None
     identity = None
     mixed = tuple(names) == MIXED_ARMS
+    occurrence = tuple(names) == OCCURRENCE_ARMS
+    threshold_digest = None
+    count_predictions = None
     matched_counts = None
     raw = None
     for name in names:
@@ -79,8 +83,8 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 run[key] = meta[key]
             if "RDST" not in names:
                 run["template_budget"] = meta["template_budget"]
-        if mixed or tuple(names) == STEP_ARMS:
-            step = 2 if mixed else STEP_ARMS.index(name)
+        if mixed or occurrence or tuple(names) == STEP_ARMS:
+            step = 2 if mixed or occurrence else STEP_ARMS.index(name)
             k = min(11, max(2, meta["series_length"] // 2)) if step == 2 else None
             if (
                 resample != 0
@@ -98,6 +102,33 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 raise ValueError(f"Inconsistent structured STC step in {path}")
             for key in ("series_length", "n_channels", "padded_test_cases"):
                 run[key] = meta[key]
+        if occurrence:
+            for key in (
+                "imputed_train",
+                "imputed_test",
+                "dilated_candidates",
+                "dilated_retained",
+                "raw_candidates",
+                "raw_retained",
+                "templates",
+                "dictionary_sha256",
+                "variable_length",
+            ):
+                run[key] = meta[key]
+            feature = ("none", "count", "ppv")[OCCURRENCE_ARMS.index(name)]
+            if (
+                meta["occurrence"] != feature
+                or meta["proba_normalisation"] != 0.8
+                or meta["remove_self_similar"]
+                or meta["width"] != meta["templates"] * (1 if feature == "none" else 2)
+                or not 0 <= meta["raw_retained"] <= meta["templates"]
+            ):
+                raise ValueError(f"Unexpected occurrence configuration in {path}")
+            if feature == "count":
+                threshold_digest = meta["thresholds_sha256"]
+                count_predictions = r.predictions
+            if feature == "ppv" and threshold_digest != meta["thresholds_sha256"]:
+                raise ValueError(f"Unpaired occurrence thresholds in {path}")
         if mixed:
             for key in ("imputed_train", "imputed_test", "dilated_candidates"):
                 run[key] = meta[key]
@@ -183,7 +214,14 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
             if not control:
                 rows[-1]["matched_width"] = sum(counts)
                 rows[-1]["matched_accuracy"] = np.mean(predictions == labels)
-        if mixed or tuple(names) == STEP_ARMS:
+        if occurrence:
+            rows[-1]["occurrence"] = feature
+            if feature == "ppv":
+                rows[-1]["count_ppv_disagreements"] = int(
+                    np.count_nonzero(count_predictions != r.predictions)
+                )
+                rows[-1]["test_cases"] = len(labels)
+        if mixed or occurrence or tuple(names) == STEP_ARMS:
             for key in (
                 "step",
                 "dilated_candidates",
@@ -212,13 +250,17 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
     return rows
 
 
-def summarise(frame, *, quality=False, stc_steps=False, stc_mixed=False):
+def summarise(
+    frame, *, quality=False, stc_steps=False, stc_mixed=False, stc_occurrence=False
+):
     """Positive deltas and speedups above one favour the candidate."""
     results = []
     accuracy = frame.pivot(index="dataset", columns="classifier", values="accuracy")
     names = STEP_ARMS if stc_steps else tuple(SELECTORS) if quality else NAMES
     if stc_mixed:
         names = MIXED_ARMS
+    if stc_occurrence:
+        names = OCCURRENCE_ARMS
     if set(accuracy.columns) != set(names) or accuracy.isna().any().any():
         raise ValueError(
             "Every dataset needs all six results"
@@ -296,14 +338,19 @@ def main():
     study.add_argument(
         "--stc-mixed", action="store_true", help="Compare normalisation and overlap"
     )
+    study.add_argument(
+        "--stc-occurrence", action="store_true", help="Compare distance, count and PPV"
+    )
     args = parser.parse_args()
     names = args.datasets.read_text(encoding="utf-8-sig").split()
-    if args.stc_steps or args.stc_mixed:
+    if args.stc_steps or args.stc_mixed or args.stc_occurrence:
         import tomllib
 
         folder = Path(__file__).parent
         if len(names) == 142:
             config = "hali_mixed_ucr.toml" if args.stc_mixed else "hali_steps_ucr.toml"
+            if args.stc_occurrence:
+                config = "hali_occurrence_ucr.toml"
             cfg = tomllib.loads((folder / config).read_text())
             names = sorted(set(names) - set(cfg["experiment"]["exclude_datasets"]))
             if len(names) != 129:
@@ -317,6 +364,8 @@ def main():
     arms = STEP_ARMS if args.stc_steps else SELECTORS if args.quality else NAMES
     if args.stc_mixed:
         arms = MIXED_ARMS
+    if args.stc_occurrence:
+        arms = OCCURRENCE_ARMS
     rows, missing = [], []
     for dataset in names:
         try:
@@ -347,8 +396,23 @@ def main():
     ):
         raise ValueError("Unexpected run settings or mixed environments")
     table = summarise(
-        frame, quality=args.quality, stc_steps=args.stc_steps, stc_mixed=args.stc_mixed
+        frame,
+        quality=args.quality,
+        stc_steps=args.stc_steps,
+        stc_mixed=args.stc_mixed,
+        stc_occurrence=args.stc_occurrence,
     )
+    if args.stc_occurrence:
+        print(  # noqa: T201
+            frame.groupby(["variable_length", "classifier"]).accuracy.agg(
+                ["size", "mean"]
+            )
+        )
+        print(  # noqa: T201
+            frame[frame.occurrence == "ppv"]
+            .groupby("variable_length")[["count_ppv_disagreements", "test_cases"]]
+            .sum()
+        )
     if args.stc_mixed:
         frame["raw_proposed_fraction"] = frame.raw_candidates / frame.draws
         frame["raw_retained_fraction"] = frame.raw_retained / frame.width
@@ -357,10 +421,12 @@ def main():
                 ["raw_proposed_fraction", "raw_retained_fraction", "matched_accuracy"]
             ].mean()
         )
-    if args.stc_steps or args.stc_mixed:
+    if args.stc_steps or args.stc_mixed or args.stc_occurrence:
         frame["peak_mib"] = frame.peak_rss_bytes / 2**20
         frame["proposal_fraction"] = frame.dilated_candidates / frame.draws
-        frame["retained_fraction"] = frame.dilated_retained / frame.width
+        frame["retained_fraction"] = frame.dilated_retained / (
+            frame.templates if args.stc_occurrence else frame.width
+        )
         print(  # noqa: T201
             frame.groupby("classifier")
             .agg(

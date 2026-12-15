@@ -152,6 +152,42 @@ Run `python -m tsml_eval._wip.shapelet_transform.analyse ROOT LIST --stc-mixed`
 on each completed collection using the same lists as the first steps.
 The three paired tests use Holm adjustment within each collection.
 
+## Does occurrence add information to mixed STC?
+
+Compare minimum distance alone, distance plus count, and distance plus
+the proportion of positive values (PPV) on resample 0 of [UCR 129](hali_occurrence_ucr.toml)
+and [Multiverse 48](hali_occurrence_mv.toml). Start all three from
+`STC-Mixed-AllowOverlap` with the preceding preprocessing, 80% normalisation,
+fixed length, dilation, source-class IG, duplicate removal and 200 Rotation
+Forest trees. Rank by minimum distance alone. No location feature is used.
+
+After selection, use a separate stream seeded by [seed, 3]. For each
+template, choose another training case of the source class uniformly
+(use the source for a singleton). Compute all valid window distances
+on its channel with the template's normalisation and stride. Draw the
+threshold uniformly between their 5th and 10th percentiles. This follows
+RDST's threshold rule using STC's mean squared distance.
+
+For a length n case, k sampled points and stride d, there are
+`N = n - (k - 1) * d` valid starts. Count every start with
+`distance < threshold`, including overlapping matches. PPV is count
+divided by N, the proportion of strictly positive threshold-minus-distance
+responses. For fixed n, N is constant within a feature column. Rotation
+Forest's min-max scaling cancels this factor in exact arithmetic. When n
+varies, counts can encode the number of opportunities to match. Report
+the number of predictions that differ by length group as well as accuracy.
+
+Each variant runs in a fresh warmed process. Verify hashes of the ordered
+templates across all three runs and the thresholds across count and PPV.
+Compute the extra features in a separate pass over retained templates so
+the minimum-distance columns keep their original numerical behaviour.
+Fit and prediction times include this extra work. Record peak RSS per arm.
+Use `hali.py status hali_occurrence_ucr.toml` or
+`hali.py status hali_occurrence_mv.toml`. Analyse each completed collection
+with `python -m tsml_eval._wip.shapelet_transform.analyse ROOT LIST --stc-occurrence`
+using the original UCR 142 or Multiverse 48 list. Apply Holm adjustment
+to the three paired accuracy comparisons within each collection.
+
 ## Supervised RDST feature choice
 
 Use `MinIG-Count` (minimum distance and occurrence count) when comparing
