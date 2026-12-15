@@ -41,12 +41,62 @@ the 62 with results. On the supplied split, all 45,030 ordered test labels
 match the local data and the mean dataset accuracy is 78.22%. Treat this
 as a reference for the selected subset only.
 
-The current runner assumes a rectangular array. Keep six unequal-length
-datasets in the panel and handle them explicitly before running all 48.
-They are AsphaltObstaclesCoordinates, AsphaltRegularityCoordinates,
+Six datasets have unequal lengths. They are
+AsphaltObstaclesCoordinates, AsphaltRegularityCoordinates,
 CharacterTrajectories, CounterMovementJump, JapaneseVowels and
 SpokenArabicDigits. On AsphaltRegularityCoordinates the shortest test
-case has 66 time points and the shortest training case has 95.
+case has 66 time points and the shortest training case has 95. Keep the
+original training cases and extend only shorter test cases to the training
+minimum by repeating the last value of each channel. Apply this rule to
+all four methods and store the number of padded cases. The multivariate
+templates use every channel. The point count uses the training minimum.
+
+### Multiverse pilot and Hali follow-up
+
+On 15 December 2026, the 16 equal-length problems with the lowest RDST
+90th-percentile times gave these mean accuracies on the supplied split.
+Each method used 10,000 proposals and seed 0. STC is the archived reference.
+
+| Method | Accuracy |
+| --- | ---: |
+| Contiguous MinIG, distance and count | 70.17% |
+| Dilated MinIG, distance and count | 71.80% |
+| Dilated MinIG, distance, location and count | 73.28% |
+| RDST rerun | 72.34% |
+| Archived STC | 72.52% |
+
+For distance and count, dilation gained 1.63 points (8 wins, 1 tie,
+7 losses). The mean gain falls to 0.21 points without HandMovementDirection.
+The pilot reverses the ranking of the archived baselines on all 48
+(STC 76.27%, RDST 78.22%). The full comparison is needed to assess the gap.
+
+The [Hali study](hali_multiverse.toml) uses commit `d358c4ba`, resample 0
+and the four methods in [confirmation.py](confirmation.py). Inputs are in
+`~/Data/STC-Multiverse48`. Check `~/tsml-slurm/stc-multiverse-r0/report.txt`
+and copy `~/Results/STC/Multiverse-r0` for [paired analysis](analyse_multiverse.py).
+Use the local archive `D:/Results/Multiverse/ShapeletBased` as its second
+argument. The analysis requires matching ordered labels across all six files.
+The initial arrays are 5414957–5414983. Updated Slurm backfill minima
+are recorded in `~/tsml-slurm/stc-multiverse-r0/backfill-5414957-5414983.tsv`.
+
+### Two-problem CPU benchmark
+
+The [benchmark](benchmark_pair.py) ran the supplied split three times
+on the desktop with one thread, seed 0 and rotating method order.
+Each fit and prediction used a fresh worker after synthetic warm-up.
+Report median elapsed seconds and median peak resident memory in MiB
+from approximately 5 ms sampling. Extra memory is the increase over
+the loaded worker immediately before fitting. Short peaks may be missed.
+Other local work ran concurrently, so treat the timings as indicative.
+
+| Dataset | Method | Fit + predict (s) | Peak MiB | Extra MiB |
+| --- | --- | ---: | ---: | ---: |
+| GunPoint | aeon STC | 4.96 | 216.1 | 5.2 |
+| GunPoint | aeon RDST | 1.08 | 274.9 | 62.2 |
+| GunPoint | Dilated MinIG with count | 0.43 | 224.8 | 12.2 |
+| Epilepsy | aeon STC | 51.27 | 261.6 | 48.9 |
+| Epilepsy | aeon RDST | 6.26 | 345.7 | 132.0 |
+| Epilepsy | Dilated MinIG with count | 4.91 | 253.2 | 39.0 |
 
 ## UCR resamples 1 to 29
 
@@ -77,8 +127,8 @@ location control. Average paired splits within each dataset first. Report
 accuracy, fit and prediction times and peak memory on 140 and 112. Keep
 resample 0 separate because it informed the choice of features.
 
-**Deferred work.** Revisit alternative shapelet sampling schemes only
-after we settle the dilation decision.
+See the [candidate sampling experiment](SAMPLING.md) for the separate UCR
+comparison with the default point count and distance plus count held fixed.
 
 ## What length means
 

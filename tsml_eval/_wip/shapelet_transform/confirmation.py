@@ -70,7 +70,7 @@ def _prepare_cases(X, test):
     return _cases(X), _cases(test), padded
 
 
-def _evaluate(name, X, y, test, seed, draws, width):
+def _evaluate(name, X, y, test, seed, draws, width, *, sampling="default"):
     """Regenerate the same seeded dictionary independently for each method."""
     if name not in CONFIRM_ARMS:
         raise ValueError(f"Unknown dilation comparison {name}")
@@ -83,7 +83,7 @@ def _evaluate(name, X, y, test, seed, draws, width):
     initial = psutil.Process().memory_info().rss
     fit_reset = _reset_peak()
     start = perf_counter()
-    pool = dilation.sample_pool(X, y, lengths, dilated, draws, seed)
+    pool = dilation.sample_pool(X, y, lengths, dilated, draws, seed, sampling=sampling)
     sampled = perf_counter() - start
     start = perf_counter()
     train = dilation._transform(X, pool)

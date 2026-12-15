@@ -73,10 +73,47 @@ def point_counts(series_length, mixed):
     return np.array(sorted(lengths), dtype=np.int_)
 
 
-def sample_pool(X, y, lengths, dilated, draws, seed):
+def sample_pool(X, y, lengths, dilated, draws, seed, *, sampling="default"):
     """Follow aeon 276368489, changing stride before eligibility and extraction."""
+    if sampling != "default" and (
+        not dilated or len(lengths) != 1 or not isinstance(X, np.ndarray)
+    ):
+        raise ValueError(
+            "Sampling screen needs equal-length, single-size, dilated data"
+        )
+    if sampling == "class-balanced":
+        # Equal proposal quotas. All cases are still used for scoring the final pool.
+        classes = np.unique(y)
+        quota, extra = divmod(draws, len(classes))
+        if not quota:
+            raise ValueError("Need at least one proposal per class")
+        pools = []
+        for i, label in enumerate(np.random.default_rng(seed).permutation(classes)):
+            mask = y == label
+            sub_seed = np.random.SeedSequence([seed, int(label), 19])
+            pools.append(
+                sample_pool(
+                    X[mask], y[mask], lengths, True, quota + int(i < extra), sub_seed
+                )
+            )
+        return tuple(
+            np.concatenate(parts, axis=0) for parts in zip(*pools, strict=True)
+        )
+    if sampling not in {"default", "uniform", "dyadic"}:
+        raise ValueError(f"Unknown sampling rule {sampling}")
     rng = np.random.default_rng(seed)
     params = list(initialize_shapelet_extraction(X, y, draws, lengths, 0.8, False, rng))
+    if sampling in {"uniform", "dyadic"}:
+        # Change only proposed strides. Preserve normalisation and length draws.
+        limit = int((X.shape[2] - 1) // (lengths[0] - 1))
+        choices = (
+            np.arange(1, limit + 1, dtype=np.int_)
+            if sampling == "uniform"
+            else 2 ** np.arange(limit.bit_length(), dtype=np.int_)
+        )
+        params[3][:] = np.random.default_rng([seed, 41]).choice(choices, size=draws)
+        params[-2] = np.unique(params[3])
+        params[-1] = len(params[-2])
     if not dilated:
         # Preserve length and normalisation draws. Masks and class-conditioned
         # thresholds must use the actual stride, even in the contiguous control.
