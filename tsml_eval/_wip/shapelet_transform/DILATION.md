@@ -1,11 +1,18 @@
 # Supervised shapelets, dilation and length
 
-**Keep aeon's short default for the next comparison.** All 142 resample 0
-dilation tasks completed. The follow-up omits AsphaltRegularityUni_eq and
-KeplerLightCurves, the two baseline tasks still running after 14 hours on
-15 December. The remaining 140 include all 112 clean UCR datasets.
+**Dilated MinIG with distance and count came within 0.10 percentage
+points of RDST** in mean accuracy on the 48 selected Multiverse datasets
+and on the 129 retained UCR datasets across the first seven resamples.
+Both comparisons use aeon's short default. The Multiverse supplied split
+is complete. [UCR resamples 1 to 29](#ucr-resamples-1-to-29) continue on
+129 datasets, including 103 of the clean 112.
 
-## Resample 0 on the follow-up datasets
+## UCR resample 0 before the runtime cut
+
+All 142 dilation tasks completed. The original follow-up excluded
+AsphaltRegularityUni_eq and KeplerLightCurves because their baseline
+tasks exceeded 14 hours. The table preserves the original 140 and 112
+comparisons used to choose features.
 
 | Method | Mean accuracy on 140 | Mean accuracy on 112 |
 | --- | ---: | ---: |
@@ -51,7 +58,31 @@ minimum by repeating the last value of each channel. Apply this rule to
 all four methods and store the number of padded cases. The multivariate
 templates use every channel. The point count uses the training minimum.
 
-### Multiverse pilot and Hali follow-up
+### Multiverse results on all 48 datasets
+
+The true labels in all 192 Hali prediction files matched both archives
+in test case order. Only one case needed padding, on AsphaltRegularityCoordinates.
+Accuracy is the mean over datasets. Times and absolute peak resident
+memory are medians across datasets, measured on Hali.
+
+| Method | Accuracy | Fit (s) | Predict (s) | Fit + predict (s) | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Contiguous MinIG, distance and count | 74.55% | 22.05 | 1.34 | 23.39 | 375 |
+| Dilated MinIG, distance and count | 78.03% | 23.03 | 1.35 | 24.91 | 398 |
+| Dilated MinIG, distance, location and count | 78.52% | 22.46 | 1.35 | 24.69 | 394 |
+| RDST rerun | 78.13% | 22.67 | 11.66 | 38.77 | 602 |
+
+With distance and count fixed, dilation gained 3.49 percentage points
+(26 wins, 6 ties, 16 losses). Adding location gained another 0.48 points.
+The archived STC and RDST means were 76.27% and 78.22%. Against the
+paired RDST rerun, the two-feature model averaged 0.09 points lower
+(10/7/31) and the three-feature model 0.39 points higher (16/8/24).
+For the latter, the 95% bootstrap interval for the mean difference was
+−0.63 to +1.48 points. A small mean gap does not establish equivalence.
+The three-feature model used a median 62% of RDST's fit plus prediction
+time and 58% of its peak memory, taking ratios within each dataset.
+
+### Earlier Multiverse pilot
 
 On 15 December 2026, the 16 equal-length problems with the lowest RDST
 90th-percentile times gave these mean accuracies on the supplied split.
@@ -67,8 +98,7 @@ Each method used 10,000 proposals and seed 0. STC is the archived reference.
 
 For distance and count, dilation gained 1.63 points (8 wins, 1 tie,
 7 losses). The mean gain falls to 0.21 points without HandMovementDirection.
-The pilot reverses the ranking of the archived baselines on all 48
-(STC 76.27%, RDST 78.22%). The full comparison is needed to assess the gap.
+The pilot reverses the ranking of the archived baselines on all 48.
 
 The [Hali study](hali_multiverse.toml) uses commit `d358c4ba`, resample 0
 and the four methods in [confirmation.py](confirmation.py). Inputs are in
@@ -100,12 +130,21 @@ Other local work ran concurrently, so treat the timings as indicative.
 
 ## UCR resamples 1 to 29
 
-Paused on 15 December 2026 for the Multiverse comparison. The supervisor
-has a STOP file. The 484 held Slurm task IDs are recorded in
-`~/tsml-slurm/stc-dilation-r1-29/paused-for-multiverse-20261215-071558.txt`.
-Already running tasks were left to finish.
+On 15 December 2026 the [Hali follow-up](hali_dilation_resamples.toml)
+resumed after the Multiverse pause. All 140 datasets had completed
+resamples 1–7. The revised schedule excludes 11 more datasets, including ElectricDevices,
+whose longest successful four-method Slurm task exceeded 300 seconds
+on those resamples. The longest retained task took 256 seconds. See the
+config for all exclusions and `slow-ucr-20261215/durations.json` in the
+controller directory for the measurements. The 33 excluded pending tasks
+were cancelled. Existing results remain on disk, so filter by dataset.
 
-The [Hali follow-up](hali_dilation_resamples.toml) uses 4,060 paired tasks
+For status and restarts on Hali, pass
+`~/tsml-slurm/stc-dilation-r1-29/hali_dilation_ucr129.toml` to `hali.py`.
+It matches the linked config. The pinned worktree at `ea802f8e` still
+contains the original 140-dataset config.
+
+The reduced schedule uses 3,741 paired tasks (129 datasets × 29 resamples)
 under `stc-dilation-r1-29`. Each task uses one CPU, a shared stratified
 split and the resample number as its seed. The [runner](confirmation.py)
 regenerates the same default dilated dictionary separately for three
@@ -122,10 +161,28 @@ and their maximum. If the kernel cannot reset the peak, `rss_scope=worker`
 flags the lifetime measurement and no separate prediction peak is assumed.
 Slurm batch MaxRSS covers the whole job and may miss short peaks.
 
-Compare distance plus count against RDST, the contiguous control and the
-location control. Average paired splits within each dataset first. Report
-accuracy, fit and prediction times and peak memory on 140 and 112. Keep
-resample 0 separate because it informed the choice of features.
+### Interim UCR results on resamples 1–7
+
+All 903 retained dataset and split pairs have four validated results.
+Average within each dataset before taking the mean accuracy and the
+median times and peak memory across datasets. The cost columns refer
+to all 129 datasets. Keep resample 0 separate because it informed the
+choice of features.
+
+| Method | Accuracy on 129 | Accuracy on 103 of 112 | Fit (s) | Predict (s) | Fit + predict (s) | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Contiguous MinIG, distance and count | 80.16% | 82.10% | 2.05 | 0.23 | 2.49 | 278 |
+| Dilated MinIG, distance and count | 85.99% | 87.45% | 1.90 | 0.25 | 2.29 | 288 |
+| Dilated MinIG, distance, location and count | 85.57% | 86.88% | 1.91 | 0.25 | 2.31 | 290 |
+| RDST rerun | 85.92% | 87.27% | 2.12 | 1.95 | 4.56 | 521 |
+
+Dilation gained 5.84 points at fixed distance and count (99 wins, 13 ties,
+17 losses). This model averaged 0.07 points above RDST (57/4/68), with a
+95% bootstrap interval of −0.28 to +0.45 points. The median paired ratios
+were 0.56 for time and 0.58 for peak memory relative to RDST. Adding
+location reduced mean accuracy by 0.42 points. The UCR and Multiverse
+intervals use 10,000 paired bootstrap draws over datasets with seed 42.
+Fit, prediction and total times are separate medians.
 
 See the [candidate sampling experiment](SAMPLING.md) for the separate UCR
 comparison with the default point count and distance plus count held fixed.

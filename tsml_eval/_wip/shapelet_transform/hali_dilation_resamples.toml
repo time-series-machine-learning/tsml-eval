@@ -9,8 +9,8 @@ branch = "ajb/stc-dilation-r1-29"
 pin_commit = true
 data_dir = "{home}/Data/UCR"
 datasets = "{home}/Code/tsml-eval-fire/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
-# Both baseline tasks exceeded 14 hours on resample 0. Keep the entire clean 112.
-exclude_datasets = ["AsphaltRegularityUni_eq", "KeplerLightCurves"]
+# Skip two baseline stragglers and datasets over 300 seconds on any of splits 1-7.
+exclude_datasets = ["AsphaltPavementTypeUni_eq", "AsphaltRegularityUni_eq", "Crop", "ElectricDevices", "FordA", "FordB", "HandOutlines", "KeplerLightCurves", "NonInvasiveFetalECGThorax1", "NonInvasiveFetalECGThorax2", "PhoneHeartbeatSound", "StarLightCurves", "UWaveGestureLibraryAll"]
 extra_args = ["--confirm-dilation"]
 results_dir = "{home}/Results/STC/Dilation-r1-29"
 # Integer resamples is an exclusive upper bound in tsml_slurm.py.
@@ -26,7 +26,7 @@ ShapeletBased = ["STC"]
 
 [slurm]
 # Allow Slurm backfill. Keep the cluster profile's upper time limit.
-extra_sbatch = ["--time-min=02:00:00"]
+extra_sbatch = ["--time-min=01:00:00"]
 env_name = "tsml-eval"
 # Count pending and running array elements, including other studies on compute.
 max_active = 500
