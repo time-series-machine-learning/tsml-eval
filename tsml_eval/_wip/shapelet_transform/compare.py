@@ -24,6 +24,7 @@ from tsml_eval._wip.shapelet_transform import (
     FixedRandomShapeletTransform,
 )
 from tsml_eval._wip.shapelet_transform._quality_study import (
+    CONFIRM_ARMS,
     DILATION_ARMS,
     DILATION_CONTROLS,
     DILATION_DESIGNS,
@@ -116,6 +117,7 @@ def _write_prediction(root, name, dataset, y, probabilities, metadata):
             accuracy=float(np.mean(y == prediction)),
             fit_time=round(1000 * metadata["fit_s"]),
             predict_time=round(1000 * metadata["predict_s"]),
+            memory_usage=metadata.get("fit_memory_bytes", -1),
             n_classes=probabilities.shape[1],
         )
         filename = f"testResample{metadata['seed']}.csv"
@@ -131,10 +133,15 @@ def compare(
     quality=False,
     matched_width=False,
     dilation=False,
+    confirm_dilation=False,
 ):
     """Use the standard tsml-eval split and seed once for all variants."""
     results = Path(results)
     variants = SELECTORS if quality else TRANSFORMS
+    if confirm_dilation:
+        if resample not in range(1, 30) or quality or matched_width or dilation:
+            raise ValueError("Dilation confirmation uses resamples 1-29 only")
+        variants = CONFIRM_ARMS
     if dilation:
         if resample != 0 or quality or matched_width:
             raise ValueError("The dilation comparison uses resample 0 only")
@@ -184,7 +191,14 @@ def compare(
     with threadpool_limits(limits=1):
         # Compile and load caches on disjoint data before measuring any variant.
         warm = np.random.default_rng(1).normal(size=(16, 1, 24))
-        if dilation:
+        if confirm_dilation:
+            from tsml_eval._wip.shapelet_transform.confirmation import run_isolated
+
+            outputs = {
+                name: run_isolated(name, X_train, y_train, X_test, resample)
+                for name in order
+            }
+        elif dilation:
             from tsml_eval._wip.shapelet_transform.dilation import evaluate_dilation
 
             evaluate_dilation(
@@ -230,6 +244,7 @@ if __name__ == "__main__":
     study.add_argument("--quality", action="store_true")
     study.add_argument("--matched-width", action="store_true")
     study.add_argument("--dilation", action="store_true")
+    study.add_argument("--confirm-dilation", action="store_true")
     args = parser.parse_args()
     compare(
         args.data,
@@ -239,4 +254,5 @@ if __name__ == "__main__":
         quality=args.quality,
         matched_width=args.matched_width,
         dilation=args.dilation,
+        confirm_dilation=args.confirm_dilation,
     )

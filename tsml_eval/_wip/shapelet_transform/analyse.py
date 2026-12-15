@@ -11,6 +11,7 @@ from scipy.stats import wilcoxon
 
 from tsml_eval.evaluation.storage.classifier_results import load_classifier_results
 from tsml_eval._wip.shapelet_transform._quality_study import (
+    CONFIRM_ARMS,
     DILATION_ARMS,
     SELECTORS,
     WIDTH_ARMS,
@@ -68,9 +69,11 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 "quality_measure",
             ):
                 run[key] = meta[key]
-        if name in DILATION_ARMS:
-            for key in ("series_length", "template_budget", "classifier_type"):
+        if name in DILATION_ARMS or name in CONFIRM_ARMS:
+            for key in ("series_length", "classifier_type"):
                 run[key] = meta[key]
+            if resample == 0:
+                run["template_budget"] = meta["template_budget"]
         if labels is None:
             labels, identity = r.class_labels, run
             if expected_labels is not None and not np.array_equal(
@@ -100,7 +103,7 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
             rows[-1].update(
                 retained_counts=meta["retained_counts"], selection_s=meta["selection_s"]
             )
-        if name in DILATION_ARMS:
+        if name in DILATION_ARMS or name in CONFIRM_ARMS:
             for key in (
                 "ranking",
                 "features",
@@ -113,6 +116,19 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 "sample_s",
                 "bank_s",
                 "selection_s",
+            ):
+                rows[-1][key] = meta[key]
+        if name in CONFIRM_ARMS and resample != 0:
+            if r.memory_usage != meta["fit_memory_bytes"]:
+                raise ValueError(f"Inconsistent fit memory in {path}")
+            for key in (
+                "template_budget",
+                "baseline_rss_bytes",
+                "fit_peak_rss_bytes",
+                "predict_peak_rss_bytes",
+                "peak_rss_bytes",
+                "fit_memory_bytes",
+                "rss_scope",
             ):
                 rows[-1][key] = meta[key]
     return rows

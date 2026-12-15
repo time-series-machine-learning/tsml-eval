@@ -18,6 +18,9 @@ DILATION_CONTROLS = {
 }
 DILATION_ARMS = (*DILATION_DESIGNS, *DILATION_CONTROLS)
 
+# Each method runs in a separate process to isolate peak memory.
+CONFIRM_ARMS = ("MinIG-Count", "MinIG-Count-Contiguous", "MinIG-Dilated", "RDST")
+
 # name -> (quality_measure, exclude_source)
 SELECTORS = {
     "Batch-IG": ("information_gain", False),

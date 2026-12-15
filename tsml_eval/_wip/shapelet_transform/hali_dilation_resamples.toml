@@ -1,0 +1,42 @@
+# One CPU task per dataset and split, requiring all four paired predictions.
+[experiment]
+name = "stc-dilation-r1-29"
+cluster = "hali"
+resources = "cpu"
+task = "stc-comparison"
+repo_dir = "{home}/Code/tsml-eval-stc-dilation-r1-29"
+branch = "ajb/stc-dilation-r1-29"
+pin_commit = true
+data_dir = "{home}/Data/UCR"
+datasets = "{home}/Code/tsml-eval-fire/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+# Both baseline tasks exceeded 14 hours on resample 0. Keep the entire clean 112.
+exclude_datasets = ["AsphaltRegularityUni_eq", "KeplerLightCurves"]
+extra_args = ["--confirm-dilation"]
+results_dir = "{home}/Results/STC/Dilation-r1-29"
+# Integer resamples is an exclusive upper bound in tsml_slurm.py.
+start_resample = 1
+resamples = 30
+priority = "resample"
+n_jobs = 1
+smallest_datasets_first = true
+email = ""
+
+[estimators]
+ShapeletBased = ["STC"]
+
+[slurm]
+# Allow Slurm backfill. Keep the cluster profile's upper time limit.
+extra_sbatch = ["--time-min=02:00:00"]
+env_name = "tsml-eval"
+# Count pending and running array elements, including other studies on compute.
+max_active = 500
+max_user_tasks = 2000
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'export STC_AEON_COMMIT=$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)',
+    'test "$STC_AEON_COMMIT" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+    'export STC_EVAL_COMMIT=$(git -C "$HOME/Code/tsml-eval-stc-dilation-r1-29" rev-parse HEAD)',
+    'python -c "import aeon, pathlib; assert pathlib.Path(aeon.__file__).resolve().parent == pathlib.Path.home() / \"Code/aeon-head/aeon\""',
+]

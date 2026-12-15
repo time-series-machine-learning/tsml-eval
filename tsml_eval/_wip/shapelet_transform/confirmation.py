@@ -1,0 +1,147 @@
+"""Run the dilation follow-up with a fresh resident-memory peak per method."""
+
+import gc
+import multiprocessing
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+from time import perf_counter
+
+import numpy as np
+import psutil
+from threadpoolctl import threadpool_limits
+
+from tsml_eval._wip.shapelet_transform import dilation
+from tsml_eval._wip.shapelet_transform._batch_shapelet_transform import _numba_threads
+from tsml_eval._wip.shapelet_transform._quality_study import CONFIRM_ARMS
+
+
+def _reset_peak():
+    """Linux clear_refs mode 5 resets only this process's RSS high-water mark."""
+    if sys.platform == "linux":
+        try:
+            Path("/proc/self/clear_refs").write_text("5\n", encoding="ascii")
+            return True
+        except OSError:
+            pass
+    return False
+
+
+def _peak_bytes():
+    if sys.platform == "linux":
+        for line in Path("/proc/self/status").read_text().splitlines():
+            if line.startswith("VmHWM:"):
+                return int(line.split()[1]) * 1024
+        raise RuntimeError("Missing Linux resident-memory high-water mark")
+    if sys.platform == "win32":
+        return psutil.Process().memory_info().peak_wset
+    import resource
+
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return peak if sys.platform == "darwin" else peak * 1024
+
+
+def _evaluate(name, X, y, test, seed, draws, width):
+    """Regenerate the same seeded dictionary independently for each method."""
+    if name not in CONFIRM_ARMS:
+        raise ValueError(f"Unknown dilation comparison {name}")
+    dilated = name != "MinIG-Count-Contiguous"
+    supervised = name != "RDST"
+    features = [0, 2] if name.startswith("MinIG-Count") else [0, 1, 2]
+    lengths = dilation.point_counts(X.shape[2], False)
+
+    initial = psutil.Process().memory_info().rss
+    fit_reset = _reset_peak()
+    start = perf_counter()
+    pool = dilation.sample_pool(X, y, lengths, dilated, draws, seed)
+    sampled = perf_counter() - start
+    start = perf_counter()
+    train = dilation._transform(X, pool)
+    bank_time = perf_counter() - start
+    selection = 0.0
+    selected = pool
+    if supervised:
+        start = perf_counter()
+        scores = dilation.feature_scores(train, y, pool[-1], 1)
+        ids = dilation.select_groups(scores, pool[-1], len(np.unique(y)), width, seed)[
+            "MinIG"
+        ]
+        selected = tuple(a[ids] for a in pool)
+        train = train[:, (3 * ids[:, None] + features).ravel()]
+        selection = perf_counter() - start
+
+    fit_transform = sampled + bank_time + selection
+    start = perf_counter()
+    model = dilation.ridge_model().fit(train, y)
+    fit_time = fit_transform + (perf_counter() - start)
+    fit_peak = _peak_bytes()
+    n_features = train.shape[1]
+    del train
+    candidates = dilation._profile(pool)
+    del pool
+
+    predict_reset = _reset_peak()
+    start = perf_counter()
+    values = dilation._transform(test, selected)
+    if len(features) == 2:
+        indices = (3 * np.arange(len(selected[2]))[:, None] + features).ravel()
+        values = values[:, indices]
+    transform = perf_counter() - start
+    probs = np.eye(len(model.classes_))[model.predict(values)]
+    predict = perf_counter() - start
+    predict_peak = _peak_bytes()
+
+    return probs, dict(
+        draws=draws,
+        trees=None,
+        classifier_type="RidgeClassifierCV",
+        template_budget=width if supervised else draws,
+        series_length=X.shape[2],
+        point_counts=lengths.tolist(),
+        allow_dilation=dilated,
+        candidates=sum(n for _, _, n in candidates),
+        candidate_histogram=candidates,
+        sample_s=sampled,
+        bank_s=bank_time,
+        selection_s=selection,
+        ranking="MinIG" if supervised else "All",
+        features=features,
+        width=n_features,
+        retained=len(selected[2]),
+        retained_histogram=dilation._profile(selected),
+        fit_transform_s=fit_transform,
+        transform_s=transform,
+        fit_s=fit_time,
+        predict_s=predict,
+        baseline_rss_bytes=initial,
+        fit_peak_rss_bytes=fit_peak,
+        fit_memory_bytes=max(0, fit_peak - initial),
+        predict_peak_rss_bytes=predict_peak if predict_reset else None,
+        peak_rss_bytes=max(fit_peak, predict_peak),
+        rss_scope="phase" if fit_reset and predict_reset else "worker",
+    )
+
+
+def _worker(name, X, y, test, seed, draws, width):
+    with threadpool_limits(limits=1), _numba_threads(1):
+        warm = np.random.default_rng(1).normal(size=(16, 1, 24))
+        _evaluate(name, warm, np.arange(16) % 2, warm[:4], seed, 30, 10)
+        gc.collect()
+        return _evaluate(name, X, y, test, seed, draws, width)
+
+
+def run_isolated(name, X, y, test, seed, *, draws=10000, width=1000):
+    """Run sequentially on the allocated CPU, without reusing a previous heap."""
+    with ProcessPoolExecutor(
+        max_workers=1, mp_context=multiprocessing.get_context("spawn")
+    ) as executor:
+        return executor.submit(
+            _worker,
+            name,
+            np.asarray(X, dtype=np.float64),
+            y,
+            np.asarray(test, dtype=np.float64),
+            seed,
+            draws,
+            width,
+        ).result()

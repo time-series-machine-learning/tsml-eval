@@ -1,9 +1,48 @@
 # Supervised shapelets, dilation and length
 
-**Dilation helped more than varying the number of points in the training
-pilot.** Keep aeon's short default as the reference pending the full Hali
-results. Longer templates survived IG selection more often, but performed
-no better when evaluated separately on this panel.
+**Keep aeon's short default for the next comparison.** All 142 resample 0
+dilation tasks completed. The follow-up omits AsphaltRegularityUni_eq and
+KeplerLightCurves, the two baseline tasks still running after 14 hours on
+15 December. The remaining 140 include all 112 clean UCR datasets.
+
+## Resample 0 on the follow-up datasets
+
+| Method | Mean accuracy on 140 | Mean accuracy on 112 |
+| --- | ---: | ---: |
+| Contiguous MinIG, three features | 79.99% | 81.43% |
+| Dilated MinIG, three features | 84.53% | 85.59% |
+| Mixed-length dilated MinIG, three features | 84.87% | 85.78% |
+| Dilated MinIG, distance and count | 85.01% | 86.20% |
+| Universe RDST | 85.23% | 86.43% |
+
+On the 140, dilation gained 4.54 percentage points at the default point
+count. Mixing lengths gained another 0.34 points at a median 1.63 times
+the runtime. Distance and count beat RDST on 47 datasets, tied on 22 and
+lost on 71. These are exploratory comparisons on one split.
+
+## Resamples 1 to 29
+
+The [Hali follow-up](hali_dilation_resamples.toml) uses 4,060 paired tasks
+under `stc-dilation-r1-29`. Each task uses one CPU, a shared stratified
+split and the resample number as its seed. The [runner](confirmation.py)
+regenerates the same default dilated dictionary separately for three
+methods. MinIG keeps up to 1,000 templates with distance and count, a
+control adds location, and RDST keeps every candidate and all three
+features. A fourth method uses contiguous templates with distance and
+count. All use 10,000 draws and the same scaled Ridge classifier.
+
+Run each method in a fresh process in shuffled order. After warm-up,
+record the process RSS baseline, then measure peak resident bytes for fit
+and prediction separately using Linux VmHWM. The tsml memory field is the
+fit peak above baseline in bytes. The metadata also include absolute peaks
+and their maximum. If the kernel cannot reset the peak, `rss_scope=worker`
+flags the lifetime measurement and no separate prediction peak is assumed.
+Slurm batch MaxRSS covers the whole job and may miss short peaks.
+
+Compare distance plus count against RDST, the contiguous control and the
+location control. Average paired splits within each dataset first. Report
+accuracy, fit and prediction times and peak memory on 140 and 112. Keep
+resample 0 separate because it informed the choice of features.
 
 **Deferred work.** Revisit alternative shapelet sampling schemes only
 after we settle the dilation decision.
