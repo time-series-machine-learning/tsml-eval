@@ -38,7 +38,7 @@ Report step 1 minus 0 for dilation at STC lengths and step 2 minus 1 for
 fixed length with dilation enabled. A new point count also changes the
 feasible stride range. Record the fraction with stride above one before
 and after selection alongside accuracy, retained width, fit and prediction
-time and peak RSS. Summarise the two panels separately. The existing
+time and peak RSS. Summarise the two collections separately. The existing
 MinIG comparisons below use a different pipeline.
 
 ### Where the RDST gap appears on resample 0
@@ -70,18 +70,24 @@ on the same templates. The remaining differences between that pipeline
 and structured STC include the distance metric, normalisation, sampling,
 selection and classifier. This comparison cannot isolate their effects.
 
-The **RDST minus structured STC** gap is available on the whole panel
+The **RDST minus structured STC** gap is available on the whole collection
 from earlier paired baseline runs. It was 1.55 points on the other 53
-datasets, bringing the overall lead down to 2.40 points. The full-panel
-gaps for the new dilation and fixed-length steps are still pending.
+datasets, bringing the overall lead down to 2.40 points. At that snapshot
+the dilation and fixed-length runs were still in progress.
 
-| UCR panel | Structured STC | RDST | RDST lead (points) |
+| UCR collection | Structured STC | RDST | RDST lead (points) |
 | --- | ---: | ---: | ---: |
 | All 129 retained | 82.62% | 85.03% | 2.40 |
 | Retained 103 of the clean 112 | 84.21% | 86.17% | 1.96 |
 | Original clean 112 before exclusions | 84.56% | 86.43% | 1.87 |
 
 All gaps use unrounded, equally weighted dataset accuracies.
+
+Of the first 76, **73 were among the fastest 76** by elapsed job time.
+The [breakdown of the RDST lead](RDST_BREAKDOWN.md) compares their
+characteristics with the remaining 53 and tests normalisation, overlap,
+candidate sampling and count separately. The largest gain from keeping
+some raw windows came on problems where level or scale varied by class.
 
 ### Running the paired steps
 
@@ -419,7 +425,7 @@ Test transformation only processes selected templates. The metadata
 record joint point-count and stride frequencies before and after selection.
 
 [The analysis](analyse_dilation.py) matches ordered test labels to the
-existing Universe RDST files and reports the 142 and standard 112 panels.
+existing Universe RDST files and reports the 142 and standard 112 collections.
 The comparisons cover four length and stride contrasts, the four controls
 against default MinIG, and default MinIG against RDST. Only the complete
 142 receive two-sided paired Wilcoxon tests with Holm adjustment over
