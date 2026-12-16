@@ -12,6 +12,7 @@ from scipy.stats import wilcoxon
 from tsml_eval.evaluation.storage.classifier_results import load_classifier_results
 from tsml_eval._wip.shapelet_transform._quality_study import (
     ADAPTIVE_ARMS,
+    CALIB_ARMS,
     CONFIRM_ARMS,
     DILATION_ARMS,
     MIXED_ARMS,
@@ -21,6 +22,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     STEP_ARMS,
     WIDTH_ARMS,
     check_adaptive_pairing,
+    check_calib_pairing,
     check_pool_pairing,
 )
 
@@ -35,7 +37,8 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
     mixed = tuple(names) == MIXED_ARMS
     occurrence = tuple(names) == OCCURRENCE_ARMS
     adaptive = tuple(names) == ADAPTIVE_ARMS
-    pooling = tuple(names) == POOL_ARMS
+    calibration = tuple(names) == CALIB_ARMS
+    pooling = tuple(names) == POOL_ARMS or calibration
     pool_metadata = {}
     adaptive_metadata = {}
     fixed_length = mixed or occurrence or adaptive or pooling
@@ -114,6 +117,8 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
         if pooling:
             for key in ("imputed_train", "imputed_test", "variable_length"):
                 run[key] = meta[key]
+            if calibration and meta["test_cases"] != len(r.class_labels):
+                raise ValueError(f"Unexpected calibration case count in {path}")
             pool_metadata[name] = meta
         if adaptive:
             for key in (
@@ -277,6 +282,20 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 "candidate_cutoffs_sha256",
             ):
                 rows[-1][key] = meta[key]
+        if calibration:
+            rows[-1]["raw_ppv_rule"] = meta["raw_ppv_rule"]
+            for split in ("train", "test"):
+                for mode in ("raw", "norm"):
+                    prefix = f"{split}_{mode}_"
+                    n = meta[prefix + "cells"]
+                    width = n // meta[split + "_cases"]
+                    for key in ("cells", "zeros", "ones", "constant"):
+                        rows[-1][prefix + key] = meta[prefix + key]
+                    for key in ("zeros", "ones", "constant"):
+                        denom = width if key == "constant" else n
+                        rows[-1][prefix + key + "_fraction"] = (
+                            meta[prefix + key] / denom if denom else np.nan
+                        )
         if adaptive:
             for key in (
                 "raw_candidates",
@@ -316,7 +335,9 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 rows[-1][key] = meta[key]
             rows[-1]["padded_test_cases"] = meta.get("padded_test_cases", 0)
             rows[-1]["n_channels"] = meta.get("n_channels", 1)
-    if pooling:
+    if calibration:
+        check_calib_pairing(pool_metadata)
+    elif pooling:
         check_pool_pairing(pool_metadata)
     if adaptive:
         check_adaptive_pairing(adaptive_metadata)
@@ -332,6 +353,7 @@ def summarise(
     stc_occurrence=False,
     stc_adaptive=False,
     stc_pool=False,
+    stc_calib=False,
 ):
     """Positive deltas and speedups above one favour the candidate."""
     results = []
@@ -345,12 +367,14 @@ def summarise(
         names = ADAPTIVE_ARMS
     if stc_pool:
         names = POOL_ARMS
+    if stc_calib:
+        names = CALIB_ARMS
     if set(accuracy.columns) != set(names) or accuracy.isna().any().any():
         if stc_pool:
             raise ValueError("Every dataset needs five results")
         raise ValueError(
             "Every dataset needs all six results"
-            if quality
+            if quality or stc_calib
             else "Every dataset needs four results"
             if stc_adaptive
             else "Every dataset needs three results"
@@ -371,6 +395,8 @@ def summarise(
         # Adjacent interventions plus both dot-product designs vs ED + count.
         contrasts = list(zip(names[:-1], names[1:], strict=True))
         contrasts.extend([(names[0], names[3]), (names[0], names[4])])
+    if stc_calib:
+        contrasts = [(names[i], names[i + j]) for i in (0, 3) for j in (1, 2)]
     if stc_mixed:
         matched = frame.pivot(
             index="dataset", columns="classifier", values="matched_accuracy"
@@ -445,6 +471,9 @@ def main():
         action="store_true",
         help="Compare ED, max pooling and PPV selection",
     )
+    study.add_argument(
+        "--stc-calib", action="store_true", help="Compare raw PPV calibration rules"
+    )
     args = parser.parse_args()
     names = args.datasets.read_text(encoding="utf-8-sig").split()
     structured = (
@@ -453,6 +482,7 @@ def main():
         or args.stc_occurrence
         or args.stc_adaptive
         or args.stc_pool
+        or args.stc_calib
     )
     if structured:
         import tomllib
@@ -466,6 +496,8 @@ def main():
                 config = "hali_adaptive_ucr.toml"
             if args.stc_pool:
                 config = "hali_pool_ucr.toml"
+            if args.stc_calib:
+                config = "hali_calib_ucr.toml"
             cfg = tomllib.loads((folder / config).read_text())
             names = sorted(set(names) - set(cfg["experiment"]["exclude_datasets"]))
             if len(names) != 129:
@@ -485,6 +517,8 @@ def main():
         arms = ADAPTIVE_ARMS
     if args.stc_pool:
         arms = POOL_ARMS
+    if args.stc_calib:
+        arms = CALIB_ARMS
     rows, missing = [], []
     for dataset in names:
         try:
@@ -522,6 +556,7 @@ def main():
         stc_occurrence=args.stc_occurrence,
         stc_adaptive=args.stc_adaptive,
         stc_pool=args.stc_pool,
+        stc_calib=args.stc_calib,
     )
     if args.stc_occurrence:
         print(  # noqa: T201
@@ -553,7 +588,12 @@ def main():
             .mean()
             .to_string()
         )
-    if args.stc_pool:
+    if args.stc_calib:
+        metrics = [
+            c for c in frame if c.endswith("_fraction") and c.startswith("test_")
+        ]
+        print(frame.groupby("classifier")[metrics].agg(["mean", "count"]).to_string())  # noqa: T201
+    if args.stc_pool or args.stc_calib:
         frame["ppv_win_fraction"] = frame.ppv_wins / frame.draws
         frame["ppv_retained_fraction"] = frame.ppv_wins_retained / frame.templates
         frame["raw_retained_fraction"] = frame.raw_retained / frame.templates
@@ -564,6 +604,7 @@ def main():
             .mean()
             .to_string()
         )
+    if args.stc_pool:
         digests = frame.pivot(
             index="dataset", columns="classifier", values="dictionary_sha256"
         )
@@ -576,7 +617,10 @@ def main():
         frame["proposal_fraction"] = frame.dilated_candidates / frame.draws
         frame["retained_fraction"] = frame.dilated_retained / (
             frame.templates
-            if args.stc_occurrence or args.stc_adaptive or args.stc_pool
+            if args.stc_occurrence
+            or args.stc_adaptive
+            or args.stc_pool
+            or args.stc_calib
             else frame.width
         )
         print(  # noqa: T201

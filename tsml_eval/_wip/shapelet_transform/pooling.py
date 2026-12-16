@@ -8,10 +8,12 @@ from numba import njit
 
 from ._batch_shapelet_transform import BatchShapeletTransform, _template
 from ._fixed_shapelet_transform import _window_moments
-from ._quality_study import POOL_DESIGNS
+from ._quality_study import CALIB_DESIGNS, CALIB_RULES, POOL_DESIGNS
 from ._shapelet_distance import _channel
 from ._shapelet_quality import _INFORMATION_GAIN, _shapelet_quality
 from .occurrence import _distances, augment
+
+_DESIGNS = {**POOL_DESIGNS, **CALIB_DESIGNS}
 
 
 @njit(cache=True, inline="always")
@@ -49,9 +51,61 @@ def _cutoff(x, t, stride, norm, corrected, u):
     responses = np.empty(n)
     for start in range(n):
         responses[start] = _response(x, start, t, stride, norm, corrected)
+    return _upper_cutoff(responses, u)
+
+
+@njit(cache=True)
+def _upper_cutoff(responses, u):
     # Reverse the interpolation direction to pair with the ED lower tail.
     low, high = np.percentile(responses, (90.0, 95.0))
     return high + u * (low - high)
+
+
+@njit(cache=True)
+def _energy_pool(x, t, stride, cutoff):
+    """Leave the raw maximum unchanged and penalise energy only for PPV."""
+    n = len(x) - (len(t) - 1) * stride
+    if n <= 0:
+        raise ValueError("Query shorter than the dilated shapelet span")
+    best = -np.inf
+    hits = 0
+    for start in range(n):
+        dot, corrected = 0.0, 0.0
+        for j in range(len(t)):
+            v = x[start + j * stride]
+            dot += v * t[j]
+            corrected += v * (t[j] - 0.5 * v)
+        best = max(best, dot)
+        hits += corrected > cutoff
+    return best, hits / n
+
+
+@njit(cache=True)
+def _global_raw(values, offsets, channels, ch, t, stride, u, maxima, ppv):
+    """Use every valid training start, buffering one raw candidate at a time."""
+    span = (len(t) - 1) * stride
+    total = len(values) // channels - len(maxima) * span
+    responses = np.empty(total)
+    pos = 0
+    for r in range(len(maxima)):
+        x = _channel(values, offsets, channels, r, ch)
+        best = -np.inf
+        for start in range(len(x) - span):
+            value = _response(x, start, t, stride, False, False)
+            responses[pos] = value
+            best = max(best, value)
+            pos += 1
+        maxima[r] = best
+    cutoff = _upper_cutoff(responses, u)
+    pos = 0
+    for r in range(len(maxima)):
+        n = (offsets[r + 1] - offsets[r]) // channels - span
+        hits = 0
+        for i in range(pos, pos + n):
+            hits += responses[i] > cutoff
+        ppv[r] = hits / n
+        pos += n
+    return cutoff
 
 
 @njit(cache=True)
@@ -75,6 +129,8 @@ def _score(
     cutoffs,
     proportions,
     ppv_wins,
+    global_raw,
+    energy_raw,
 ):
     maxima = np.empty(len(y))
     ppv = np.empty(len(y))
@@ -85,12 +141,21 @@ def _score(
         t, _ = _template(
             _channel(values, offsets, channels, case, ch), pos, length, stride, norm
         )
-        ref = _channel(values, offsets, channels, refs[i], ch)
-        cutoff = _cutoff(ref, t, stride, norm, corrected, fractions[i])
+        if global_raw and not norm:
+            cutoff = _global_raw(
+                values, offsets, channels, ch, t, stride, fractions[i], maxima, ppv
+            )
+        else:
+            energy = energy_raw and not norm
+            ref = _channel(values, offsets, channels, refs[i], ch)
+            cutoff = _cutoff(ref, t, stride, norm, corrected or energy, fractions[i])
+            for r in range(len(y)):
+                x = _channel(values, offsets, channels, r, ch)
+                if energy:
+                    maxima[r], ppv[r] = _energy_pool(x, t, stride, cutoff)
+                else:
+                    maxima[r], ppv[r] = _pool(x, t, stride, norm, corrected, cutoff)
         cutoffs[slot] = cutoff
-        for r in range(len(y)):
-            x = _channel(values, offsets, channels, r, ch)
-            maxima[r], ppv[r] = _pool(x, t, stride, norm, corrected, cutoff)
         # Scan high responses first to match the ED split order for corrected max.
         gain = _shapelet_quality(-maxima, y, y[case], counts, klog, _INFORMATION_GAIN)
         ppv_gain = (
@@ -117,6 +182,7 @@ def _predict(
     flags,
     corrected,
     cutoffs,
+    energy_raw=False,
 ):
     width = len(dims)
     out = np.empty((len(offsets) - 1, 2 * width))
@@ -124,9 +190,14 @@ def _predict(
         for j in range(width):
             t = templates[bounds[j] : bounds[j + 1]]
             x = _channel(values, offsets, channels, r, dims[j])
-            out[r, j], out[r, width + j] = _pool(
-                x, t, strides[j], flags[j], corrected, cutoffs[j]
-            )
+            if energy_raw and not flags[j]:
+                out[r, j], out[r, width + j] = _energy_pool(
+                    x, t, strides[j], cutoffs[j]
+                )
+            else:
+                out[r, j], out[r, width + j] = _pool(
+                    x, t, strides[j], flags[j], corrected, cutoffs[j]
+                )
     return out
 
 
@@ -151,7 +222,8 @@ class _PoolState:
     """Per-fit storage indexed by the batch transform's reusable slots."""
 
     def __init__(self, name, draws, seed):
-        self.response, self.feature, self.ranking = POOL_DESIGNS[name]
+        self.response, self.feature, self.ranking = _DESIGNS[name]
+        self.rule = CALIB_RULES.get(name, "single")
         self.distance = self.response == "distance"
         self.corrected = self.response == "corrected"
         self.draws = draws
@@ -166,6 +238,7 @@ class _PoolState:
         self.calibration = hashlib.sha256(self.refs)
         self.calibration.update(self.u)
         self.thresholds = hashlib.sha256()
+        self.norm_thresholds = hashlib.sha256()
         if not self.distance:
             self.ppv = np.empty((cache_rows, len(y)))
 
@@ -209,8 +282,11 @@ class _PoolState:
             self.cutoffs,
             self.ppv,
             self.wins,
+            self.rule == "global",
+            self.rule == "energy",
         )
         self.thresholds.update(self.cutoffs[slots])
+        self.norm_thresholds.update(self.cutoffs[slots[flags[slots]]])
         self.n_wins += int(self.wins[slots].sum())
 
     def finish(self, model, X, columns):
@@ -231,6 +307,8 @@ class _PoolState:
         model.cutoffs_ = self.cutoffs[columns]
         model.ppv_wins_ = self.wins[columns]
         model.pool_stats_ = dict(
+            raw_ppv_rule=self.rule,
+            norm_cutoffs_sha256=self.norm_thresholds.hexdigest(),
             response=self.response,
             occurrence=self.feature,
             ranking=self.ranking,
@@ -280,7 +358,7 @@ class PoolingTransform(BatchShapeletTransform):
         return None
 
     def _transform(self, X, y=None):
-        response, feature, _ = POOL_DESIGNS[self.design]
+        response, feature, _ = _DESIGNS[self.design]
         if response == "distance":
             return augment(
                 self, X, super()._transform(X), self.cutoffs_, ppv=feature == "ppv"
@@ -297,4 +375,5 @@ class PoolingTransform(BatchShapeletTransform):
             self.normalise_,
             response == "corrected",
             self.cutoffs_,
+            CALIB_RULES.get(self.design) == "energy",
         )

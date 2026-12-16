@@ -13,6 +13,16 @@ POOL_DESIGNS = {
     "STC-Max-PPV-BothIG": ("dot", "ppv", "best_ig"),
 }
 POOL_ARMS = tuple(POOL_DESIGNS)
+CALIB_RULES = {
+    base + suffix: rule
+    for base in POOL_ARMS[3:]
+    for suffix, rule in (("", "single"), ("-Global", "global"), ("-Energy", "energy"))
+}
+CALIB_ARMS = tuple(CALIB_RULES)
+CALIB_DESIGNS = {
+    name: ("dot", "ppv", "best_ig" if "BothIG" in name else "max")
+    for name in CALIB_ARMS
+}
 ADAPTIVE_ARMS = (
     OCCURRENCE_ARMS[0],
     "STC-Adaptive",
@@ -21,9 +31,8 @@ ADAPTIVE_ARMS = (
 )
 
 
-def check_pool_pairing(metadata):
-    """Check all proposal streams and both controlled comparisons."""
-    rows = [metadata[name] for name in POOL_ARMS]
+def _check_pool_inputs(metadata, designs):
+    rows = [metadata[name] for name in designs]
     for key in (
         "proposal_sha256",
         "calibration_sha256",
@@ -33,14 +42,9 @@ def check_pool_pairing(metadata):
     ):
         if len({row[key] for row in rows}) != 1:
             raise ValueError(f"Unpaired pooling inputs ({key})")
-    for key in ("dictionary_sha256", "thresholds_sha256"):
-        if rows[0][key] != rows[1][key]:
-            raise ValueError(f"Unpaired ED controls ({key})")
-    if rows[3]["candidate_cutoffs_sha256"] != rows[4]["candidate_cutoffs_sha256"]:
-        raise ValueError("Unpaired dot product thresholds")
-    for name, row in zip(POOL_ARMS, rows, strict=True):
+    for name, row in zip(designs, rows, strict=True):
         if (
-            (row["response"], row["occurrence"], row["ranking"]) != POOL_DESIGNS[name]
+            (row["response"], row["occurrence"], row["ranking"]) != designs[name]
             or row["proba_normalisation"] != 0.8
             or row["remove_self_similar"]
             or not 0
@@ -51,6 +55,49 @@ def check_pool_pairing(metadata):
             or (row["ranking"] != "best_ig" and row["ppv_wins"])
         ):
             raise ValueError(f"Unexpected pooling configuration for {name}")
+    return rows
+
+
+def check_pool_pairing(metadata):
+    """Check all proposal streams and both controlled comparisons."""
+    rows = _check_pool_inputs(metadata, POOL_DESIGNS)
+    for key in ("dictionary_sha256", "thresholds_sha256"):
+        if rows[0][key] != rows[1][key]:
+            raise ValueError(f"Unpaired ED controls ({key})")
+    if rows[3]["candidate_cutoffs_sha256"] != rows[4]["candidate_cutoffs_sha256"]:
+        raise ValueError("Unpaired dot product thresholds")
+
+
+def check_calib_pairing(metadata):
+    """Only raw PPV may change before candidate ranking."""
+    rows = _check_pool_inputs(metadata, CALIB_DESIGNS)
+    for name, row in zip(CALIB_ARMS, rows, strict=True):
+        if row["raw_ppv_rule"] != CALIB_RULES[name]:
+            raise ValueError(f"Unexpected PPV rule for {name}")
+        for split in ("train", "test"):
+            for mode in ("raw", "norm"):
+                prefix = f"{split}_{mode}_"
+                n = row[prefix + "cells"]
+                zero, one = row[prefix + "zeros"], row[prefix + "ones"]
+                width = row["raw_retained"]
+                if mode == "norm":
+                    width = row["templates"] - width
+                if (
+                    n != width * row[split + "_cases"]
+                    or min(zero, one) < 0
+                    or zero + one > n
+                    or not 0 <= row[prefix + "constant"] <= width
+                ):
+                    raise ValueError(f"Invalid PPV diagnostics for {name}")
+    for key in ("train_cases", "test_cases", "norm_cutoffs_sha256"):
+        if len({row[key] for row in rows}) != 1:
+            raise ValueError(f"Unpaired calibration inputs ({key})")
+    for key in ("dictionary_sha256", "max_sha256", "norm_ppv_sha256"):
+        if len({row[key] for row in rows[:3]}) != 1:
+            raise ValueError(f"Unpaired max-only controls ({key})")
+    for a, b in zip(rows[:3], rows[3:], strict=True):
+        if a["candidate_cutoffs_sha256"] != b["candidate_cutoffs_sha256"]:
+            raise ValueError("Unpaired calibration thresholds")
 
 
 def check_adaptive_pairing(metadata):

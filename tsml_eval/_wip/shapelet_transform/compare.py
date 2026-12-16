@@ -29,6 +29,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     DILATION_CONTROLS,
     DILATION_DESIGNS,
     ADAPTIVE_ARMS,
+    CALIB_ARMS,
     MIXED_ARMS,
     OCCURRENCE_ARMS,
     POOL_ARMS,
@@ -36,6 +37,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     STEP_ARMS,
     WIDTH_ARMS,
     check_adaptive_pairing,
+    check_calib_pairing,
     check_pool_pairing,
 )
 from tsml_eval._wip.shapelet_transform.width_compare import evaluate_width
@@ -48,6 +50,34 @@ TRANSFORMS = {
     "STC-Fixed": FixedRandomShapeletTransform,
     "STC-Batch": BatchShapeletTransform,
 }
+
+
+def _ppv_diagnostics(train, test, flags):
+    """Measure saturation after timing, including constant feature counts."""
+    stats = {}
+    maxima = hashlib.sha256()
+    normalised = hashlib.sha256()
+    width = len(flags)
+    for split, data in (("train", train), ("test", test)):
+        stats[split + "_cases"] = len(data)
+        for start in range(0, len(data), 256):
+            block = data[start : start + 256]
+            maxima.update(np.ascontiguousarray(block[:, :width]))
+            normalised.update(np.ascontiguousarray(block[:, width:][:, flags]))
+        ppv = data[:, width:]
+        for mode, mask in (("raw", ~flags), ("norm", flags)):
+            prefix = f"{split}_{mode}_"
+            stats[prefix + "cells"] = int(len(data) * mask.sum())
+            stats[prefix + "zeros"] = 0
+            stats[prefix + "ones"] = 0
+            stats[prefix + "constant"] = 0
+            for j in np.flatnonzero(mask):
+                col = ppv[:, j]
+                stats[prefix + "zeros"] += int(np.count_nonzero(col == 0))
+                stats[prefix + "ones"] += int(np.count_nonzero(col == 1))
+                stats[prefix + "constant"] += int(np.ptp(col) == 0)
+    stats.update(max_sha256=maxima.hexdigest(), norm_ppv_sha256=normalised.hexdigest())
+    return stats
 
 
 def evaluate(
@@ -70,7 +100,7 @@ def evaluate(
     """
     options = {}
     adaptive = name in ADAPTIVE_ARMS[1::2]
-    pooling = name in POOL_ARMS
+    pooling = name in POOL_ARMS or name in CALIB_ARMS
     overlap = name in OCCURRENCE_ARMS or adaptive or pooling
     occurrence = name in OCCURRENCE_ARMS[1:] or name == ADAPTIVE_ARMS[3]
     if stc_steps:
@@ -191,6 +221,8 @@ def evaluate(
             )
             if pooling:
                 options.update(transform.pool_stats_)
+                if name in CALIB_ARMS:
+                    options.update(_ppv_diagnostics(train, test, transform.normalise_))
             if occurrence:
                 options.update(
                     thresholds_sha256=hashlib.sha256(cutoffs.tobytes()).hexdigest(),
@@ -310,11 +342,19 @@ def compare(
     stc_occurrence=False,
     stc_adaptive=False,
     stc_pool=False,
+    stc_calib=False,
 ):
     """Use the standard tsml-eval split and seed once for all variants."""
     results = Path(results)
     variants = SELECTORS if quality else TRANSFORMS
-    step_studies = (stc_steps, stc_mixed, stc_occurrence, stc_adaptive, stc_pool)
+    step_studies = (
+        stc_steps,
+        stc_mixed,
+        stc_occurrence,
+        stc_adaptive,
+        stc_pool,
+        stc_calib,
+    )
     if any(step_studies):
         if (
             resample
@@ -333,6 +373,8 @@ def compare(
             variants = ADAPTIVE_ARMS
         if stc_pool:
             variants = POOL_ARMS
+        if stc_calib:
+            variants = CALIB_ARMS
     if multiverse:
         if resample != 0 or quality or matched_width or dilation or confirm_dilation:
             raise ValueError("Multiverse uses resample 0 only")
@@ -413,6 +455,8 @@ def compare(
                 outputs = {
                     name: run_step(name, X_train, y_train, X_test) for name in order
                 }
+                if stc_calib:
+                    check_calib_pairing({name: outputs[name][1] for name in variants})
                 if stc_pool:
                     check_pool_pairing({name: outputs[name][1] for name in variants})
                 if stc_adaptive:
@@ -493,6 +537,7 @@ if __name__ == "__main__":
     study.add_argument("--stc-occurrence", action="store_true")
     study.add_argument("--stc-adaptive", action="store_true")
     study.add_argument("--stc-pool", action="store_true")
+    study.add_argument("--stc-calib", action="store_true")
     args = parser.parse_args()
     compare(
         args.data,
@@ -509,4 +554,5 @@ if __name__ == "__main__":
         stc_occurrence=args.stc_occurrence,
         stc_adaptive=args.stc_adaptive,
         stc_pool=args.stc_pool,
+        stc_calib=args.stc_calib,
     )
