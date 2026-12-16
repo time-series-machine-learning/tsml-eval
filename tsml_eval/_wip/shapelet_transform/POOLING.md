@@ -62,3 +62,23 @@ datasets, median paired runtime ratios, peak RSS and PPV selection rates.
 Use Holm-adjusted two-sided Wilcoxon tests within each complete collection
 for A→B, B→C, C→D, D→E, A→D and A→E. The 103 retained standard UCR problems
 are a descriptive subset. Compare RDST and HC2 only on matched test cases.
+
+## Submission on 16 December 2026
+
+Pinned tsml-eval `8b56447d` and aeon `276368489`. Each job runs five fits.
+
+| Collection | Jobs | First supervisor |
+| --- | --- | --- |
+| Multiverse 48 | 5428282–5428329 | 5428330 |
+| UCR 129 | 5428331–5428459 | 5428460 |
+
+To allow backfill, 159 pending jobs received shorter minimum time requests
+based on the previous occurrence study. Each minimum exceeded 24 times the
+prior count model fit and prediction time plus 20 minutes. The distribution
+was 89 at one hour, 42 at two, 27 at four and one at eight. The other 18
+kept the TOML defaults. Slurm can shorten the seven-day limit at dispatch.
+
+Full-budget local checks reproduced the prior ED dictionaries with both ED
+controls and the corrected dot product. PPV won for 125 of 199 retained
+templates on BeetleFly and 6 of 168 on InsectEPGSmallTrain in E. Both were
+diagnostic cases used in the earlier normalisation experiment.
