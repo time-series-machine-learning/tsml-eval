@@ -31,6 +31,8 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     ADAPTIVE_ARMS,
     CALIB_ARMS,
     CASE_ROTF,
+    EXTRA_TREES,
+    EXTRA_TREES_COUNT,
     MATCHED_ROTF,
     ROTF_ARMS,
     SOURCE_ROTF,
@@ -108,8 +110,20 @@ def evaluate(
     """
     options = {}
     forest_type = RotationForestClassifier
+    forest_args = {}
     rotf_arm = name if name in ROTF_ARMS else None
-    if rotf_arm:
+    if name == EXTRA_TREES:
+        from sklearn.ensemble import ExtraTreesClassifier
+
+        name = "STC-Rank-BinaryF"
+        forest_type = ExtraTreesClassifier
+        forest_args = {"criterion": "entropy", "max_features": "sqrt"}
+        options.update(
+            classifier_type=forest_type.__name__,
+            training_cases=len(y_train),
+            **forest_args,
+        )
+    elif rotf_arm:
         from tsml_eval._wip.shapelet_transform._case_rotation_forest import (
             CaseRotationForestClassifier,
             MatchedRotationForestClassifier,
@@ -179,7 +193,7 @@ def evaluate(
             max_shapelets=width,
             **options,
         )
-    forest = _clone_estimator(forest_type(n_estimators=trees), seed)
+    forest = _clone_estimator(forest_type(n_estimators=trees, **forest_args), seed)
     forest.n_jobs = 1
     if overlap:
         from tsml_eval._wip.shapelet_transform.occurrence import (
@@ -454,7 +468,7 @@ def compare(
             variants = CALIB_ARMS
     if rank is not None:
         if (
-            (rank not in RANKS and rank not in (UNIFORM_CASE, *ROTF_ARMS))
+            (rank not in RANKS and rank not in (UNIFORM_CASE, EXTRA_TREES, *ROTF_ARMS))
             or resample not in range(30)
             or (resample != 0 and rank != "STC-Rank-BinaryF")
             or any(step_studies)
@@ -548,7 +562,18 @@ def compare(
                     results, rank, dataset, y_train, train_probs, stats, train=True
                 )
                 return
-            if rank is not None:
+            if rank == EXTRA_TREES:
+                outputs = {
+                    rank: run_step(
+                        rank,
+                        X_train,
+                        y_train,
+                        X_test,
+                        seed=resample,
+                        trees=EXTRA_TREES_COUNT,
+                    )
+                }
+            elif rank is not None:
                 outputs = {
                     name: run_step(name, X_train, y_train, X_test, seed=resample)
                     for name in order
@@ -639,7 +664,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data")
     parser.add_argument("results")
-    parser.add_argument("estimator", choices=["STC", *RANKS, UNIFORM_CASE, *ROTF_ARMS])
+    parser.add_argument(
+        "estimator", choices=["STC", *RANKS, UNIFORM_CASE, EXTRA_TREES, *ROTF_ARMS]
+    )
     parser.add_argument("dataset")
     parser.add_argument("resample", type=int, choices=range(30))
     study = parser.add_mutually_exclusive_group()

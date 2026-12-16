@@ -57,3 +57,17 @@ Report accuracy, paired wins/ties/losses, forest fit time (fit_s minus
 fit_transform_s), total runtime and peak memory. Separate binary, 3–9 and
 10+ classes. On binary datasets the original algorithm picks a single class
 for half the PCA groups in expectation. Binary performance can change.
+
+## ExtraTrees comparison
+
+Use hali_extra_ucr.toml and hali_extra_mv.toml on the same original
+Binary F transform and split-zero datasets. STC-BinaryF-ExtraTrees uses
+500 entropy trees, square-root feature sampling and no bootstrap, following
+the tsml-eval RIST and random-interval ExtraTrees configurations. Keep the
+STC estimator seed derivation and a single worker. The archived Rotation
+Forest uses 200 trees, so interpret this as a comparison of configurations.
+
+Before comparing results check ordered test labels, class encodings,
+proposals, dictionary and threshold hashes. Summarise the change from
+Rotation Forest separately by collection, length and class count,
+including elapsed fit and predict times and peak worker memory.

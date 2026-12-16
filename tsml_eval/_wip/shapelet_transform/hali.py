@@ -52,14 +52,25 @@ def paired_module(experiment):
         return "tsml_eval._wip.shapelet_transform.compare"
     sampling = experiment.name in ("stc-uniform-ucr-r0", "stc-uniform-mv-r0")
     rotf = experiment.name in ("stc-caserotf-ucr-r0", "stc-caserotf-mv-r0")
-    if rotf or sampling or experiment.name in ("stc-rank-ucr-r0", "stc-rank-mv-r0"):
+    extra = experiment.name in ("stc-extra-ucr-r0", "stc-extra-mv-r0")
+    if (
+        extra
+        or rotf
+        or sampling
+        or experiment.name in ("stc-rank-ucr-r0", "stc-rank-mv-r0")
+    ):
         if __package__:
-            from ._quality_study import RANKS, ROTF_ARMS, UNIFORM_CASE
+            from ._quality_study import EXTRA_TREES, RANKS, ROTF_ARMS, UNIFORM_CASE
         else:
-            from _quality_study import RANKS, ROTF_ARMS, UNIFORM_CASE
-        expected = (
-            set(ROTF_ARMS) if rotf else {UNIFORM_CASE} if sampling else set(RANKS)
-        )
+            from _quality_study import EXTRA_TREES, RANKS, ROTF_ARMS, UNIFORM_CASE
+        if extra:
+            expected = {EXTRA_TREES}
+        elif rotf:
+            expected = set(ROTF_ARMS)
+        elif sampling:
+            expected = {UNIFORM_CASE}
+        else:
+            expected = set(RANKS)
         if (
             experiment.task != "stc-comparison"
             or experiment.resamples != (0,)
