@@ -1,6 +1,7 @@
 """Verify identical pooling inputs across the quality study."""
 
 import numpy as np
+import pytest
 from numpy.testing import assert_array_equal
 
 from tsml_eval._wip.shapelet_transform._quality_study import RANKS
@@ -9,6 +10,52 @@ from tsml_eval._wip.shapelet_transform._shapelet_quality import (
     _shapelet_quality,
 )
 from tsml_eval._wip.shapelet_transform.pooling import PoolingTransform
+
+
+def test_binary_f_resamples(tmp_path, monkeypatch):
+    """Use the split ID for the partition, transform, forest and output."""
+    import json
+
+    from tsml_eval._wip.shapelet_transform import compare, confirmation
+
+    X = np.random.default_rng(31).normal(size=(24, 2, 34))
+    y = np.arange(24) % 2
+    monkeypatch.setattr(
+        compare,
+        "load_experiment_data",
+        lambda data, ds, r, pre: (X[:16], y[:16], X[16:], y[16:], bool(r)),
+    )
+    monkeypatch.setattr(
+        confirmation,
+        "run_step",
+        lambda *a, seed: confirmation._step_worker(*a, draws=107, trees=3, seed=seed),
+    )
+    name = "STC-Rank-BinaryF"
+    for r in (0, 1, 29):
+        compare.compare(".", tmp_path, "Tiny", r, rank=name)
+        lines = (
+            (tmp_path / name / "Predictions" / "Tiny" / f"testResample{r}.csv")
+            .read_text()
+            .splitlines()
+        )
+        assert int(lines[0].split(",")[3]) == r
+        meta = json.loads(lines[1])
+        assert meta["seed"] == r
+        a, b, c, d = X[:16], y[:16], X[16:], y[16:]
+        if r:
+            a, b, c, d = compare.stratified_resample_data(a, b, c, d, random_state=r)
+        prob, ref = compare.evaluate(
+            name, a, b, c, seed=r, draws=107, trees=3, stc_steps=True
+        )
+        assert meta["proposal_sha256"] == ref["proposal_sha256"]
+        assert meta["thresholds_sha256"] == ref["thresholds_sha256"]
+        assert_array_equal([float(line.split(",")[0]) for line in lines[3:]], d)
+        assert_array_equal(
+            [float(line.split(",")[1]) for line in lines[3:]], prob.argmax(1)
+        )
+    for rank, r in ((name, 30), ("STC-Rank-IG", 1)):
+        with pytest.raises(ValueError, match="Only STC-Rank"):
+            compare.compare(".", tmp_path, "Tiny", r, rank=rank)
 
 
 def test_rank_replay():

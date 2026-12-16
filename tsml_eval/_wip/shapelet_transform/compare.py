@@ -380,7 +380,8 @@ def compare(
     if rank is not None:
         if (
             rank not in RANKS
-            or resample
+            or resample not in range(30)
+            or (resample != 0 and rank != "STC-Rank-BinaryF")
             or any(step_studies)
             or quality
             or matched_width
@@ -388,7 +389,7 @@ def compare(
             or confirm_dilation
             or multiverse
         ):
-            raise ValueError("Pooled ranking uses resample 0 only")
+            raise ValueError("Only STC-Rank-BinaryF supports resamples 1-29")
         variants = (rank,)
     if multiverse:
         if resample != 0 or quality or matched_width or dilation or confirm_dilation:
@@ -452,7 +453,11 @@ def compare(
 
             metadata["imputed_train"] = _interpolate_missing(X_train)
             metadata["imputed_test"] = _interpolate_missing(X_test)
-            if stc_mixed:
+            if rank is not None:
+                outputs = {
+                    rank: run_step(rank, X_train, y_train, X_test, seed=resample)
+                }
+            elif stc_mixed:
                 with tempfile.TemporaryDirectory() as cache:
                     outputs = {
                         name: run_step(name, X_train, y_train, X_test, cache_dir=cache)

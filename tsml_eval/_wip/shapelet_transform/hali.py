@@ -36,6 +36,16 @@ RESAMPLES = {
 
 def paired_module(experiment):
     """Use the controller's STC job arguments for the three-way comparison."""
+    if experiment.name in ("stc-binaryf-ucr-r0-29", "stc-binaryf-mv-r0-29"):
+        if (
+            experiment.task != "stc-comparison"
+            or experiment.resamples != tuple(range(30))
+            or experiment.extra_args
+            or experiment.n_jobs != 1
+            or [e.name for e in experiment.estimators] != ["STC-Rank-BinaryF"]
+        ):
+            raise ValueError("Unexpected Binary F resampling experiment")
+        return "tsml_eval._wip.shapelet_transform.compare"
     if experiment.name in ("stc-rank-ucr-r0", "stc-rank-mv-r0"):
         if __package__:
             from ._quality_study import RANKS

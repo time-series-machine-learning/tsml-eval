@@ -179,7 +179,7 @@ def run_isolated(name, X, y, test, seed, *, draws=10000, width=1000):
         return executor.submit(_worker, name, X, y, test, seed, draws, width).result()
 
 
-def _step_worker(name, X, y, test, draws, trees, cache_dir=None):
+def _step_worker(name, X, y, test, draws, trees, cache_dir=None, seed=0):
     from tsml_eval._wip.shapelet_transform.compare import evaluate
 
     # BatchShapeletTransform acquires aeon's non-reentrant Numba lock itself.
@@ -199,16 +199,17 @@ def _step_worker(name, X, y, test, draws, trees, cache_dir=None):
             trees=trees,
             stc_steps=True,
             cache_dir=cache_dir,
+            seed=seed,
         )
         stats["padded_test_cases"] = padded
         return probs, stats
 
 
-def run_step(name, X, y, test, *, draws=10000, trees=200, cache_dir=None):
-    """Measure each structured STC in its own warmed process on split zero."""
+def run_step(name, X, y, test, *, draws=10000, trees=200, cache_dir=None, seed=0):
+    """Measure each structured STC in its own warmed process with the split seed."""
     with ProcessPoolExecutor(
         max_workers=1, mp_context=multiprocessing.get_context("spawn")
     ) as executor:
         return executor.submit(
-            _step_worker, name, X, y, test, draws, trees, cache_dir
+            _step_worker, name, X, y, test, draws, trees, cache_dir, seed
         ).result()
