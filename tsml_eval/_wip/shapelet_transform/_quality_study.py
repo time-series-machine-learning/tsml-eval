@@ -146,3 +146,5 @@ SELECTORS = {
     "Batch-Random": ("random", False),
     "Batch-IG-NoSource": ("information_gain", True),
 }
+
+RANKS = {name.replace("Batch-", "STC-Rank-"): spec for name, spec in SELECTORS.items()}

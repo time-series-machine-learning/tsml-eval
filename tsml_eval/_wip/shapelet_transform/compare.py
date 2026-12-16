@@ -33,6 +33,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     MIXED_ARMS,
     OCCURRENCE_ARMS,
     POOL_ARMS,
+    RANKS,
     SELECTORS,
     STEP_ARMS,
     WIDTH_ARMS,
@@ -100,7 +101,7 @@ def evaluate(
     """
     options = {}
     adaptive = name in ADAPTIVE_ARMS[1::2]
-    pooling = name in POOL_ARMS or name in CALIB_ARMS
+    pooling = name in POOL_ARMS or name in CALIB_ARMS or name in RANKS
     overlap = name in OCCURRENCE_ARMS or adaptive or pooling
     occurrence = name in OCCURRENCE_ARMS[1:] or name == ADAPTIVE_ARMS[3]
     if stc_steps:
@@ -343,6 +344,7 @@ def compare(
     stc_adaptive=False,
     stc_pool=False,
     stc_calib=False,
+    rank=None,
 ):
     """Use the standard tsml-eval split and seed once for all variants."""
     results = Path(results)
@@ -375,6 +377,19 @@ def compare(
             variants = POOL_ARMS
         if stc_calib:
             variants = CALIB_ARMS
+    if rank is not None:
+        if (
+            rank not in RANKS
+            or resample
+            or any(step_studies)
+            or quality
+            or matched_width
+            or dilation
+            or confirm_dilation
+            or multiverse
+        ):
+            raise ValueError("Pooled ranking uses resample 0 only")
+        variants = (rank,)
     if multiverse:
         if resample != 0 or quality or matched_width or dilation or confirm_dilation:
             raise ValueError("Multiverse uses resample 0 only")
@@ -432,7 +447,7 @@ def compare(
     with threadpool_limits(limits=1):
         # Compile and load caches on disjoint data before measuring any variant.
         warm = np.random.default_rng(1).normal(size=(16, 1, 24))
-        if any(step_studies):
+        if any(step_studies) or rank is not None:
             from tsml_eval._wip.shapelet_transform.confirmation import run_step
 
             metadata["imputed_train"] = _interpolate_missing(X_train)
@@ -523,7 +538,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data")
     parser.add_argument("results")
-    parser.add_argument("estimator", choices=["STC"])
+    parser.add_argument("estimator", choices=["STC", *RANKS])
     parser.add_argument("dataset")
     parser.add_argument("resample", type=int, choices=range(30))
     study = parser.add_mutually_exclusive_group()
@@ -555,4 +570,5 @@ if __name__ == "__main__":
         stc_adaptive=args.stc_adaptive,
         stc_pool=args.stc_pool,
         stc_calib=args.stc_calib,
+        rank=args.estimator if args.estimator in RANKS else None,
     )

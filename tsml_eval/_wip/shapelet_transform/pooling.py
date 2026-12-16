@@ -8,12 +8,13 @@ from numba import njit
 
 from ._batch_shapelet_transform import BatchShapeletTransform, _template
 from ._fixed_shapelet_transform import _window_moments
-from ._quality_study import CALIB_DESIGNS, CALIB_RULES, POOL_DESIGNS
+from ._quality_study import CALIB_DESIGNS, CALIB_RULES, POOL_DESIGNS, RANKS
 from ._shapelet_distance import _channel
-from ._shapelet_quality import _INFORMATION_GAIN, _shapelet_quality
+from ._shapelet_quality import QUALITY_MEASURES, _shapelet_quality
 from .occurrence import _distances, augment
 
 _DESIGNS = {**POOL_DESIGNS, **CALIB_DESIGNS}
+_DESIGNS.update({name: ("dot", "ppv", "best_score") for name in RANKS})
 
 
 @njit(cache=True, inline="always")
@@ -131,6 +132,9 @@ def _score(
     ppv_wins,
     global_raw,
     energy_raw,
+    measure,
+    exclude_source,
+    priorities,
 ):
     maxima = np.empty(len(y))
     ppv = np.empty(len(y))
@@ -157,12 +161,19 @@ def _score(
                     maxima[r], ppv[r] = _pool(x, t, stride, norm, corrected, cutoff)
         cutoffs[slot] = cutoff
         # Scan high responses first to match the ED split order for corrected max.
-        gain = _shapelet_quality(-maxima, y, y[case], counts, klog, _INFORMATION_GAIN)
-        ppv_gain = (
-            _shapelet_quality(-ppv, y, y[case], counts, klog, _INFORMATION_GAIN)
-            if both
-            else 0.0
-        )
+        exclude = case if exclude_source else -1
+        if measure == -1:
+            gain = priorities[i]
+            ppv_gain = 0.0
+        else:
+            gain = _shapelet_quality(
+                -maxima, y, y[case], counts, klog, measure, exclude
+            )
+            ppv_gain = (
+                _shapelet_quality(-ppv, y, y[case], counts, klog, measure, exclude)
+                if both
+                else 0.0
+            )
         ppv_wins[slot] = ppv_gain > gain
         scores[slot] = max(gain, ppv_gain)
         if len(cache):
@@ -224,6 +235,8 @@ class _PoolState:
     def __init__(self, name, draws, seed):
         self.response, self.feature, self.ranking = _DESIGNS[name]
         self.rule = CALIB_RULES.get(name, "single")
+        self.measure, self.exclude = RANKS.get(name, ("information_gain", False))
+        self.priorities = 1.0 - np.random.default_rng([seed, 4]).random(draws)
         self.distance = self.response == "distance"
         self.corrected = self.response == "corrected"
         self.draws = draws
@@ -278,12 +291,15 @@ class _PoolState:
             self.refs[indices],
             self.u[indices],
             self.corrected,
-            self.ranking == "best_ig",
+            self.ranking in ("best_ig", "best_score"),
             self.cutoffs,
             self.ppv,
             self.wins,
             self.rule == "global",
             self.rule == "energy",
+            QUALITY_MEASURES.get(self.measure, -1),
+            self.exclude,
+            self.priorities[indices],
         )
         self.thresholds.update(self.cutoffs[slots])
         self.norm_thresholds.update(self.cutoffs[slots[flags[slots]]])
@@ -307,6 +323,8 @@ class _PoolState:
         model.cutoffs_ = self.cutoffs[columns]
         model.ppv_wins_ = self.wins[columns]
         model.pool_stats_ = dict(
+            quality_measure=self.measure,
+            exclude_source=self.exclude,
             raw_ppv_rule=self.rule,
             norm_cutoffs_sha256=self.norm_thresholds.hexdigest(),
             response=self.response,
