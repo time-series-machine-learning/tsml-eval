@@ -153,3 +153,9 @@ RANKS = {name.replace("Batch-", "STC-Rank-"): spec for name, spec in SELECTORS.i
 UNIFORM_CASE = "STC-BinaryF-Uniform1000"
 CYCLIC_CASE = "STC-BinaryF-Cyclic1000"
 SAMPLING_ARMS = (UNIFORM_CASE, CYCLIC_CASE)
+
+# Reuse the original Binary F transform, changing only the PCA case sampler.
+CASE_ROTF = "STC-BinaryF-CaseRotF"
+MATCHED_ROTF = "STC-BinaryF-MatchedRotF"
+SOURCE_ROTF = "STC-BinaryF-SourceRotF"
+ROTF_ARMS = (CASE_ROTF, MATCHED_ROTF, SOURCE_ROTF)

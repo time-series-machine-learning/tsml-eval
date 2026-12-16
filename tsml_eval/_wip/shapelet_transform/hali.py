@@ -51,18 +51,21 @@ def paired_module(experiment):
             raise ValueError("Unexpected Binary F resampling experiment")
         return "tsml_eval._wip.shapelet_transform.compare"
     sampling = experiment.name in ("stc-uniform-ucr-r0", "stc-uniform-mv-r0")
-    if sampling or experiment.name in ("stc-rank-ucr-r0", "stc-rank-mv-r0"):
+    rotf = experiment.name in ("stc-caserotf-ucr-r0", "stc-caserotf-mv-r0")
+    if rotf or sampling or experiment.name in ("stc-rank-ucr-r0", "stc-rank-mv-r0"):
         if __package__:
-            from ._quality_study import RANKS, UNIFORM_CASE
+            from ._quality_study import RANKS, ROTF_ARMS, UNIFORM_CASE
         else:
-            from _quality_study import RANKS, UNIFORM_CASE
+            from _quality_study import RANKS, ROTF_ARMS, UNIFORM_CASE
+        expected = (
+            set(ROTF_ARMS) if rotf else {UNIFORM_CASE} if sampling else set(RANKS)
+        )
         if (
             experiment.task != "stc-comparison"
             or experiment.resamples != (0,)
             or experiment.extra_args
             or experiment.n_jobs != 1
-            or {e.name for e in experiment.estimators}
-            != ({UNIFORM_CASE} if sampling else set(RANKS))
+            or {e.name for e in experiment.estimators} != expected
         ):
             raise ValueError("Unexpected ranking experiment")
         return "tsml_eval._wip.shapelet_transform.compare"

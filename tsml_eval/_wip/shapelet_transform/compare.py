@@ -30,6 +30,10 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     DILATION_DESIGNS,
     ADAPTIVE_ARMS,
     CALIB_ARMS,
+    CASE_ROTF,
+    MATCHED_ROTF,
+    ROTF_ARMS,
+    SOURCE_ROTF,
     MIXED_ARMS,
     OCCURRENCE_ARMS,
     POOL_ARMS,
@@ -103,6 +107,22 @@ def evaluate(
     editing aeon. _clone_estimator reproduces STC's derived Rotation Forest seed.
     """
     options = {}
+    forest_type = RotationForestClassifier
+    rotf_arm = name if name in ROTF_ARMS else None
+    if rotf_arm:
+        from tsml_eval._wip.shapelet_transform._case_rotation_forest import (
+            CaseRotationForestClassifier,
+            MatchedRotationForestClassifier,
+            SourceRotationForestClassifier,
+        )
+
+        name = "STC-Rank-BinaryF"
+        forest_type = {
+            CASE_ROTF: CaseRotationForestClassifier,
+            MATCHED_ROTF: MatchedRotationForestClassifier,
+            SOURCE_ROTF: SourceRotationForestClassifier,
+        }[rotf_arm]
+        options.update(pca_sampling=forest_type.__name__, training_cases=len(y_train))
     adaptive = name in ADAPTIVE_ARMS[1::2]
     pooling = (
         name in POOL_ARMS
@@ -159,7 +179,7 @@ def evaluate(
             max_shapelets=width,
             **options,
         )
-    forest = _clone_estimator(RotationForestClassifier(n_estimators=trees), seed)
+    forest = _clone_estimator(forest_type(n_estimators=trees), seed)
     forest.n_jobs = 1
     if overlap:
         from tsml_eval._wip.shapelet_transform.occurrence import (
@@ -182,7 +202,11 @@ def evaluate(
     if train.ndim != 2 or not train.shape[1]:
         raise ValueError(f"{name} retained no features, cannot fit Rotation Forest")
     train = np.nan_to_num(train, copy=False, nan=-1, posinf=-1, neginf=-1)
-    if train_estimate:
+    if rotf_arm == SOURCE_ROTF:
+        # PoolingTransform emits all MAX columns followed by all PPV columns.
+        labels = np.tile([s[5] for s in transform.shapelets], 2)
+        forest.fit(train, y_train, feature_classes=labels)
+    elif train_estimate:
         options["oob_probabilities"] = forest.fit_predict_proba(train, y_train)
     else:
         forest.fit(train, y_train)
@@ -430,7 +454,7 @@ def compare(
             variants = CALIB_ARMS
     if rank is not None:
         if (
-            (rank not in RANKS and rank != UNIFORM_CASE)
+            (rank not in RANKS and rank not in (UNIFORM_CASE, *ROTF_ARMS))
             or resample not in range(30)
             or (resample != 0 and rank != "STC-Rank-BinaryF")
             or any(step_studies)
@@ -615,7 +639,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data")
     parser.add_argument("results")
-    parser.add_argument("estimator", choices=["STC", *RANKS, UNIFORM_CASE])
+    parser.add_argument("estimator", choices=["STC", *RANKS, UNIFORM_CASE, *ROTF_ARMS])
     parser.add_argument("dataset")
     parser.add_argument("resample", type=int, choices=range(30))
     study = parser.add_mutually_exclusive_group()
