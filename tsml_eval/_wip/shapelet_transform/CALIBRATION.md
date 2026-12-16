@@ -56,3 +56,31 @@ run `python hali.py start hali_calib_ucr.toml` and
 Report with `python -m tsml_eval._wip.shapelet_transform.analyse ROOT LIST --stc-calib`
 from the repository root. Use `~/Results/STC/Calib-UCR-r0` and the original
 142 list, or `~/Results/STC/Calib-Multiverse-r0` and the 48-dataset list.
+
+## Resample 0 submitted on 16 December 2026
+
+Pinned tsml-eval `ae79e981` with aeon `276368489`.
+
+| Collection | Jobs | First supervisor |
+| --- | --- | --- |
+| Multiverse 48 | 5429055–5429102 | 5429103 |
+| UCR 129 | 5429105–5429233 | 5429234 |
+
+For backfill, 151 pending jobs received shorter minimum time requests.
+Each exceeded 36 times the earlier occurrence count runtime plus 20 minutes.
+The minima were one hour for 73 jobs, two for 37, four for 38 and eight
+for three. The other 26 kept the defaults. Slurm may reduce the seven-day
+upper limit at dispatch.
+
+On the local InsectEPGSmallTrain pilot the 99 raw templates selected by
+maximum IG gave the following percentages across 249 test cases.
+
+| Raw PPV | Zero | One | Constant columns |
+| --- | ---: | ---: | ---: |
+| Single | 82.75% | 4.69% | 0 |
+| Global | 85.66% | 0.52% | 0 |
+| Energy | 72.09% | 6.37% | 0 |
+
+All six classifiers correctly classified every case in this pilot.
+When PPV also contributed to selection, the raw template counts were
+98 for Single, 98 for Global and 145 for Energy, out of 168.
