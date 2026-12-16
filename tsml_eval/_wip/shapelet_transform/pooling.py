@@ -1,0 +1,300 @@
+"""Compare dilated distance and convolution pooling under fixed STC sampling."""
+
+import hashlib
+
+import numpy as np
+from aeon.utils.numba.general import AEON_NUMBA_STD_THRESHOLD
+from numba import njit
+
+from ._batch_shapelet_transform import BatchShapeletTransform, _template
+from ._fixed_shapelet_transform import _window_moments
+from ._quality_study import POOL_DESIGNS
+from ._shapelet_distance import _channel
+from ._shapelet_quality import _INFORMATION_GAIN, _shapelet_quality
+from .occurrence import _distances, augment
+
+
+@njit(cache=True, inline="always")
+def _response(x, start, t, stride, norm, corrected):
+    """Compute the dot product, optionally subtracting half the window energy."""
+    origin, mean, scale = 0.0, 0.0, 1.0
+    if norm:
+        origin, _, _, mean, std = _window_moments(x[start::stride], 0, len(t))
+        scale = 1.0 / std if std > AEON_NUMBA_STD_THRESHOLD else 0.0
+    value = 0.0
+    for j in range(len(t)):
+        v = (x[start + j * stride] - origin - mean) * scale
+        value += v * (t[j] - 0.5 * v) if corrected else v * t[j]
+    return value
+
+
+@njit(cache=True)
+def _pool(x, t, stride, norm, corrected, cutoff):
+    """Compute both features in one pass, including negative maxima."""
+    n = len(x) - (len(t) - 1) * stride
+    if n <= 0:
+        raise ValueError("Query shorter than the dilated shapelet span")
+    best = -np.inf
+    hits = 0
+    for start in range(n):
+        value = _response(x, start, t, stride, norm, corrected)
+        best = max(best, value)
+        hits += value > cutoff
+    return best, hits / n
+
+
+@njit(cache=True)
+def _cutoff(x, t, stride, norm, corrected, u):
+    n = len(x) - (len(t) - 1) * stride
+    responses = np.empty(n)
+    for start in range(n):
+        responses[start] = _response(x, start, t, stride, norm, corrected)
+    # Reverse the interpolation direction to pair with the ED lower tail.
+    low, high = np.percentile(responses, (90.0, 95.0))
+    return high + u * (low - high)
+
+
+@njit(cache=True)
+def _score(
+    values,
+    offsets,
+    channels,
+    candidates,
+    ids,
+    y,
+    counts,
+    klog,
+    scores,
+    cache,
+    strides,
+    flags,
+    refs,
+    fractions,
+    corrected,
+    both,
+    cutoffs,
+    proportions,
+    ppv_wins,
+):
+    maxima = np.empty(len(y))
+    ppv = np.empty(len(y))
+    for i, slot in enumerate(ids):
+        case, length, pos, ch = candidates[slot]
+        stride = strides[slot]
+        norm = flags[slot]
+        t, _ = _template(
+            _channel(values, offsets, channels, case, ch), pos, length, stride, norm
+        )
+        ref = _channel(values, offsets, channels, refs[i], ch)
+        cutoff = _cutoff(ref, t, stride, norm, corrected, fractions[i])
+        cutoffs[slot] = cutoff
+        for r in range(len(y)):
+            x = _channel(values, offsets, channels, r, ch)
+            maxima[r], ppv[r] = _pool(x, t, stride, norm, corrected, cutoff)
+        # Scan high responses first to match the ED split order for corrected max.
+        gain = _shapelet_quality(-maxima, y, y[case], counts, klog, _INFORMATION_GAIN)
+        ppv_gain = (
+            _shapelet_quality(-ppv, y, y[case], counts, klog, _INFORMATION_GAIN)
+            if both
+            else 0.0
+        )
+        ppv_wins[slot] = ppv_gain > gain
+        scores[slot] = max(gain, ppv_gain)
+        if len(cache):
+            cache[slot] = maxima
+            proportions[slot] = ppv
+
+
+@njit(cache=True)
+def _predict(
+    values,
+    offsets,
+    channels,
+    dims,
+    templates,
+    bounds,
+    strides,
+    flags,
+    corrected,
+    cutoffs,
+):
+    width = len(dims)
+    out = np.empty((len(offsets) - 1, 2 * width))
+    for r in range(len(out)):
+        for j in range(width):
+            t = templates[bounds[j] : bounds[j + 1]]
+            x = _channel(values, offsets, channels, r, dims[j])
+            out[r, j], out[r, width + j] = _pool(
+                x, t, strides[j], flags[j], corrected, cutoffs[j]
+            )
+    return out
+
+
+def _calibration(y, draws, seed):
+    """Pair by draw ID even if a change to ranking reorders the survivors."""
+    rng = np.random.default_rng([seed, 3])
+    source = np.arange(draws) % len(y)
+    refs = source.copy()
+    for label in np.unique(y):
+        group = np.flatnonzero(y == label)
+        if len(group) > 1:
+            ids = np.flatnonzero(y[source] == label)
+            # A uniform, nonzero cyclic shift samples any other class member.
+            pos = np.searchsorted(group, source[ids])
+            refs[ids] = group[
+                (pos + rng.integers(1, len(group), len(ids))) % len(group)
+            ]
+    return refs, rng.random(draws)
+
+
+class _PoolState:
+    """Per-fit storage indexed by the batch transform's reusable slots."""
+
+    def __init__(self, name, draws, seed):
+        self.response, self.feature, self.ranking = POOL_DESIGNS[name]
+        self.distance = self.response == "distance"
+        self.corrected = self.response == "corrected"
+        self.draws = draws
+        self.seed = seed
+
+    def allocate(self, capacity, cache_rows, y):
+        self.refs, self.u = _calibration(y, self.draws, self.seed)
+        self.ids = np.empty(capacity, dtype=np.int64)
+        self.cutoffs = np.empty(capacity)
+        self.wins = np.zeros(capacity, dtype=bool)
+        self.n_wins = 0
+        self.calibration = hashlib.sha256(self.refs)
+        self.calibration.update(self.u)
+        self.thresholds = hashlib.sha256()
+        if not self.distance:
+            self.ppv = np.empty((cache_rows, len(y)))
+
+    def record(self, first, slots, flags):
+        self.ids[slots] = np.arange(first, first + len(slots))
+        self.calibration.update(flags[slots])
+
+    def score(
+        self,
+        values,
+        offsets,
+        channels,
+        candidates,
+        slots,
+        y,
+        counts,
+        klog,
+        scores,
+        cache,
+        strides,
+        flags,
+    ):
+        indices = self.ids[slots]
+        _score(
+            values,
+            offsets,
+            channels,
+            candidates,
+            slots,
+            y,
+            counts,
+            klog,
+            scores,
+            cache,
+            strides,
+            flags,
+            self.refs[indices],
+            self.u[indices],
+            self.corrected,
+            self.ranking == "best_ig",
+            self.cutoffs,
+            self.ppv,
+            self.wins,
+        )
+        self.thresholds.update(self.cutoffs[slots])
+        self.n_wins += int(self.wins[slots].sum())
+
+    def finish(self, model, X, columns):
+        model.draw_ids_ = self.ids[columns]
+        if self.distance:
+            scratch = np.empty(model.max_n_timepoints_)
+            for j, slot in enumerate(columns):
+                draw = self.ids[slot]
+                shape = model.shapelets[j]
+                ref = X[self.refs[draw]][shape[3]]
+                n = _distances(
+                    ref, shape[-1], model.dilations_[j], model.normalise_[j], scratch
+                )
+                low, high = np.percentile(scratch[:n], [5, 10])
+                self.cutoffs[slot] = low + self.u[draw] * (high - low)
+        elif len(self.ppv):
+            self.training_ppv = self.ppv[columns].T
+        model.cutoffs_ = self.cutoffs[columns]
+        model.ppv_wins_ = self.wins[columns]
+        model.pool_stats_ = dict(
+            response=self.response,
+            occurrence=self.feature,
+            ranking=self.ranking,
+            calibration_sha256=self.calibration.hexdigest(),
+            candidate_cutoffs_sha256=None
+            if self.distance
+            else self.thresholds.hexdigest(),
+            thresholds_sha256=hashlib.sha256(model.cutoffs_).hexdigest(),
+            ppv_wins=self.n_wins,
+            ppv_wins_retained=int(model.ppv_wins_.sum()),
+        )
+
+
+class PoolingTransform(BatchShapeletTransform):
+    """Single-worker pooling study with the original mixed candidate stream."""
+
+    def __init__(
+        self,
+        design,
+        points=11,
+        n_shapelet_samples=10000,
+        max_shapelets=None,
+        random_state=0,
+    ):
+        self.design = design
+        self.points = points
+        super().__init__(
+            n_shapelet_samples=n_shapelet_samples,
+            max_shapelets=max_shapelets,
+            min_shapelet_length=points,
+            max_shapelet_length=points,
+            remove_self_similar=False,
+            use_dilation=True,
+            proba_normalisation=0.8,
+            random_state=random_state,
+        )
+
+    def _fit_shapelets(self, X, y, cache_distance_vectors):
+        state = _PoolState(self.design, self.n_shapelet_samples, self.random_state)
+        first = super()._fit_shapelets(X, y, cache_distance_vectors, pool=state)
+        if cache_distance_vectors:
+            if state.distance:
+                return augment(
+                    self, X, first, self.cutoffs_, ppv=state.feature == "ppv"
+                )
+            return np.column_stack((first, state.training_ppv))
+        return None
+
+    def _transform(self, X, y=None):
+        response, feature, _ = POOL_DESIGNS[self.design]
+        if response == "distance":
+            return augment(
+                self, X, super()._transform(X), self.cutoffs_, ppv=feature == "ppv"
+            )
+        values, offsets = self._pack_collection(X)
+        return _predict(
+            values,
+            offsets,
+            self.n_channels_,
+            self._transform_channels,
+            self._transform_values,
+            self._transform_offsets,
+            self.dilations_,
+            self.normalise_,
+            response == "corrected",
+            self.cutoffs_,
+        )

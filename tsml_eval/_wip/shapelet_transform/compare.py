@@ -31,10 +31,12 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     ADAPTIVE_ARMS,
     MIXED_ARMS,
     OCCURRENCE_ARMS,
+    POOL_ARMS,
     SELECTORS,
     STEP_ARMS,
     WIDTH_ARMS,
     check_adaptive_pairing,
+    check_pool_pairing,
 )
 from tsml_eval._wip.shapelet_transform.width_compare import evaluate_width
 from tsml_eval.utils.datasets import load_experiment_data
@@ -68,7 +70,8 @@ def evaluate(
     """
     options = {}
     adaptive = name in ADAPTIVE_ARMS[1::2]
-    overlap = name in OCCURRENCE_ARMS or adaptive
+    pooling = name in POOL_ARMS
+    overlap = name in OCCURRENCE_ARMS or adaptive or pooling
     occurrence = name in OCCURRENCE_ARMS[1:] or name == ADAPTIVE_ARMS[3]
     if stc_steps:
         import psutil
@@ -98,14 +101,25 @@ def evaluate(
         cls = BatchShapeletTransform
     else:
         cls = TRANSFORMS[name]
-    transform = cls(
-        n_shapelet_samples=draws,
-        batch_size=100,
-        n_jobs=1,
-        random_state=seed,
-        max_shapelets=width,
-        **options,
-    )
+    if pooling:
+        from tsml_eval._wip.shapelet_transform.pooling import PoolingTransform
+
+        transform = PoolingTransform(
+            name,
+            points=k,
+            n_shapelet_samples=draws,
+            max_shapelets=width,
+            random_state=seed,
+        )
+    else:
+        transform = cls(
+            n_shapelet_samples=draws,
+            batch_size=100,
+            n_jobs=1,
+            random_state=seed,
+            max_shapelets=width,
+            **options,
+        )
     forest = _clone_estimator(RotationForestClassifier(n_estimators=trees), seed)
     forest.n_jobs = 1
     if overlap:
@@ -175,6 +189,8 @@ def evaluate(
                     for case in split
                 ),
             )
+            if pooling:
+                options.update(transform.pool_stats_)
             if occurrence:
                 options.update(
                     thresholds_sha256=hashlib.sha256(cutoffs.tobytes()).hexdigest(),
@@ -293,11 +309,12 @@ def compare(
     stc_mixed=False,
     stc_occurrence=False,
     stc_adaptive=False,
+    stc_pool=False,
 ):
     """Use the standard tsml-eval split and seed once for all variants."""
     results = Path(results)
     variants = SELECTORS if quality else TRANSFORMS
-    step_studies = (stc_steps, stc_mixed, stc_occurrence, stc_adaptive)
+    step_studies = (stc_steps, stc_mixed, stc_occurrence, stc_adaptive, stc_pool)
     if any(step_studies):
         if (
             resample
@@ -314,6 +331,8 @@ def compare(
             variants = OCCURRENCE_ARMS
         if stc_adaptive:
             variants = ADAPTIVE_ARMS
+        if stc_pool:
+            variants = POOL_ARMS
     if multiverse:
         if resample != 0 or quality or matched_width or dilation or confirm_dilation:
             raise ValueError("Multiverse uses resample 0 only")
@@ -394,6 +413,8 @@ def compare(
                 outputs = {
                     name: run_step(name, X_train, y_train, X_test) for name in order
                 }
+                if stc_pool:
+                    check_pool_pairing({name: outputs[name][1] for name in variants})
                 if stc_adaptive:
                     check_adaptive_pairing(
                         {name: outputs[name][1] for name in variants}
@@ -471,6 +492,7 @@ if __name__ == "__main__":
     study.add_argument("--stc-mixed", action="store_true")
     study.add_argument("--stc-occurrence", action="store_true")
     study.add_argument("--stc-adaptive", action="store_true")
+    study.add_argument("--stc-pool", action="store_true")
     args = parser.parse_args()
     compare(
         args.data,
@@ -486,4 +508,5 @@ if __name__ == "__main__":
         stc_mixed=args.stc_mixed,
         stc_occurrence=args.stc_occurrence,
         stc_adaptive=args.stc_adaptive,
+        stc_pool=args.stc_pool,
     )

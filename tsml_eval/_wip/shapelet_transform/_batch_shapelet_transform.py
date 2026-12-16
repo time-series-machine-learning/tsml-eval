@@ -171,7 +171,7 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         ):
             raise ValueError("execution_batch_size must be a positive integer or None")
 
-    def _fit_shapelets(self, X, y, cache_distance_vectors):
+    def _fit_shapelets(self, X, y, cache_distance_vectors, *, pool=None):
         random = self.quality_measure == "random"
         if not random and self.quality_measure not in QUALITY_MEASURES:
             raise ValueError(
@@ -225,6 +225,8 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         scores = np.empty(capacity)
         cache_rows = capacity if cache_distance_vectors and not random else 0
         cache = np.empty((cache_rows, len(y)))
+        if pool is not None:
+            pool.allocate(capacity, cache_rows, y)
         kept = 0
         self.n_shapelet_samples_ = 0
         with _numba_threads(self._n_jobs):
@@ -269,6 +271,7 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
                     strides,
                     shortest,
                     self.use_dilation,
+                    pool,
                     normalise,
                     ties,
                 )
@@ -327,6 +330,8 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         self.dilations_ = strides[columns]
         self.normalise_ = normalise[columns]
         self._build_transform_inputs()
+        if pool is not None:
+            pool.finish(self, X, columns)
         if self.verbose:
             self._log(
                 f"Finished fit: extracted={self.n_shapelet_samples_}, "
@@ -576,6 +581,7 @@ def _evaluate_batch(
     strides,
     shortest,
     use_dilation,
+    pool,
     normalise,
     ties,
 ):
@@ -586,7 +592,24 @@ def _evaluate_batch(
     )
     if use_dilation:
         _dilate(offsets, n_channels, shortest, draws, candidates, ids, strides)
-    if measure == _RANDOM:
+    if pool is not None:
+        pool.record(first, ids, normalise)
+    if pool is not None and not pool.distance:
+        pool.score(
+            values,
+            offsets,
+            n_channels,
+            candidates,
+            ids,
+            y,
+            counts,
+            klog,
+            scores,
+            cache,
+            strides,
+            normalise,
+        )
+    elif measure == _RANDOM:
         scores[ids] = draws[:, 3]
     else:
         for tie_output in (None, ties) if ties is not None else (None,):

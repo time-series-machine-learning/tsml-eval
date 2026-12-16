@@ -16,10 +16,12 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     DILATION_ARMS,
     MIXED_ARMS,
     OCCURRENCE_ARMS,
+    POOL_ARMS,
     SELECTORS,
     STEP_ARMS,
     WIDTH_ARMS,
     check_adaptive_pairing,
+    check_pool_pairing,
 )
 
 NAMES = ("STC", "STC-Fixed", "STC-Batch")
@@ -33,8 +35,10 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
     mixed = tuple(names) == MIXED_ARMS
     occurrence = tuple(names) == OCCURRENCE_ARMS
     adaptive = tuple(names) == ADAPTIVE_ARMS
+    pooling = tuple(names) == POOL_ARMS
+    pool_metadata = {}
     adaptive_metadata = {}
-    fixed_length = mixed or occurrence or adaptive
+    fixed_length = mixed or occurrence or adaptive or pooling
     threshold_digest = None
     count_predictions = None
     matched_counts = None
@@ -107,6 +111,10 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 raise ValueError(f"Inconsistent structured STC step in {path}")
             for key in ("series_length", "n_channels", "padded_test_cases"):
                 run[key] = meta[key]
+        if pooling:
+            for key in ("imputed_train", "imputed_test", "variable_length"):
+                run[key] = meta[key]
+            pool_metadata[name] = meta
         if adaptive:
             for key in (
                 "imputed_train",
@@ -252,6 +260,23 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                     np.count_nonzero(count_predictions != r.predictions)
                 )
                 rows[-1]["test_cases"] = len(labels)
+        if pooling:
+            for key in (
+                "response",
+                "occurrence",
+                "ranking",
+                "ppv_wins",
+                "ppv_wins_retained",
+                "raw_candidates",
+                "raw_retained",
+                "templates",
+                "dictionary_sha256",
+                "proposal_sha256",
+                "calibration_sha256",
+                "thresholds_sha256",
+                "candidate_cutoffs_sha256",
+            ):
+                rows[-1][key] = meta[key]
         if adaptive:
             for key in (
                 "raw_candidates",
@@ -291,6 +316,8 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 rows[-1][key] = meta[key]
             rows[-1]["padded_test_cases"] = meta.get("padded_test_cases", 0)
             rows[-1]["n_channels"] = meta.get("n_channels", 1)
+    if pooling:
+        check_pool_pairing(pool_metadata)
     if adaptive:
         check_adaptive_pairing(adaptive_metadata)
     return rows
@@ -304,6 +331,7 @@ def summarise(
     stc_mixed=False,
     stc_occurrence=False,
     stc_adaptive=False,
+    stc_pool=False,
 ):
     """Positive deltas and speedups above one favour the candidate."""
     results = []
@@ -315,7 +343,11 @@ def summarise(
         names = OCCURRENCE_ARMS
     if stc_adaptive:
         names = ADAPTIVE_ARMS
+    if stc_pool:
+        names = POOL_ARMS
     if set(accuracy.columns) != set(names) or accuracy.isna().any().any():
+        if stc_pool:
+            raise ValueError("Every dataset needs five results")
         raise ValueError(
             "Every dataset needs all six results"
             if quality
@@ -335,6 +367,10 @@ def summarise(
         contrasts = [(names[0], names[1]), (names[1], names[2])]
     if stc_adaptive:
         contrasts = [(names[0], names[1]), (names[2], names[3])]
+    if stc_pool:
+        # Adjacent interventions plus both dot-product designs vs ED + count.
+        contrasts = list(zip(names[:-1], names[1:], strict=True))
+        contrasts.extend([(names[0], names[3]), (names[0], names[4])])
     if stc_mixed:
         matched = frame.pivot(
             index="dataset", columns="classifier", values="matched_accuracy"
@@ -404,10 +440,19 @@ def main():
         action="store_true",
         help="Compare mixed and IG-selected normalisation",
     )
+    study.add_argument(
+        "--stc-pool",
+        action="store_true",
+        help="Compare ED, max pooling and PPV selection",
+    )
     args = parser.parse_args()
     names = args.datasets.read_text(encoding="utf-8-sig").split()
     structured = (
-        args.stc_steps or args.stc_mixed or args.stc_occurrence or args.stc_adaptive
+        args.stc_steps
+        or args.stc_mixed
+        or args.stc_occurrence
+        or args.stc_adaptive
+        or args.stc_pool
     )
     if structured:
         import tomllib
@@ -419,6 +464,8 @@ def main():
                 config = "hali_occurrence_ucr.toml"
             if args.stc_adaptive:
                 config = "hali_adaptive_ucr.toml"
+            if args.stc_pool:
+                config = "hali_pool_ucr.toml"
             cfg = tomllib.loads((folder / config).read_text())
             names = sorted(set(names) - set(cfg["experiment"]["exclude_datasets"]))
             if len(names) != 129:
@@ -436,6 +483,8 @@ def main():
         arms = OCCURRENCE_ARMS
     if args.stc_adaptive:
         arms = ADAPTIVE_ARMS
+    if args.stc_pool:
+        arms = POOL_ARMS
     rows, missing = [], []
     for dataset in names:
         try:
@@ -472,6 +521,7 @@ def main():
         stc_mixed=args.stc_mixed,
         stc_occurrence=args.stc_occurrence,
         stc_adaptive=args.stc_adaptive,
+        stc_pool=args.stc_pool,
     )
     if args.stc_occurrence:
         print(  # noqa: T201
@@ -503,11 +553,31 @@ def main():
             .mean()
             .to_string()
         )
+    if args.stc_pool:
+        frame["ppv_win_fraction"] = frame.ppv_wins / frame.draws
+        frame["ppv_retained_fraction"] = frame.ppv_wins_retained / frame.templates
+        frame["raw_retained_fraction"] = frame.raw_retained / frame.templates
+        print(  # noqa: T201
+            frame.groupby("classifier")[
+                ["raw_retained_fraction", "ppv_win_fraction", "ppv_retained_fraction"]
+            ]
+            .mean()
+            .to_string()
+        )
+        digests = frame.pivot(
+            index="dataset", columns="classifier", values="dictionary_sha256"
+        )
+        print(  # noqa: T201
+            "Identical ED and corrected dictionaries",
+            int((digests[POOL_ARMS[1]] == digests[POOL_ARMS[2]]).sum()),
+        )
     if structured:
         frame["peak_mib"] = frame.peak_rss_bytes / 2**20
         frame["proposal_fraction"] = frame.dilated_candidates / frame.draws
         frame["retained_fraction"] = frame.dilated_retained / (
-            frame.templates if args.stc_occurrence or args.stc_adaptive else frame.width
+            frame.templates
+            if args.stc_occurrence or args.stc_adaptive or args.stc_pool
+            else frame.width
         )
         print(  # noqa: T201
             frame.groupby("classifier")

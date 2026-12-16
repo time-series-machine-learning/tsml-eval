@@ -1,0 +1,40 @@
+# Compare minimum distance and max pooling with a fixed 80 percent normalisation probability.
+[experiment]
+name = "stc-pool-ucr-r0"
+cluster = "hali"
+resources = "cpu"
+task = "stc-comparison"
+repo_dir = "{home}/Code/tsml-eval-stc-pool-r0"
+branch = "ajb/stc-pool-r0"
+pin_commit = true
+data_dir = "{home}/Data/UCR"
+datasets = "{home}/Code/tsml-eval-fire/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+# Skip two baseline stragglers and datasets over 300 seconds on any of splits 1-7.
+exclude_datasets = ["AsphaltPavementTypeUni_eq", "AsphaltRegularityUni_eq", "Crop", "ElectricDevices", "FordA", "FordB", "HandOutlines", "KeplerLightCurves", "NonInvasiveFetalECGThorax1", "NonInvasiveFetalECGThorax2", "PhoneHeartbeatSound", "StarLightCurves", "UWaveGestureLibraryAll"]
+extra_args = ["--stc-pool"]
+results_dir = "{home}/Results/STC/Pool-UCR-r0"
+resamples = [0]
+n_jobs = 1
+smallest_datasets_first = true
+email = ""
+
+[estimators]
+ShapeletBased = ["STC"]
+
+[slurm]
+# Allow Slurm backfill. Keep the cluster profile's upper time limit.
+extra_sbatch = ["--time-min=08:00:00"]
+env_name = "tsml-eval"
+# Count pending and running array elements, including other studies on compute.
+max_active = 129
+# Leave room for the supervisors to resubmit themselves.
+max_user_tasks = 1995
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'export STC_AEON_COMMIT=$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)',
+    'test "$STC_AEON_COMMIT" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+    'export STC_EVAL_COMMIT=$(git -C "$HOME/Code/tsml-eval-stc-pool-r0" rev-parse HEAD)',
+    'python -c "import aeon, pathlib; assert pathlib.Path(aeon.__file__).resolve().parent == pathlib.Path.home() / \"Code/aeon-head/aeon\""',
+]
