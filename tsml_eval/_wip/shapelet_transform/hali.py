@@ -34,13 +34,17 @@ RESAMPLES = {
 }
 
 
+TRAIN_EXPERIMENTS = ("stc-binaryf-train-ucr-r0", "stc-binaryf-train-mv-r0")
+
+
 def paired_module(experiment):
     """Use the controller's STC job arguments for the three-way comparison."""
-    if experiment.name in ("stc-binaryf-ucr-r0-29", "stc-binaryf-mv-r0-29"):
+    train = experiment.name in TRAIN_EXPERIMENTS
+    if train or experiment.name in ("stc-binaryf-ucr-r0-29", "stc-binaryf-mv-r0-29"):
         if (
             experiment.task != "stc-comparison"
-            or experiment.resamples != tuple(range(30))
-            or experiment.extra_args
+            or experiment.resamples != ((0,) if train else tuple(range(30)))
+            or experiment.extra_args != (("--binaryf-train",) if train else ())
             or experiment.n_jobs != 1
             or [e.name for e in experiment.estimators] != ["STC-Rank-BinaryF"]
         ):
@@ -100,6 +104,9 @@ def configure(runner):
     original = runner.result_files
 
     def result_files(experiment, task):
+        if experiment.name in TRAIN_EXPERIMENTS:
+            test = original(experiment, task)[0]
+            return [test, test.with_name("trainResample0.csv")]
         names = {
             "stc-quality-r0": study.SELECTORS,
             "stc-width-r0": study.WIDTH_ARMS,

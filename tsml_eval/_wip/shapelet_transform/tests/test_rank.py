@@ -28,7 +28,9 @@ def test_binary_f_resamples(tmp_path, monkeypatch):
     monkeypatch.setattr(
         confirmation,
         "run_step",
-        lambda *a, seed: confirmation._step_worker(*a, draws=107, trees=3, seed=seed),
+        lambda *a, seed=0, train_estimate=False: confirmation._step_worker(
+            *a, draws=107, trees=3, seed=seed, train_estimate=train_estimate
+        ),
     )
     name = "STC-Rank-BinaryF"
     for r in (0, 1, 29):
@@ -56,6 +58,18 @@ def test_binary_f_resamples(tmp_path, monkeypatch):
     for rank, r in ((name, 30), ("STC-Rank-IG", 1)):
         with pytest.raises(ValueError, match="Only STC-Rank"):
             compare.compare(".", tmp_path, "Tiny", r, rank=rank)
+    folder = tmp_path / name / "Predictions" / "Tiny"
+    test = folder / "testResample0.csv"
+    original = test.read_bytes()
+    with pytest.raises(ValueError, match="split zero"):
+        compare.compare(".", tmp_path, "Tiny", 1, rank=name, binaryf_train=True)
+    compare.compare(".", tmp_path, "Tiny", 0, rank=name, binaryf_train=True)
+    assert test.read_bytes() == original
+    train = (folder / "trainResample0.csv").read_text().splitlines()
+    assert train[0].split(",")[2:4] == ["TRAIN", "0"]
+    assert json.loads(train[1])["train_estimate"] == "RotationForest-OOB"
+    assert train[2].split(",")[6] == "Custom"
+    assert_array_equal([float(row.split(",")[0]) for row in train[3:]], y[:16])
 
 
 def test_rank_replay():

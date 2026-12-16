@@ -179,7 +179,9 @@ def run_isolated(name, X, y, test, seed, *, draws=10000, width=1000):
         return executor.submit(_worker, name, X, y, test, seed, draws, width).result()
 
 
-def _step_worker(name, X, y, test, draws, trees, cache_dir=None, seed=0):
+def _step_worker(
+    name, X, y, test, draws, trees, cache_dir=None, seed=0, train_estimate=False
+):
     from tsml_eval._wip.shapelet_transform.compare import evaluate
 
     # BatchShapeletTransform acquires aeon's non-reentrant Numba lock itself.
@@ -187,7 +189,14 @@ def _step_worker(name, X, y, test, draws, trees, cache_dir=None, seed=0):
         test, padded = _pad_test(X, test)
         warm = np.random.default_rng(1).normal(size=(16, X[0].shape[0], 48))
         evaluate(
-            name, warm, np.arange(16) % 2, warm[:4], draws=50, trees=2, stc_steps=True
+            name,
+            warm,
+            np.arange(16) % 2,
+            warm[:4],
+            draws=50,
+            trees=2,
+            stc_steps=True,
+            train_estimate=train_estimate,
         )
         gc.collect()
         probs, stats = evaluate(
@@ -200,16 +209,37 @@ def _step_worker(name, X, y, test, draws, trees, cache_dir=None, seed=0):
             stc_steps=True,
             cache_dir=cache_dir,
             seed=seed,
+            train_estimate=train_estimate,
         )
         stats["padded_test_cases"] = padded
         return probs, stats
 
 
-def run_step(name, X, y, test, *, draws=10000, trees=200, cache_dir=None, seed=0):
+def run_step(
+    name,
+    X,
+    y,
+    test,
+    *,
+    draws=10000,
+    trees=200,
+    cache_dir=None,
+    seed=0,
+    train_estimate=False,
+):
     """Measure each structured STC in its own warmed process with the split seed."""
     with ProcessPoolExecutor(
         max_workers=1, mp_context=multiprocessing.get_context("spawn")
     ) as executor:
         return executor.submit(
-            _step_worker, name, X, y, test, draws, trees, cache_dir, seed
+            _step_worker,
+            name,
+            X,
+            y,
+            test,
+            draws,
+            trees,
+            cache_dir,
+            seed,
+            train_estimate,
         ).result()

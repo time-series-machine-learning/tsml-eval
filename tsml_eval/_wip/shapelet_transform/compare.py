@@ -93,6 +93,7 @@ def evaluate(
     width=None,
     stc_steps=False,
     cache_dir=None,
+    train_estimate=False,
 ):
     """Reproduce aeon STC's default non-contracted fit and probability prediction.
 
@@ -173,7 +174,11 @@ def evaluate(
     fit_transform = perf_counter() - start
     if train.ndim != 2 or not train.shape[1]:
         raise ValueError(f"{name} retained no features, cannot fit Rotation Forest")
-    forest.fit(np.nan_to_num(train, copy=False, nan=-1, posinf=-1, neginf=-1), y_train)
+    train = np.nan_to_num(train, copy=False, nan=-1, posinf=-1, neginf=-1)
+    if train_estimate:
+        options["oob_probabilities"] = forest.fit_predict_proba(train, y_train)
+    else:
+        forest.fit(train, y_train)
     fit = perf_counter() - start
     if stc_steps:
         fit_peak = _peak_bytes()
@@ -300,7 +305,7 @@ def _interpolate_missing(X):
     return missing
 
 
-def _write_prediction(root, name, dataset, y, probabilities, metadata):
+def _write_prediction(root, name, dataset, y, probabilities, metadata, *, train=False):
     """Publish complete tsml files atomically for the Slurm completion check."""
     folder = root / name / "Predictions" / dataset
     folder.mkdir(parents=True, exist_ok=True)
@@ -313,18 +318,54 @@ def _write_prediction(root, name, dataset, y, probabilities, metadata):
             name,
             dataset,
             tmp,
-            split="TEST",
+            split="TRAIN" if train else "TEST",
             resample_id=metadata["seed"],
             time_unit="MILLISECONDS",
             parameter_info=json.dumps(metadata, sort_keys=True, allow_nan=False),
             accuracy=float(np.mean(y == prediction)),
-            fit_time=round(1000 * metadata["fit_s"]),
-            predict_time=round(1000 * metadata["predict_s"]),
+            fit_time=-1 if train else round(1000 * metadata["fit_s"]),
+            predict_time=-1 if train else round(1000 * metadata["predict_s"]),
+            train_estimate_method="Custom" if train else "N/A",
+            fit_and_estimate_time=round(1000 * metadata["fit_s"]) if train else -1,
             memory_usage=metadata.get("fit_memory_bytes", -1),
             n_classes=probabilities.shape[1],
         )
-        filename = f"testResample{metadata['seed']}.csv"
+        filename = f"{'train' if train else 'test'}Resample{metadata['seed']}.csv"
         (Path(tmp) / filename).replace(folder / filename)
+
+
+def _check_train_pair(path, dataset, y, test_probs, train_probs, stats):
+    """Verify that HC2 will combine the same split, dictionary and fitted forest."""
+    from tsml_eval.evaluation.storage.classifier_results import load_classifier_results
+
+    ref = load_classifier_results(path, calculate_stats=False)
+    previous = json.loads(ref.parameter_info)
+    if (
+        (ref.dataset_name, ref.classifier_name, ref.split, ref.resample_id)
+        != (dataset, "STC-Rank-BinaryF", "TEST", 0)
+        or not np.array_equal(ref.class_labels, y)
+        or not np.allclose(ref.probabilities, test_probs, rtol=1e-8, atol=1e-10)
+        or not np.isfinite(train_probs).all()
+        or np.any(train_probs < 0)
+        or not np.allclose(train_probs.sum(axis=1), 1)
+        or train_probs.shape[1] != test_probs.shape[1]
+        or any(
+            previous[k] != stats[k]
+            for k in (
+                "classes",
+                "seed",
+                "draws",
+                "trees",
+                "quality_measure",
+                "exclude_source",
+                "proposal_sha256",
+                "dictionary_sha256",
+                "thresholds_sha256",
+                "aeon",
+            )
+        )
+    ):
+        raise ValueError(f"Unpaired Binary F train estimates for {dataset}")
 
 
 def compare(
@@ -345,9 +386,12 @@ def compare(
     stc_pool=False,
     stc_calib=False,
     rank=None,
+    binaryf_train=False,
 ):
     """Use the standard tsml-eval split and seed once for all variants."""
     results = Path(results)
+    if binaryf_train and (resample != 0 or rank != "STC-Rank-BinaryF"):
+        raise ValueError("Binary F train estimates require split zero")
     variants = SELECTORS if quality else TRANSFORMS
     step_studies = (
         stc_steps,
@@ -411,7 +455,12 @@ def compare(
         results / name / "Predictions" / dataset / f"testResample{resample}.csv"
         for name in variants
     ]
-    if all(f.is_file() and f.stat().st_size for f in files):
+    if binaryf_train:
+        if not files[0].is_file():
+            raise FileNotFoundError(files[0])
+        if files[0].with_name("trainResample0.csv").is_file():
+            return
+    elif all(f.is_file() and f.stat().st_size for f in files):
         return
     X_train, y_train, X_test, y_test, shuffle = load_experiment_data(
         data, dataset, resample, False
@@ -453,6 +502,17 @@ def compare(
 
             metadata["imputed_train"] = _interpolate_missing(X_train)
             metadata["imputed_test"] = _interpolate_missing(X_test)
+            if binaryf_train:
+                probs, stats = run_step(
+                    rank, X_train, y_train, X_test, train_estimate=True
+                )
+                train_probs = stats.pop("oob_probabilities")
+                stats.update(metadata, train_estimate="RotationForest-OOB")
+                _check_train_pair(files[0], dataset, y_test, probs, train_probs, stats)
+                _write_prediction(
+                    results, rank, dataset, y_train, train_probs, stats, train=True
+                )
+                return
             if rank is not None:
                 outputs = {
                     rank: run_step(rank, X_train, y_train, X_test, seed=resample)
@@ -558,6 +618,7 @@ if __name__ == "__main__":
     study.add_argument("--stc-adaptive", action="store_true")
     study.add_argument("--stc-pool", action="store_true")
     study.add_argument("--stc-calib", action="store_true")
+    study.add_argument("--binaryf-train", action="store_true")
     args = parser.parse_args()
     compare(
         args.data,
@@ -576,4 +637,5 @@ if __name__ == "__main__":
         stc_pool=args.stc_pool,
         stc_calib=args.stc_calib,
         rank=args.estimator if args.estimator in RANKS else None,
+        binaryf_train=args.binaryf_train,
     )
