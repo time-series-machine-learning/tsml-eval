@@ -1,6 +1,39 @@
 # Adaptive sampling for MAX + PPV + Binary F
 
-Proposed 16 December 2026. No experiments launched for this plan.
+Proposed 16 December 2026. Test uniform sampling first. Defer masking and
+adaptive search until the uniform versus round-robin comparison is assessed.
+
+## First experiment on split zero
+
+Use hali_uniform_ucr.toml and hali_uniform_mv.toml for 129 UCR and 42
+Multiverse datasets. The original STC-Rank-BinaryF in BinaryF-{UCR,Multiverse}-r0-29
+is the baseline. Its budget is min(10 times the training count, 1,000) across
+the dictionary. Individual cases have no retention quota.
+
+- STC-BinaryF-Uniform1000 samples each source case independently with
+  replacement, using seed stream 5. Channel and valid start remain uniform.
+  The PPV reference comes from the sampled case's class. Keep supervised
+  Binary F ranking, equal class quotas and final duplicate removal. The
+  1,000-template budget is an upper bound. There is no random top-up yet.
+- STC-BinaryF-Cyclic1000 changes only the budget. Run it on the 50 datasets
+  below 100 training cases. On the other 121 reuse the original split zero
+  result since its budget is already 1,000. Write the control before the
+  uniform result, which marks completion for the pair.
+- Compare cyclic versus baseline for the budget effect and uniform versus
+  cyclic for the sampling effect. Check label order, class encoding, seeds,
+  proposal hashes for the cyclic control, accuracy, retained cases/templates,
+  runtime and peak memory. Report paired differences, uncertainty and
+  wins/ties/losses by collection and on small and short multiclass problems.
+  A non-significant difference alone cannot establish equivalence.
+
+## Multiclass shapelet idea
+
+Explore whether a single shapelet can represent a distinction shared by
+several classes. The current Binary F score uses the source class versus
+the rest. The earlier STC-Rank-F experiment already tested multiclass ANOVA
+with source-class quotas. A separate question is how to credit and retain
+a shapelet useful for several classes without duplicating its features.
+Keep this separate from sampling and width changes. See BINARYF_RDST.md.
 
 **Avoid regions that consistently produce poor candidates.** Give average and
 excellent regions the same weight to preserve diversity. Test separately whether

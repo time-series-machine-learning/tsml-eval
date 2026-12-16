@@ -34,8 +34,10 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     OCCURRENCE_ARMS,
     POOL_ARMS,
     RANKS,
+    SAMPLING_ARMS,
     SELECTORS,
     STEP_ARMS,
+    UNIFORM_CASE,
     WIDTH_ARMS,
     check_adaptive_pairing,
     check_calib_pairing,
@@ -102,7 +104,12 @@ def evaluate(
     """
     options = {}
     adaptive = name in ADAPTIVE_ARMS[1::2]
-    pooling = name in POOL_ARMS or name in CALIB_ARMS or name in RANKS
+    pooling = (
+        name in POOL_ARMS
+        or name in CALIB_ARMS
+        or name in RANKS
+        or name in SAMPLING_ARMS
+    )
     overlap = name in OCCURRENCE_ARMS or adaptive or pooling
     occurrence = name in OCCURRENCE_ARMS[1:] or name == ADAPTIVE_ARMS[3]
     if stc_steps:
@@ -423,7 +430,7 @@ def compare(
             variants = CALIB_ARMS
     if rank is not None:
         if (
-            rank not in RANKS
+            (rank not in RANKS and rank != UNIFORM_CASE)
             or resample not in range(30)
             or (resample != 0 and rank != "STC-Rank-BinaryF")
             or any(step_studies)
@@ -472,6 +479,10 @@ def compare(
     encoder = LabelEncoder().fit(y_train)
     y_train = encoder.transform(y_train)
     y_test = encoder.transform(y_test)
+    # Above this boundary the existing round-robin result already uses 1,000.
+    # Publish the small-case control before the primary completion file.
+    if rank == UNIFORM_CASE and len(y_train) < 100:
+        variants = SAMPLING_ARMS
     # Retain the original order for split zero. Vary run order independently
     # of the RNGs used for resampling, candidate generation and the forest.
     key = dataset if resample == 0 else f"{dataset}:{resample}"
@@ -515,7 +526,8 @@ def compare(
                 return
             if rank is not None:
                 outputs = {
-                    rank: run_step(rank, X_train, y_train, X_test, seed=resample)
+                    name: run_step(name, X_train, y_train, X_test, seed=resample)
+                    for name in order
                 }
             elif stc_mixed:
                 with tempfile.TemporaryDirectory() as cache:
@@ -603,7 +615,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data")
     parser.add_argument("results")
-    parser.add_argument("estimator", choices=["STC", *RANKS])
+    parser.add_argument("estimator", choices=["STC", *RANKS, UNIFORM_CASE])
     parser.add_argument("dataset")
     parser.add_argument("resample", type=int, choices=range(30))
     study = parser.add_mutually_exclusive_group()
@@ -636,6 +648,6 @@ if __name__ == "__main__":
         stc_adaptive=args.stc_adaptive,
         stc_pool=args.stc_pool,
         stc_calib=args.stc_calib,
-        rank=args.estimator if args.estimator in RANKS else None,
+        rank=args.estimator if args.estimator != "STC" else None,
         binaryf_train=args.binaryf_train,
     )

@@ -8,13 +8,21 @@ from numba import njit
 
 from ._batch_shapelet_transform import BatchShapeletTransform, _template
 from ._fixed_shapelet_transform import _window_moments
-from ._quality_study import CALIB_DESIGNS, CALIB_RULES, POOL_DESIGNS, RANKS
+from ._quality_study import (
+    CALIB_DESIGNS,
+    CALIB_RULES,
+    POOL_DESIGNS,
+    RANKS,
+    SAMPLING_ARMS,
+    UNIFORM_CASE,
+)
 from ._shapelet_distance import _channel
 from ._shapelet_quality import QUALITY_MEASURES, _shapelet_quality
 from .occurrence import _distances, augment
 
 _DESIGNS = {**POOL_DESIGNS, **CALIB_DESIGNS}
-_DESIGNS.update({name: ("dot", "ppv", "best_score") for name in RANKS})
+_RANKING_DESIGNS = {**RANKS, **dict.fromkeys(SAMPLING_ARMS, RANKS["STC-Rank-BinaryF"])}
+_DESIGNS.update({name: ("dot", "ppv", "best_score") for name in _RANKING_DESIGNS})
 
 
 @njit(cache=True, inline="always")
@@ -212,10 +220,11 @@ def _predict(
     return out
 
 
-def _calibration(y, draws, seed):
+def _calibration(y, draws, seed, source=None):
     """Pair by draw ID even if a change to ranking reorders the survivors."""
     rng = np.random.default_rng([seed, 3])
-    source = np.arange(draws) % len(y)
+    if source is None:
+        source = np.arange(draws) % len(y)
     refs = source.copy()
     for label in np.unique(y):
         group = np.flatnonzero(y == label)
@@ -233,9 +242,13 @@ class _PoolState:
     """Per-fit storage indexed by the batch transform's reusable slots."""
 
     def __init__(self, name, draws, seed):
+        self.sampling_study = name in SAMPLING_ARMS
+        self.uniform = name == UNIFORM_CASE
         self.response, self.feature, self.ranking = _DESIGNS[name]
         self.rule = CALIB_RULES.get(name, "single")
-        self.measure, self.exclude = RANKS.get(name, ("information_gain", False))
+        self.measure, self.exclude = _RANKING_DESIGNS.get(
+            name, ("information_gain", False)
+        )
         self.priorities = 1.0 - np.random.default_rng([seed, 4]).random(draws)
         self.distance = self.response == "distance"
         self.corrected = self.response == "corrected"
@@ -243,7 +256,14 @@ class _PoolState:
         self.seed = seed
 
     def allocate(self, capacity, cache_rows, y):
-        self.refs, self.u = _calibration(y, self.draws, self.seed)
+        # Stream 5 leaves channel, position, dilation and normalisation paired.
+        # The PPV reference must follow the actual draw, including singletons.
+        self.sources = (
+            np.random.default_rng([self.seed, 5]).integers(len(y), size=self.draws)
+            if self.uniform
+            else None
+        )
+        self.refs, self.u = _calibration(y, self.draws, self.seed, self.sources)
         self.ids = np.empty(capacity, dtype=np.int64)
         self.cutoffs = np.empty(capacity)
         self.wins = np.zeros(capacity, dtype=bool)
@@ -338,10 +358,20 @@ class _PoolState:
             ppv_wins=self.n_wins,
             ppv_wins_retained=int(model.ppv_wins_.sum()),
         )
+        if self.sampling_study:
+            source = self.sources if self.uniform else np.arange(self.draws) % len(X)
+            model.pool_stats_.update(
+                source_sampling="uniform" if self.uniform else "round_robin",
+                source_sha256=hashlib.sha256(source.astype("<i8")).hexdigest(),
+                source_cases=int(np.unique(source).size),
+                retained_cases=len({s[4] for s in model.shapelets}),
+                training_cases=len(X),
+                max_shapelets=model._max_shapelets,
+            )
 
 
 class PoolingTransform(BatchShapeletTransform):
-    """Single-worker pooling study with the original mixed candidate stream."""
+    """Single-worker pooling study with paired candidate streams."""
 
     def __init__(
         self,
@@ -353,6 +383,8 @@ class PoolingTransform(BatchShapeletTransform):
     ):
         self.design = design
         self.points = points
+        if design in SAMPLING_ARMS and max_shapelets is None:
+            max_shapelets = 1000
         super().__init__(
             n_shapelet_samples=n_shapelet_samples,
             max_shapelets=max_shapelets,

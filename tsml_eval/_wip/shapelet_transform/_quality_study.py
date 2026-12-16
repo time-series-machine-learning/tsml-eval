@@ -148,3 +148,8 @@ SELECTORS = {
 }
 
 RANKS = {name.replace("Batch-", "STC-Rank-"): spec for name, spec in SELECTORS.items()}
+
+# Same supervised ranking. Only the source case and retention budget change.
+UNIFORM_CASE = "STC-BinaryF-Uniform1000"
+CYCLIC_CASE = "STC-BinaryF-Cyclic1000"
+SAMPLING_ARMS = (UNIFORM_CASE, CYCLIC_CASE)

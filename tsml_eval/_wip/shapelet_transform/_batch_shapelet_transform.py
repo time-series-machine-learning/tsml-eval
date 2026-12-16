@@ -412,11 +412,21 @@ def _finalise(values, offsets, n_channels, candidates, selected, strides, normal
 
 @njit(cache=True)
 def _draw_candidates(
-    offsets, n_channels, draws, first, min_length, max_length, candidates, ids
+    offsets,
+    n_channels,
+    draws,
+    first,
+    min_length,
+    max_length,
+    candidates,
+    ids,
+    sources=None,
 ):
     """Assign the logical batch its source coordinates before scheduling work."""
     for i, slot in enumerate(ids):
-        case = (first + i) % (len(offsets) - 1)
+        case = (
+            (first + i) % (len(offsets) - 1) if sources is None else sources[first + i]
+        )
         channel = int(draws[i, 0] * n_channels)
         size = (offsets[case + 1] - offsets[case]) // n_channels
         upper = min(size, max_length)
@@ -588,7 +598,15 @@ def _evaluate_batch(
     """Keep one stable selection boundary regardless of execution batch size."""
     ids = slots[kept : kept + len(draws)]
     _draw_candidates(
-        offsets, n_channels, draws, first, min_length, max_length, candidates, ids
+        offsets,
+        n_channels,
+        draws,
+        first,
+        min_length,
+        max_length,
+        candidates,
+        ids,
+        None if pool is None else pool.sources,
     )
     if use_dilation:
         _dilate(offsets, n_channels, shortest, draws, candidates, ids, strides)
