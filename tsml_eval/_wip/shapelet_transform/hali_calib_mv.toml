@@ -9,6 +9,8 @@ branch = "ajb/stc-calib-r0"
 pin_commit = true
 data_dir = "{home}/Data/STC-Multiverse48"
 datasets = "{repo}/tsml_eval/_wip/shapelet_transform/multiverse_core48.txt"
+# Exclude the six longest runs in the preceding STC studies.
+exclude_datasets = ["BeijingPM10Quality_disc", "BeijingPM25Quality_disc", "PenDigits", "PhonemeSpectra", "SpokenArabicDigits", "WISDM"]
 extra_args = ["--stc-calib"]
 results_dir = "{home}/Results/STC/Calib-Multiverse-r0"
 resamples = [0]
@@ -25,7 +27,7 @@ extra_sbatch = ["--time-min=12:00:00"]
 memory_gb = [16, 32, 64, 128, 256, 480]
 env_name = "tsml-eval"
 # Count pending and running array elements, including other studies on compute.
-max_active = 48
+max_active = 42
 # Leave room for the supervisors to resubmit themselves.
 max_user_tasks = 1995
 setup = [

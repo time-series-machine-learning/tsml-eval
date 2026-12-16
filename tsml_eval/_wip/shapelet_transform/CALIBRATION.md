@@ -2,7 +2,7 @@
 
 Does calibrating raw PPV differently reduce saturation and improve held-out
 accuracy? Keep the ordinary maximum dot product as the first feature throughout.
-Use resample 0 of the retained UCR 129 and selected Multiverse 48, with the
+Use resample 0 of the retained UCR 129 and selected Multiverse 42, with the
 [pooling study](POOLING.md) splits and 10,000 proposals, 80% probability of
 normalisation, dilation, point count, class quotas and 200-tree Rotation Forest.
 
@@ -56,6 +56,8 @@ run `python hali.py start hali_calib_ucr.toml` and
 Report with `python -m tsml_eval._wip.shapelet_transform.analyse ROOT LIST --stc-calib`
 from the repository root. Use `~/Results/STC/Calib-UCR-r0` and the original
 142 list, or `~/Results/STC/Calib-Multiverse-r0` and the 48-dataset list.
+Use this checkout for analysis. The six slow Multiverse jobs cancelled
+after submission are excluded using the [same list as pooling](POOLING.md).
 
 ## Resample 0 submitted on 16 December 2026
 

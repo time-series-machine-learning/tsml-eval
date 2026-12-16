@@ -1,6 +1,6 @@
 # Dilated STC with max pooling and PPV
 
-Use resample 0 on the retained UCR 129 and Multiverse 48. Each dataset job
+Use resample 0 on the retained UCR 129 and Multiverse 42. Each dataset job
 runs five isolated, warmed fits in seeded random order. Keep the 10,000
 candidate coordinates, dilation, fixed length (11 points with the short-series
 rule), 80% probability of local z-normalisation, overlap, class quotas and
@@ -57,6 +57,12 @@ prediction files. Results go to `~/Results/STC/Pool-UCR-r0` and
 From the checkout root run
 `python -m tsml_eval._wip.shapelet_transform.analyse ROOT LIST --stc-pool`.
 Use the original UCR 142 list or the selected Multiverse 48 list.
+The analysis applies the exclusions from the respective HALI configuration.
+On 16 December the controller cancelled six Multiverse jobs in each of the
+pooling and calibration comparisons. The previous runtime gap was between
+2.02 and 3.92 hours. Exclude BeijingPM10Quality_disc, BeijingPM25Quality_disc,
+PenDigits, PhonemeSpectra, SpokenArabicDigits and WISDM. Use this checkout
+for analysis since the original pinned runs predate the exclusions.
 Report mean accuracy, paired wins/ties/losses, bootstrap intervals across
 datasets, median paired runtime ratios, peak RSS and PPV selection rates.
 Use Holm-adjusted two-sided Wilcoxon tests within each complete collection

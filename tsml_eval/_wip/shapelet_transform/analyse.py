@@ -506,6 +506,12 @@ def main():
             (folder / "multiverse_core48.txt").read_text().split()
         ):
             parser.error("Supply the original UCR 142 or selected Multiverse 48 list")
+        elif args.stc_pool or args.stc_calib:
+            config = "hali_pool_mv.toml" if args.stc_pool else "hali_calib_mv.toml"
+            cfg = tomllib.loads((folder / config).read_text())
+            names = sorted(set(names) - set(cfg["experiment"]["exclude_datasets"]))
+            if len(names) != 42:
+                parser.error("Expected the 42 retained Multiverse datasets")
     elif len(names) != 142 or len(set(names)) != 142:
         parser.error("Expected the 142 unique UCR dataset names")
     arms = STEP_ARMS if args.stc_steps else SELECTORS if args.quality else NAMES
