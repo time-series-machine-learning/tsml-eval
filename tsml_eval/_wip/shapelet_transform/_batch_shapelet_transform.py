@@ -2,6 +2,7 @@
 
 __all__ = ["BatchShapeletTransform"]
 
+import hashlib
 from contextlib import contextmanager
 from numbers import Integral, Real
 from time import perf_counter
@@ -66,9 +67,11 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         Draw a log-uniform stride conditional on the sampled point count.
         Overlap uses the entire span. Every possible start is searched.
         Queries must be at least as long as the longest dilated span.
-    proba_normalisation : float, default=1.0
+    proba_normalisation : float or "best_ig", default=1.0
         Probability of locally z-normalising a template and its matching
-        windows. The remaining templates compare raw values.
+        windows. "best_ig" scores both versions on the same training cases
+        and enters only the higher IG version into selection. Ties favour
+        normalisation. The sample budget counts distinct draws, not scores.
     time_limit_in_minutes : float, default=0
         Positive values replace the sample budget with a time contract checked
         between batches. The first batch may include compilation time.
@@ -95,7 +98,12 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
     normalise_ : np.ndarray
         Boolean normalisation flags in output order.
     n_raw_candidates_ : int
-        Candidates scored without normalisation.
+        Candidates assigned raw matching before selection, including raw
+        wins with "best_ig".
+    n_normalisation_ties_ : int
+        Exact score ties with "best_ig", otherwise zero.
+    proposal_sha256_ : str
+        Digest of candidate coordinates and strides in draw order.
     n_dilated_candidates_ : int
         Number of proposals with stride greater than one before selection.
 
@@ -128,7 +136,7 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         exclude_source: bool = False,
         execution_batch_size: int | None = None,
         use_dilation: bool = False,
-        proba_normalisation: float = 1.0,
+        proba_normalisation: float | str = 1.0,
     ):
         self.proba_normalisation = proba_normalisation
         self.use_dilation = use_dilation
@@ -152,8 +160,11 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
     def _check_parameters(self):
         super()._check_parameters()
         p = self.proba_normalisation
-        if isinstance(p, bool) or not isinstance(p, Real) or not 0 <= p <= 1:
-            raise ValueError("proba_normalisation must be between 0 and 1")
+        if isinstance(p, str) and p == "best_ig":
+            if self.quality_measure != "information_gain":
+                raise ValueError("best_ig requires quality_measure='information_gain'")
+        elif isinstance(p, bool) or not isinstance(p, Real) or not 0 <= p <= 1:
+            raise ValueError("proba_normalisation must be between 0 and 1 or 'best_ig'")
         size = self.execution_batch_size
         if size is not None and (
             isinstance(size, bool) or not isinstance(size, Integral) or size < 1
@@ -172,7 +183,9 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         values, offsets = self._pack_collection(X)
         rng = check_random_state(self.random_state)
         shortest = min(case.shape[1] for case in X)
-        if self.use_dilation or self.proba_normalisation < 1:
+        adaptive = self.proba_normalisation == "best_ig"
+        mixed = not adaptive and self.proba_normalisation < 1
+        if self.use_dilation or mixed:
             # A separate stream preserves the exact source, channel, point
             # count and relative start draws of the contiguous baseline.
             if isinstance(self.random_state, Integral):
@@ -204,6 +217,9 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         candidates = np.empty((capacity, 4), dtype=np.int64)
         strides = np.ones(capacity, dtype=np.int64)
         normalise = np.ones(capacity, dtype=np.bool_)
+        ties = np.zeros(capacity, dtype=np.bool_) if adaptive else None
+        proposals = hashlib.sha256()
+        self.n_normalisation_ties_ = 0
         self.n_raw_candidates_ = 0
         self.n_dilated_candidates_ = 0
         scores = np.empty(capacity)
@@ -222,13 +238,13 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
                     draws = np.column_stack((draws, 1.0 - priority_rng.random(size)))
                 if self.use_dilation:
                     draws = np.column_stack((draws, stride_rng.random(size)))
-                new_slots = None
-                if self.use_dilation:
-                    new_slots = slots[kept : kept + size].copy()
-                if self.proba_normalisation < 1:
-                    flags = norm_rng.random(size) < self.proba_normalisation
-                    normalise[slots[kept : kept + size]] = flags
-                    self.n_raw_candidates_ += int(np.count_nonzero(~flags))
+                new_slots = slots[kept : kept + size].copy()
+                if mixed:
+                    normalise[new_slots] = (
+                        norm_rng.random(size) < self.proba_normalisation
+                    )
+                elif adaptive:
+                    normalise[new_slots] = True  # Reused slots start normalised.
                 kept = _evaluate_batch(
                     values,
                     offsets,
@@ -254,8 +270,18 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
                     shortest,
                     self.use_dilation,
                     normalise,
+                    ties,
                 )
-                if new_slots is not None:
+                proposals.update(
+                    np.column_stack((candidates[new_slots], strides[new_slots]))
+                )
+                if adaptive:
+                    self.n_normalisation_ties_ += int(np.count_nonzero(ties[new_slots]))
+                if adaptive or mixed:
+                    self.n_raw_candidates_ += int(
+                        np.count_nonzero(~normalise[new_slots])
+                    )
+                if self.use_dilation:
                     self.n_dilated_candidates_ += np.count_nonzero(
                         strides[new_slots] > 1
                     )
@@ -268,6 +294,7 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
                 ):
                     break
 
+        self.proposal_sha256_ = proposals.hexdigest()
         # Extract the survivors from the same packed float64 data used in fit.
         selected = slots[:kept]
         templates = _finalise(
@@ -408,6 +435,19 @@ def _dilate(offsets, n_channels, shortest, draws, candidates, ids, strides):
         candidates[slot, 2] = int(draws[i, 2] * (size - (length - 1) * stride))
 
 
+@njit(cache=True, inline="always")
+def _store_winner(slot, score, row, scores, cache, normalise, ties, cached):
+    """On the second pass replace the first row only for a strict raw win."""
+    if ties is not None:
+        ties[slot] = score == scores[slot]
+        normalise[slot] = score <= scores[slot]
+        if normalise[slot]:
+            return
+    scores[slot] = score
+    if len(cache) and not cached:
+        cache[slot] = row
+
+
 @njit(cache=True, parallel=True, nogil=True)
 def _score_fused(
     values,
@@ -424,6 +464,7 @@ def _score_fused(
     cache,
     strides=None,
     normalise=None,
+    ties=None,
 ):
     """Default CPU path. Consume each distance row on the worker that built it."""
     for i in prange(len(ids)):
@@ -433,7 +474,8 @@ def _score_fused(
         stride = 1 if strides is None else strides[slot]
         norm = True if normalise is None else normalise[slot]
         template, order = _template(source, position, length, stride, norm)
-        distances = cache[slot] if len(cache) else np.empty(len(y))
+        cached = len(cache) > 0 and ties is None
+        distances = cache[slot] if cached else np.empty(len(y))
         _distance_row(
             values,
             offsets,
@@ -446,9 +488,10 @@ def _score_fused(
             stride,
             norm,
         )
-        scores[slot] = _shapelet_quality(
+        score = _shapelet_quality(
             distances, y, y[case], counts, klog, measure, case if exclude_source else -1
         )
+        _store_winner(slot, score, distances, scores, cache, normalise, ties, cached)
 
 
 @njit(cache=True)
@@ -480,15 +523,24 @@ def _prepare_templates(
 
 @njit(cache=True, parallel=True, nogil=True)
 def _score_batch(
-    distances, candidates, ids, y, counts, klog, measure, exclude_source, scores, cache
+    distances,
+    candidates,
+    ids,
+    y,
+    counts,
+    klog,
+    measure,
+    exclude_source,
+    scores,
+    cache,
+    normalise=None,
+    ties=None,
 ):
     """Score candidate-major rows and scatter to permanent logical slots."""
     for i in prange(len(ids)):
         slot = ids[i]
         case = candidates[slot, 0]
-        if len(cache):
-            cache[slot] = distances[i]
-        scores[slot] = _shapelet_quality(
+        score = _shapelet_quality(
             distances[i],
             y,
             y[case],
@@ -497,6 +549,7 @@ def _score_batch(
             measure,
             case if exclude_source else -1,
         )
+        _store_winner(slot, score, distances[i], scores, cache, normalise, ties, False)
 
 
 def _evaluate_batch(
@@ -524,6 +577,7 @@ def _evaluate_batch(
     shortest,
     use_dilation,
     normalise,
+    ties,
 ):
     """Keep one stable selection boundary regardless of execution batch size."""
     ids = slots[kept : kept + len(draws)]
@@ -534,7 +588,63 @@ def _evaluate_batch(
         _dilate(offsets, n_channels, shortest, draws, candidates, ids, strides)
     if measure == _RANDOM:
         scores[ids] = draws[:, 3]
-    elif execution_batch_size is None:
+    else:
+        for tie_output in (None, ties) if ties is not None else (None,):
+            if tie_output is not None:
+                normalise[ids] = False
+            _score_candidates(
+                values,
+                offsets,
+                n_channels,
+                candidates,
+                ids,
+                y,
+                counts,
+                klog,
+                measure,
+                exclude_source,
+                scores,
+                cache,
+                strides,
+                normalise,
+                execution_batch_size,
+                use_dilation,
+                tie_output,
+            )
+    return _select(
+        candidates,
+        scores,
+        slots,
+        kept + len(draws),
+        y,
+        len(counts),
+        per_class,
+        remove_self_similar,
+        strides,
+    )
+
+
+def _score_candidates(
+    values,
+    offsets,
+    n_channels,
+    candidates,
+    ids,
+    y,
+    counts,
+    klog,
+    measure,
+    exclude_source,
+    scores,
+    cache,
+    strides,
+    normalise,
+    execution_batch_size,
+    use_dilation,
+    ties,
+):
+    """Score one representation, keeping a single training cache."""
+    if execution_batch_size is None:
         _score_fused(
             values,
             offsets,
@@ -550,6 +660,7 @@ def _evaluate_batch(
             cache,
             strides,
             normalise,
+            ties,
         )
     else:
         # Reuse candidate-major scratch, including for fit without a cache.
@@ -576,19 +687,9 @@ def _evaluate_batch(
                 exclude_source,
                 scores,
                 cache,
+                normalise,
+                ties,
             )
-
-    return _select(
-        candidates,
-        scores,
-        slots,
-        kept + len(draws),
-        y,
-        len(counts),
-        per_class,
-        remove_self_similar,
-        strides,
-    )
 
 
 @njit(cache=True)

@@ -28,11 +28,13 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     DILATION_ARMS,
     DILATION_CONTROLS,
     DILATION_DESIGNS,
+    ADAPTIVE_ARMS,
     MIXED_ARMS,
     OCCURRENCE_ARMS,
     SELECTORS,
     STEP_ARMS,
     WIDTH_ARMS,
+    check_adaptive_pairing,
 )
 from tsml_eval._wip.shapelet_transform.width_compare import evaluate_width
 from tsml_eval.utils.datasets import load_experiment_data
@@ -65,7 +67,9 @@ def evaluate(
     editing aeon. _clone_estimator reproduces STC's derived Rotation Forest seed.
     """
     options = {}
-    occurrence = name in OCCURRENCE_ARMS[1:]
+    adaptive = name in ADAPTIVE_ARMS[1::2]
+    overlap = name in OCCURRENCE_ARMS or adaptive
+    occurrence = name in OCCURRENCE_ARMS[1:] or name == ADAPTIVE_ARMS[3]
     if stc_steps:
         import psutil
 
@@ -75,7 +79,7 @@ def evaluate(
         )
         from tsml_eval._wip.shapelet_transform.dilation import point_counts
 
-        step = 2 if name in MIXED_ARMS or occurrence else STEP_ARMS.index(name)
+        step = 2 if name in MIXED_ARMS or overlap else STEP_ARMS.index(name)
         shortest = min(x.shape[1] for x in X_train)
         cls = BatchShapeletTransform
         options["use_dilation"] = step > 0
@@ -84,8 +88,10 @@ def evaluate(
             options.update(min_shapelet_length=k, max_shapelet_length=k)
             options.update(
                 proba_normalisation=1.0 if name == STEP_ARMS[2] else 0.8,
-                remove_self_similar=name not in OCCURRENCE_ARMS,
+                remove_self_similar=not overlap,
             )
+            if adaptive:
+                options["proba_normalisation"] = "best_ig"
     elif name in SELECTORS:
         measure, exclude = SELECTORS[name]
         options = {"quality_measure": measure, "exclude_source": exclude}
@@ -102,7 +108,7 @@ def evaluate(
     )
     forest = _clone_estimator(RotationForestClassifier(n_estimators=trees), seed)
     forest.n_jobs = 1
-    if name in OCCURRENCE_ARMS:
+    if overlap:
         from tsml_eval._wip.shapelet_transform.occurrence import (
             augment,
             dictionary_digest,
@@ -155,8 +161,11 @@ def evaluate(
             rss_scope="phase" if fit_reset and predict_reset else "worker",
             fit_memory_bytes=max(0, fit_peak - baseline),
         )
-        if name in OCCURRENCE_ARMS:
+        if overlap:
             options.update(
+                proposal_sha256=transform.proposal_sha256_,
+                normalisation_ties=transform.n_normalisation_ties_,
+                scored_versions=transform.n_shapelet_samples_ * (2 if adaptive else 1),
                 occurrence=("ppv" if ppv else "count") if occurrence else "none",
                 templates=len(transform.shapelets),
                 dictionary_sha256=dictionary_digest(transform),
@@ -283,14 +292,16 @@ def compare(
     stc_steps=False,
     stc_mixed=False,
     stc_occurrence=False,
+    stc_adaptive=False,
 ):
     """Use the standard tsml-eval split and seed once for all variants."""
     results = Path(results)
     variants = SELECTORS if quality else TRANSFORMS
-    if stc_steps or stc_mixed or stc_occurrence:
+    step_studies = (stc_steps, stc_mixed, stc_occurrence, stc_adaptive)
+    if any(step_studies):
         if (
             resample
-            or sum((stc_steps, stc_mixed, stc_occurrence)) != 1
+            or sum(step_studies) != 1
             or quality
             or matched_width
             or dilation
@@ -301,6 +312,8 @@ def compare(
         variants = MIXED_ARMS if stc_mixed else STEP_ARMS
         if stc_occurrence:
             variants = OCCURRENCE_ARMS
+        if stc_adaptive:
+            variants = ADAPTIVE_ARMS
     if multiverse:
         if resample != 0 or quality or matched_width or dilation or confirm_dilation:
             raise ValueError("Multiverse uses resample 0 only")
@@ -358,7 +371,7 @@ def compare(
     with threadpool_limits(limits=1):
         # Compile and load caches on disjoint data before measuring any variant.
         warm = np.random.default_rng(1).normal(size=(16, 1, 24))
-        if stc_steps or stc_mixed or stc_occurrence:
+        if any(step_studies):
             from tsml_eval._wip.shapelet_transform.confirmation import run_step
 
             metadata["imputed_train"] = _interpolate_missing(X_train)
@@ -381,6 +394,10 @@ def compare(
                 outputs = {
                     name: run_step(name, X_train, y_train, X_test) for name in order
                 }
+                if stc_adaptive:
+                    check_adaptive_pairing(
+                        {name: outputs[name][1] for name in variants}
+                    )
                 if stc_occurrence:
                     baseline, count, ppv = [outputs[name][1] for name in variants]
                     if (
@@ -453,6 +470,7 @@ if __name__ == "__main__":
     study.add_argument("--stc-steps", action="store_true")
     study.add_argument("--stc-mixed", action="store_true")
     study.add_argument("--stc-occurrence", action="store_true")
+    study.add_argument("--stc-adaptive", action="store_true")
     args = parser.parse_args()
     compare(
         args.data,
@@ -467,4 +485,5 @@ if __name__ == "__main__":
         stc_steps=args.stc_steps,
         stc_mixed=args.stc_mixed,
         stc_occurrence=args.stc_occurrence,
+        stc_adaptive=args.stc_adaptive,
     )

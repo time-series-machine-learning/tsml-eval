@@ -25,6 +25,8 @@ RESAMPLES = {
     "stc-mixed-mv-r0": (0,),
     "stc-occurrence-ucr-r0": (0,),
     "stc-occurrence-mv-r0": (0,),
+    "stc-adaptive-ucr-r0": (0,),
+    "stc-adaptive-mv-r0": (0,),
 }
 
 
@@ -46,6 +48,8 @@ def paired_module(experiment):
             "stc-mixed-mv-r0": ("--stc-mixed",),
             "stc-occurrence-ucr-r0": ("--stc-occurrence",),
             "stc-occurrence-mv-r0": ("--stc-occurrence",),
+            "stc-adaptive-ucr-r0": ("--stc-adaptive",),
+            "stc-adaptive-mv-r0": ("--stc-adaptive",),
         }.get(experiment.name, ())
         or experiment.n_jobs != 1
         or [e.name for e in experiment.estimators] != ["STC"]
@@ -76,6 +80,8 @@ def configure(runner):
             "stc-mixed-mv-r0": study.MIXED_ARMS,
             "stc-occurrence-ucr-r0": study.OCCURRENCE_ARMS,
             "stc-occurrence-mv-r0": study.OCCURRENCE_ARMS,
+            "stc-adaptive-ucr-r0": study.ADAPTIVE_ARMS,
+            "stc-adaptive-mv-r0": study.ADAPTIVE_ARMS,
         }
         if experiment.name not in names:
             return original(experiment, task)

@@ -11,6 +11,7 @@ from scipy.stats import wilcoxon
 
 from tsml_eval.evaluation.storage.classifier_results import load_classifier_results
 from tsml_eval._wip.shapelet_transform._quality_study import (
+    ADAPTIVE_ARMS,
     CONFIRM_ARMS,
     DILATION_ARMS,
     MIXED_ARMS,
@@ -18,6 +19,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     SELECTORS,
     STEP_ARMS,
     WIDTH_ARMS,
+    check_adaptive_pairing,
 )
 
 NAMES = ("STC", "STC-Fixed", "STC-Batch")
@@ -30,6 +32,9 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
     identity = None
     mixed = tuple(names) == MIXED_ARMS
     occurrence = tuple(names) == OCCURRENCE_ARMS
+    adaptive = tuple(names) == ADAPTIVE_ARMS
+    adaptive_metadata = {}
+    fixed_length = mixed or occurrence or adaptive
     threshold_digest = None
     count_predictions = None
     matched_counts = None
@@ -83,8 +88,8 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 run[key] = meta[key]
             if "RDST" not in names:
                 run["template_budget"] = meta["template_budget"]
-        if mixed or occurrence or tuple(names) == STEP_ARMS:
-            step = 2 if mixed or occurrence else STEP_ARMS.index(name)
+        if fixed_length or tuple(names) == STEP_ARMS:
+            step = 2 if fixed_length else STEP_ARMS.index(name)
             k = min(11, max(2, meta["series_length"] // 2)) if step == 2 else None
             if (
                 resample != 0
@@ -102,6 +107,32 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 raise ValueError(f"Inconsistent structured STC step in {path}")
             for key in ("series_length", "n_channels", "padded_test_cases"):
                 run[key] = meta[key]
+        if adaptive:
+            for key in (
+                "imputed_train",
+                "imputed_test",
+                "dilated_candidates",
+                "variable_length",
+            ):
+                run[key] = meta[key]
+            best = name in ADAPTIVE_ARMS[1::2]
+            count = name in ADAPTIVE_ARMS[2:]
+            if (
+                meta["proba_normalisation"] != ("best_ig" if best else 0.8)
+                or meta["remove_self_similar"]
+                or meta["occurrence"] != ("count" if count else "none")
+                or meta["width"] != meta["templates"] * (2 if count else 1)
+                or meta["scored_versions"] != meta["draws"] * (2 if best else 1)
+                or not 0
+                <= meta["raw_retained"]
+                <= min(meta["templates"], meta["raw_candidates"])
+                or not 0
+                <= meta["normalisation_ties"]
+                <= meta["draws"] - meta["raw_candidates"]
+                or (not best and meta["normalisation_ties"])
+            ):
+                raise ValueError(f"Unexpected adaptive configuration in {path}")
+            adaptive_metadata[name] = meta
         if occurrence:
             for key in (
                 "imputed_train",
@@ -221,7 +252,20 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                     np.count_nonzero(count_predictions != r.predictions)
                 )
                 rows[-1]["test_cases"] = len(labels)
-        if mixed or occurrence or tuple(names) == STEP_ARMS:
+        if adaptive:
+            for key in (
+                "raw_candidates",
+                "normalisation_ties",
+                "raw_retained",
+                "templates",
+                "proba_normalisation",
+                "occurrence",
+                "scored_versions",
+                "proposal_sha256",
+                "dictionary_sha256",
+            ):
+                rows[-1][key] = meta[key]
+        if fixed_length or tuple(names) == STEP_ARMS:
             for key in (
                 "step",
                 "dilated_candidates",
@@ -247,11 +291,19 @@ def read_triplet(root, dataset, names=NAMES, *, resample=0, expected_labels=None
                 rows[-1][key] = meta[key]
             rows[-1]["padded_test_cases"] = meta.get("padded_test_cases", 0)
             rows[-1]["n_channels"] = meta.get("n_channels", 1)
+    if adaptive:
+        check_adaptive_pairing(adaptive_metadata)
     return rows
 
 
 def summarise(
-    frame, *, quality=False, stc_steps=False, stc_mixed=False, stc_occurrence=False
+    frame,
+    *,
+    quality=False,
+    stc_steps=False,
+    stc_mixed=False,
+    stc_occurrence=False,
+    stc_adaptive=False,
 ):
     """Positive deltas and speedups above one favour the candidate."""
     results = []
@@ -261,10 +313,14 @@ def summarise(
         names = MIXED_ARMS
     if stc_occurrence:
         names = OCCURRENCE_ARMS
+    if stc_adaptive:
+        names = ADAPTIVE_ARMS
     if set(accuracy.columns) != set(names) or accuracy.isna().any().any():
         raise ValueError(
             "Every dataset needs all six results"
             if quality
+            else "Every dataset needs four results"
+            if stc_adaptive
             else "Every dataset needs three results"
         )
     # Resample whole dataset pairs for marginal intervals on the mean change.
@@ -277,6 +333,8 @@ def summarise(
     )
     if stc_steps or stc_mixed:
         contrasts = [(names[0], names[1]), (names[1], names[2])]
+    if stc_adaptive:
+        contrasts = [(names[0], names[1]), (names[2], names[3])]
     if stc_mixed:
         matched = frame.pivot(
             index="dataset", columns="classifier", values="matched_accuracy"
@@ -341,9 +399,17 @@ def main():
     study.add_argument(
         "--stc-occurrence", action="store_true", help="Compare distance, count and PPV"
     )
+    study.add_argument(
+        "--stc-adaptive",
+        action="store_true",
+        help="Compare mixed and IG-selected normalisation",
+    )
     args = parser.parse_args()
     names = args.datasets.read_text(encoding="utf-8-sig").split()
-    if args.stc_steps or args.stc_mixed or args.stc_occurrence:
+    structured = (
+        args.stc_steps or args.stc_mixed or args.stc_occurrence or args.stc_adaptive
+    )
+    if structured:
         import tomllib
 
         folder = Path(__file__).parent
@@ -351,6 +417,8 @@ def main():
             config = "hali_mixed_ucr.toml" if args.stc_mixed else "hali_steps_ucr.toml"
             if args.stc_occurrence:
                 config = "hali_occurrence_ucr.toml"
+            if args.stc_adaptive:
+                config = "hali_adaptive_ucr.toml"
             cfg = tomllib.loads((folder / config).read_text())
             names = sorted(set(names) - set(cfg["experiment"]["exclude_datasets"]))
             if len(names) != 129:
@@ -366,6 +434,8 @@ def main():
         arms = MIXED_ARMS
     if args.stc_occurrence:
         arms = OCCURRENCE_ARMS
+    if args.stc_adaptive:
+        arms = ADAPTIVE_ARMS
     rows, missing = [], []
     for dataset in names:
         try:
@@ -401,6 +471,7 @@ def main():
         stc_steps=args.stc_steps,
         stc_mixed=args.stc_mixed,
         stc_occurrence=args.stc_occurrence,
+        stc_adaptive=args.stc_adaptive,
     )
     if args.stc_occurrence:
         print(  # noqa: T201
@@ -421,11 +492,22 @@ def main():
                 ["raw_proposed_fraction", "raw_retained_fraction", "matched_accuracy"]
             ].mean()
         )
-    if args.stc_steps or args.stc_mixed or args.stc_occurrence:
+    if args.stc_adaptive:
+        frame["raw_fraction"] = frame.raw_candidates / frame.draws
+        frame["tie_fraction"] = frame.normalisation_ties / frame.draws
+        frame["raw_retained_fraction"] = frame.raw_retained / frame.templates
+        print(  # noqa: T201
+            frame.groupby("classifier")[
+                ["raw_fraction", "tie_fraction", "raw_retained_fraction"]
+            ]
+            .mean()
+            .to_string()
+        )
+    if structured:
         frame["peak_mib"] = frame.peak_rss_bytes / 2**20
         frame["proposal_fraction"] = frame.dilated_candidates / frame.draws
         frame["retained_fraction"] = frame.dilated_retained / (
-            frame.templates if args.stc_occurrence else frame.width
+            frame.templates if args.stc_occurrence or args.stc_adaptive else frame.width
         )
         print(  # noqa: T201
             frame.groupby("classifier")
