@@ -155,6 +155,10 @@ exclude = [
     "_wip/",
 ]
 
+[[tool.mypy.overrides]]
+# patches numba internals that are not in numba's type stubs; kept identical to aeon
+module = "tsml_eval.testing._cicd_numba_caching"
+disable_error_code = ["attr-defined", "method-assign"]
 
 [tool.pytest.ini_options]
 testpaths = "tsml_eval"
