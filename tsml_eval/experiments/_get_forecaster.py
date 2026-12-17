@@ -14,6 +14,8 @@ ml_forecasters = [
 stats_forecasters = [
     ["arimaforecaster", "arima"],
     "autoarima",
+    "sarima",
+    "autosarima",
     ["etsforecaster", "ets"],
     ["tarforecaster", "tar"],
     "autotar",
@@ -99,6 +101,14 @@ def _set_forecaster_stats(f, random_state, n_jobs, kwargs):
         from aeon.forecasting.stats import AutoARIMA
 
         return AutoARIMA(**kwargs)
+    elif f == "sarima":
+        from aeon.forecasting.stats import SARIMA
+
+        return SARIMA(**kwargs)
+    elif f == "autosarima":
+        from aeon.forecasting.stats import AutoSARIMA
+
+        return AutoSARIMA(**kwargs)
     elif f == "etsforecaster" or f == "ets":
         from aeon.forecasting.stats import ETS
 

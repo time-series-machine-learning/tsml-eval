@@ -15,6 +15,7 @@ convolution_based_classifiers = [
     ["multiarsenal", "multi-arsenal"],
     ["hydraclassifier", "hydra"],
     ["multirockethydraclassifier", "multirockethydra", "multirocket-hydra", "mrhydra"],
+    ["kgmtpclassifier", "kgmtp"],
 ]
 deep_learning_classifiers = [
     ["timecnnclassifier", "timecnn", "cnnclassifier", "cnn"],
@@ -309,6 +310,10 @@ def _set_classifier_convolution_based(
         return MultiRocketHydraClassifier(
             random_state=random_state, n_jobs=n_jobs, **kwargs
         )
+    elif c == "kgmtpclassifier" or c == "kgmtp":
+        from aeon.classification.convolution_based import KGMTPClassifier
+
+        return KGMTPClassifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
     else:
         raise ValueError(f"UNKNOWN CLASSIFIER: {c} in get_classifier_by_name")
 
