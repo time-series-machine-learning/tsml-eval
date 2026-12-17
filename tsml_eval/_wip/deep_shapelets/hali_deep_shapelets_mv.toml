@@ -1,0 +1,41 @@
+# Deep shapelet ports (tsml_eval/_wip/deep_shapelets) on the STC C1 Multiverse list,
+# split 0, on Hali GPUs. SoftShape and MILLET are univariate only, so they are not
+# run here. Defaults throughout; device = "cuda" so a job without a GPU fails.
+[experiment]
+name = "deep-shapelets-mv-r0"
+cluster = "hali"
+resources = "gpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-deep-shapelets-r0"
+branch = "ajb/deep-shapelets-r0"
+pin_commit = true
+data_dir = "{home}/Data/STC-Multiverse48"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/hilbert_mv.txt"
+results_dir = "{home}/Results/DeepShapelets/MV-r0"
+resamples = 1
+smallest_datasets_first = true
+email = ""
+
+[estimators]
+DeepLearning = ["SBM", "InterpGN", "ShapeConv", "CSL"]
+
+[estimator_kwargs.SBM]
+device = "cuda"
+
+[estimator_kwargs.InterpGN]
+device = "cuda"
+
+[estimator_kwargs.ShapeConv]
+device = "cuda"
+
+[estimator_kwargs.CSL]
+device = "cuda"
+
+[slurm]
+# The EEG GPU runs use this env on Hali: torch 2.15 (CUDA 13.2) and aeon 1.7.0.
+env_name = "tsml-eval"
+gpu_check = "torch"
+setup = [
+    'export PYTHONNOUSERSITE=1',
+    'python -c "import aeon; assert aeon.__version__ == \"1.7.0\", aeon.__version__"',
+]

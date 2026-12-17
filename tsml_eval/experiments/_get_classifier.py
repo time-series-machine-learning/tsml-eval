@@ -29,6 +29,13 @@ deep_learning_classifiers = [
     "litetime-mv",
     ["individualliteclassifier", "individuallite"],
     ["disjointcnnclassifier", "disjointcnn"],
+    # clean-room torch ports of deep shapelet classifiers (tsml_eval._wip)
+    ["sbmclassifier", "sbm"],
+    ["interpgnclassifier", "interpgn"],
+    ["shapeconvclassifier", "shapeconv"],
+    ["cslclassifier", "csl"],
+    ["softshapeclassifier", "softshape"],
+    ["milletclassifier", "millet"],
 ]
 neuro_classifiers = [
     ["eegnetclassifier", "eegnet"],
@@ -366,6 +373,30 @@ def _set_classifier_deep_learning(
         from aeon.classification.deep_learning import DisjointCNNClassifier
 
         return DisjointCNNClassifier(random_state=random_state, **kwargs)
+    elif c == "sbmclassifier" or c == "sbm":
+        from tsml_eval._wip.deep_shapelets import SBMClassifier
+
+        return SBMClassifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    elif c == "interpgnclassifier" or c == "interpgn":
+        from tsml_eval._wip.deep_shapelets import InterpGNClassifier
+
+        return InterpGNClassifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    elif c == "shapeconvclassifier" or c == "shapeconv":
+        from tsml_eval._wip.deep_shapelets import ShapeConvClassifier
+
+        return ShapeConvClassifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    elif c == "cslclassifier" or c == "csl":
+        from tsml_eval._wip.deep_shapelets import CSLClassifier
+
+        return CSLClassifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    elif c == "softshapeclassifier" or c == "softshape":
+        from tsml_eval._wip.deep_shapelets import SoftShapeClassifier
+
+        return SoftShapeClassifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    elif c == "milletclassifier" or c == "millet":
+        from tsml_eval._wip.deep_shapelets import MILLETClassifier
+
+        return MILLETClassifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
     else:
         raise ValueError(f"UNKNOWN CLASSIFIER: {c} in get_classifier_by_name")
 
