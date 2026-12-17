@@ -1,6 +1,7 @@
 """Tests for the raw plus Hilbert input of the class floor transform."""
 
 import numpy as np
+import pytest
 
 from tsml_eval._wip.shapelet_transform import compare
 from tsml_eval._wip.shapelet_transform._class_floor import (
@@ -54,3 +55,57 @@ def test_hilbert_floor_study():
     assert s["representation"] == "raw+hilbert"
     assert s["input_channels"] == 2 == s["n_channels"]
     assert s["retained_per_class"] == [100, 100, 100]
+
+
+def test_add_representations_blocks():
+    from tsml_eval._wip.shapelet_transform._class_floor import add_representations
+
+    x = np.random.default_rng(1).normal(size=(3, 2, 20))
+    np.testing.assert_array_equal(add_representations(x), x)
+    out = add_representations(x, diff=True, hilbert=True)
+    assert out.shape == (3, 6, 20)
+    np.testing.assert_array_equal(out[:, :2], x)
+    np.testing.assert_array_equal(out[:, 2:4, 0], 0.0)
+    np.testing.assert_allclose(out[:, 2:4, 1:], np.diff(x, axis=-1))
+    np.testing.assert_allclose(out[:, 4:], add_hilbert(x)[:, 2:])
+    # Hilbert alone keeps the deployed layout exactly.
+    np.testing.assert_array_equal(add_representations(x, hilbert=True), add_hilbert(x))
+
+
+def test_ridge_head_probabilities():
+    from tsml_eval._wip.shapelet_transform._ridge_head import RidgeHead
+
+    rng = np.random.default_rng(2)
+    for k in (2, 4):
+        X = rng.normal(size=(40, 6))
+        y = np.arange(40) % k
+        X[:, 0] += y
+        m = RidgeHead().fit(X, y)
+        p = m.predict_proba(X)
+        assert p.shape == (40, k)
+        np.testing.assert_allclose(p.sum(axis=1), 1.0)
+        np.testing.assert_array_equal(m.classes_[p.argmax(axis=1)], m.predict(X))
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "STC-BinaryF-Min100-Diff",
+        "STC-BinaryF-Min100-Diff-Hilbert",
+        "STC-BinaryF-Min100-Diff-Ridge",
+        "STC-BinaryF-Min100-Diff-Hilbert-Ridge",
+    ],
+)
+def test_representation_arms(name):
+    X = np.random.default_rng(7).normal(size=(30, 1, 40))
+    probs, s = compare.evaluate(
+        name, X[:24], np.arange(24) % 3, X[24:], seed=0, draws=150, trees=2,
+        stc_steps=True,
+    )
+    blocks = 3 if "Hilbert" in name else 2
+    assert s["representation"] == ("raw+diff+hilbert" if blocks == 3 else "raw+diff")
+    assert sum(s["representation_retained"].values()) == s["templates"]
+    assert ("hilbert_retained" in s) == (blocks == 3)
+    assert (s.get("classifier_type") == "RidgeClassifierCV") == name.endswith("-Ridge")
+    assert probs.shape == (6, 3)
+    np.testing.assert_allclose(probs.sum(axis=1), 1.0)

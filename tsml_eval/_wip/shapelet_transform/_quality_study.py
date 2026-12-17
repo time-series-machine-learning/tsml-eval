@@ -170,4 +170,15 @@ CREDIT_FLOOR = "STC-BestClassF-Min100"
 # Binary F with the 100 minimum on the raw series plus its Hilbert transform,
 # added as extra channels at the same proposal budget.
 HILBERT_FLOOR = "STC-BinaryF-Min100-Hilbert"
+# First differences, optionally with the Hilbert transform, each with the
+# Rotation Forest head or the scaled Ridge head (suffix -Ridge).
+DIFF_FLOOR = "STC-BinaryF-Min100-Diff"
+DIFF_HILBERT_FLOOR = "STC-BinaryF-Min100-Diff-Hilbert"
+RIDGE_SUFFIX = "-Ridge"
+REPRESENTATION_ARMS = (
+    DIFF_FLOOR,
+    DIFF_HILBERT_FLOOR,
+    DIFF_FLOOR + RIDGE_SUFFIX,
+    DIFF_HILBERT_FLOOR + RIDGE_SUFFIX,
+)
 CREDIT_RANK = "STC-Rank-BestClassF"

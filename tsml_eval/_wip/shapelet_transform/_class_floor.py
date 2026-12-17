@@ -32,7 +32,31 @@ def add_hilbert(X):
     returned cases have 2d channels: the d originals followed by their
     transforms in the same order.
     """
-    out = [np.concatenate((x, -np.imag(_analytic(x, axis=-1))), axis=0) for x in X]
+    return add_representations(X, diff=False, hilbert=True)
+
+
+def _first_difference(x):
+    """First difference padded to the input length: d_0 = 0, d_t = x_t - x_{t-1}."""
+    return np.diff(x, axis=-1, prepend=x[..., :1])
+
+
+def add_representations(X, diff=False, hilbert=False):
+    """Append channel blocks in the order raw, first difference, -H(raw).
+
+    Every block has the d input channels in their original order, so a
+    shapelet's block is its channel index // d. The first difference is
+    padded with a leading zero to keep all channels the same length.
+    """
+    if not (diff or hilbert):
+        return X
+    out = []
+    for x in X:
+        blocks = [x]
+        if diff:
+            blocks.append(_first_difference(x))
+        if hilbert:
+            blocks.append(-np.imag(_analytic(x, axis=-1)))
+        out.append(np.concatenate(blocks, axis=0))
     return np.stack(out) if isinstance(X, np.ndarray) else out
 
 
@@ -160,8 +184,10 @@ class ClassFloorTransform(PoolingTransform):
         min_total=0,
         design=BASE,
         hilbert=False,
+        diff=False,
     ):
         self.hilbert = hilbert
+        self.diff = diff
         self.min_per_class = min_per_class
         self.min_total = min_total
         self.random_fill = random_fill
@@ -173,13 +199,12 @@ class ClassFloorTransform(PoolingTransform):
         )
 
     def _transform(self, X, y=None):
-        return super()._transform(add_hilbert(X) if self.hilbert else X, y)
+        return super()._transform(add_representations(X, self.diff, self.hilbert), y)
 
     def _fit_shapelets(self, X, y, cache_distance_vectors):
-        if self.hilbert:
-            # Candidates draw a channel uniformly, so the proposals split
-            # evenly between the raw series and its Hilbert transform.
-            X = add_hilbert(X)
+        # Candidates draw a channel uniformly, so the proposals split evenly
+        # across the raw series and each added representation.
+        X = add_representations(X, self.diff, self.hilbert)
         bank = _Reserve(self.design, self.n_shapelet_samples, self.random_state)
         maxima = BatchShapeletTransform._fit_shapelets(
             self, X, y, cache_distance_vectors, pool=bank
@@ -311,18 +336,26 @@ class ClassFloorTransform(PoolingTransform):
             thresholds_sha256=hashlib.sha256(self.cutoffs_).hexdigest(),
             ppv_wins_retained=int(self.ppv_wins_.sum()),
         )
-        if self.hilbert:
-            raw = self.n_channels_ // 2
-            on_h = np.array([s[3] >= raw for s in self.shapelets], dtype=bool)
+        if self.hilbert or self.diff:
+            names = ["raw"] + ["diff"] * self.diff + ["hilbert"] * self.hilbert
+            raw = self.n_channels_ // len(names)
+            block = np.array([s[3] // raw for s in self.shapelets], dtype=np.int64)
             labels = np.array([s[5] for s in self.shapelets], dtype=np.int64)
             meta.update(
-                representation="raw+hilbert",
+                representation="+".join(names),
                 input_channels=raw,
-                hilbert_retained=int(on_h.sum()),
-                hilbert_per_class=np.bincount(
-                    labels[on_h], minlength=self.n_classes_
-                ).tolist(),
+                representation_retained={
+                    n: int(np.count_nonzero(block == i)) for i, n in enumerate(names)
+                },
             )
+            if self.hilbert:
+                on_h = block == names.index("hilbert")
+                meta.update(
+                    hilbert_retained=int(on_h.sum()),
+                    hilbert_per_class=np.bincount(
+                        labels[on_h], minlength=self.n_classes_
+                    ).tolist(),
+                )
         if bank.credit is not None:
             meta.update(
                 credit_stats(
