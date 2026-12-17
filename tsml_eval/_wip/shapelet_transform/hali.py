@@ -70,6 +70,7 @@ def paired_module(experiment):
     hilbert = experiment.name in ("stc-hilbert-ucr-r0", "stc-hilbert-mv-r0")
     diffs = experiment.name in ("stc-diff-ucr-r0", "stc-diff-mv-r0")
     alphas = experiment.name in ("stc-alpha-ucr-r0", "stc-alpha-mv-r0")
+    checkpoint = experiment.name in ("stc-c1-ucr-r0-29", "stc-c1-mv-r0-29")
     if (
         floor
         or fill
@@ -77,6 +78,7 @@ def paired_module(experiment):
         or hilbert
         or diffs
         or alphas
+        or checkpoint
         or extra
         or rotf
         or sampling
@@ -89,6 +91,7 @@ def paired_module(experiment):
                 HILBERT_FLOOR,
                 REPRESENTATION_ARMS,
                 ALPHA_ARMS,
+                CHECKPOINT_ARMS,
                 RANDOM_FILL,
                 EXTRA_TREES,
                 RANKS,
@@ -102,13 +105,16 @@ def paired_module(experiment):
                 HILBERT_FLOOR,
                 REPRESENTATION_ARMS,
                 ALPHA_ARMS,
+                CHECKPOINT_ARMS,
                 RANDOM_FILL,
                 EXTRA_TREES,
                 RANKS,
                 ROTF_ARMS,
                 UNIFORM_CASE,
             )
-        if alphas:
+        if checkpoint:
+            expected = set(CHECKPOINT_ARMS)
+        elif alphas:
             expected = set(ALPHA_ARMS)
         elif diffs:
             expected = set(REPRESENTATION_ARMS)
@@ -130,7 +136,7 @@ def paired_module(experiment):
             expected = set(RANKS)
         if (
             experiment.task != "stc-comparison"
-            or experiment.resamples != (0,)
+            or experiment.resamples != (tuple(range(30)) if checkpoint else (0,))
             or experiment.extra_args
             or experiment.n_jobs != 1
             or {e.name for e in experiment.estimators} != expected

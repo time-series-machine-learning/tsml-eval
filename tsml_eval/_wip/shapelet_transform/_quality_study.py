@@ -190,4 +190,10 @@ ALPHA_ARMS = {
     HILBERT_FLOOR + "-Alpha100" + RIDGE_SUFFIX: 1.0,
     HILBERT_FLOOR + RIDGE_SUFFIX: None,
 }
+# STC checkpoint 1: the transform frozen for head development and for the
+# 30-resample run with Rotation Forest and with Ridge. Split 0 of the RotF
+# arm also saves the features as .ts files under <results>/Transforms.
+CHECKPOINT = "STC-C1"
+CHECKPOINT_ARMS = (CHECKPOINT, CHECKPOINT + RIDGE_SUFFIX)
+CHECKPOINT_CONFIG = {"hilbert": True, "diff": False, "alpha": None}
 CREDIT_RANK = "STC-Rank-BestClassF"

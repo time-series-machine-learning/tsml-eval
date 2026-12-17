@@ -180,7 +180,16 @@ def run_isolated(name, X, y, test, seed, *, draws=10000, width=1000):
 
 
 def _step_worker(
-    name, X, y, test, draws, trees, cache_dir=None, seed=0, train_estimate=False
+    name,
+    X,
+    y,
+    test,
+    draws,
+    trees,
+    cache_dir=None,
+    seed=0,
+    train_estimate=False,
+    export=None,
 ):
     from tsml_eval._wip.shapelet_transform.compare import evaluate
 
@@ -210,6 +219,7 @@ def _step_worker(
             cache_dir=cache_dir,
             seed=seed,
             train_estimate=train_estimate,
+            export=export,
         )
         stats["padded_test_cases"] = padded
         return probs, stats
@@ -226,6 +236,7 @@ def run_step(
     cache_dir=None,
     seed=0,
     train_estimate=False,
+    export=None,
 ):
     """Measure each structured STC in its own warmed process with the split seed."""
     with ProcessPoolExecutor(
@@ -242,4 +253,5 @@ def run_step(
             cache_dir,
             seed,
             train_estimate,
+            export,
         ).result()

@@ -37,6 +37,9 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     CREDIT_RANK,
     HILBERT_FLOOR,
     ALPHA_ARMS,
+    CHECKPOINT,
+    CHECKPOINT_ARMS,
+    CHECKPOINT_CONFIG,
     REPRESENTATION_ARMS,
     RIDGE_SUFFIX,
     EXTRA_TREES,
@@ -110,6 +113,7 @@ def evaluate(
     stc_steps=False,
     cache_dir=None,
     train_estimate=False,
+    export=None,
 ):
     """Reproduce aeon STC's default non-contracted fit and probability prediction.
 
@@ -127,12 +131,21 @@ def evaluate(
         HILBERT_FLOOR,
         *REPRESENTATION_ARMS,
         *ALPHA_ARMS,
+        *CHECKPOINT_ARMS,
     )
     use_hilbert = name in (HILBERT_FLOOR, *ALPHA_ARMS) or (
         name in REPRESENTATION_ARMS and "-Hilbert" in name
     )
     alpha = ALPHA_ARMS.get(name)
     use_diff = name in REPRESENTATION_ARMS
+    checkpoint = name in CHECKPOINT_ARMS
+    if checkpoint:
+        use_hilbert = CHECKPOINT_CONFIG["hilbert"]
+        use_diff = CHECKPOINT_CONFIG["diff"]
+        alpha = CHECKPOINT_CONFIG["alpha"]
+        options.update(checkpoint=name.removesuffix(RIDGE_SUFFIX), **{
+            f"checkpoint_{k}": v for k, v in CHECKPOINT_CONFIG.items()
+        })
     ridge_head = name.endswith(RIDGE_SUFFIX)
     if ridge_head:
         from tsml_eval._wip.shapelet_transform._ridge_head import RidgeHead
@@ -338,6 +351,33 @@ def evaluate(
                 test=test,
                 source=[s[5] for s in transform.shapelets],
             )
+    if export is not None:
+        from tsml_eval._wip.shapelet_transform._transform_export import (
+            save_transform,
+        )
+
+        header = (
+            f"STC checkpoint {options.get('checkpoint')} features, "
+            f"config {CHECKPOINT_CONFIG}, dataset {export['dataset']}, "
+            f"resample {seed}. Each case is one series: MAX for the "
+            f"{len(transform.shapelets)} shapelets in dictionary order, then PPV. "
+            f"dictionary_sha256 {options.get('dictionary_sha256')} "
+            f"proposal_sha256 {options.get('proposal_sha256')} "
+            f"thresholds_sha256 {options.get('thresholds_sha256')} "
+            f"tsml_eval {os.environ.get('STC_EVAL_COMMIT')} "
+            f"aeon {os.environ.get('STC_AEON_COMMIT')}"
+        )
+        options.update(
+            save_transform(
+                export["directory"],
+                export["dataset"],
+                train,
+                test,
+                export["y_train"],
+                export["y_test"],
+                header,
+            )
+        )
     return probabilities, {
         **options,
         "transform": type(transform).__name__,
@@ -531,11 +571,12 @@ def compare(
                     HILBERT_FLOOR,
                     *REPRESENTATION_ARMS,
                     *ALPHA_ARMS,
+                    *CHECKPOINT_ARMS,
                     *ROTF_ARMS,
                 )
             )
             or resample not in range(30)
-            or (resample != 0 and rank != "STC-Rank-BinaryF")
+            or (resample != 0 and rank not in ("STC-Rank-BinaryF", *CHECKPOINT_ARMS))
             or any(step_studies)
             or quality
             or matched_width
@@ -648,8 +689,18 @@ def compare(
                     )
                 }
             elif rank is not None:
+                export = None
+                if rank == CHECKPOINT and resample == 0:
+                    # Save the split-0 features once, from the RotF arm.
+                    export = {
+                        "directory": str(results / "Transforms"),
+                        "dataset": dataset,
+                        "y_train": encoder.classes_[y_train],
+                        "y_test": encoder.classes_[y_test],
+                    }
+                extra = {} if export is None else {"export": export}
                 outputs = {
-                    name: run_step(name, X_train, y_train, X_test, seed=resample)
+                    name: run_step(name, X_train, y_train, X_test, seed=resample, **extra)
                     for name in order
                 }
             elif stc_mixed:
@@ -752,6 +803,7 @@ if __name__ == "__main__":
             HILBERT_FLOOR,
             *REPRESENTATION_ARMS,
             *ALPHA_ARMS,
+            *CHECKPOINT_ARMS,
             *ROTF_ARMS,
         ],
     )
