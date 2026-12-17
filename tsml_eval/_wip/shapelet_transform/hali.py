@@ -53,17 +53,33 @@ def paired_module(experiment):
     sampling = experiment.name in ("stc-uniform-ucr-r0", "stc-uniform-mv-r0")
     rotf = experiment.name in ("stc-caserotf-ucr-r0", "stc-caserotf-mv-r0")
     extra = experiment.name in ("stc-extra-ucr-r0", "stc-extra-mv-r0")
+    floor = experiment.name in ("stc-floor-ucr-r0", "stc-floor-mv-r0")
     if (
-        extra
+        floor
+        or extra
         or rotf
         or sampling
         or experiment.name in ("stc-rank-ucr-r0", "stc-rank-mv-r0")
     ):
         if __package__:
-            from ._quality_study import EXTRA_TREES, RANKS, ROTF_ARMS, UNIFORM_CASE
+            from ._quality_study import (
+                CLASS_FLOOR,
+                EXTRA_TREES,
+                RANKS,
+                ROTF_ARMS,
+                UNIFORM_CASE,
+            )
         else:
-            from _quality_study import EXTRA_TREES, RANKS, ROTF_ARMS, UNIFORM_CASE
-        if extra:
+            from _quality_study import (
+                CLASS_FLOOR,
+                EXTRA_TREES,
+                RANKS,
+                ROTF_ARMS,
+                UNIFORM_CASE,
+            )
+        if floor:
+            expected = {CLASS_FLOOR}
+        elif extra:
             expected = {EXTRA_TREES}
         elif rotf:
             expected = set(ROTF_ARMS)

@@ -1,0 +1,10 @@
+ArticularyWordRecognition
+AtrialFibrillation
+CharacterTrajectories
+Cricket
+ERing
+Handwriting
+JapaneseVowels
+LSST
+Libras
+StandWalkJump

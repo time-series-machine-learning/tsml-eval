@@ -31,6 +31,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     ADAPTIVE_ARMS,
     CALIB_ARMS,
     CASE_ROTF,
+    CLASS_FLOOR,
     EXTRA_TREES,
     EXTRA_TREES_COUNT,
     MATCHED_ROTF,
@@ -112,7 +113,10 @@ def evaluate(
     forest_type = RotationForestClassifier
     forest_args = {}
     rotf_arm = name if name in ROTF_ARMS else None
-    if name == EXTRA_TREES:
+    floor_arm = name == CLASS_FLOOR
+    if floor_arm:
+        name = "STC-Rank-BinaryF"
+    elif name == EXTRA_TREES:
         from sklearn.ensemble import ExtraTreesClassifier
 
         name = "STC-Rank-BinaryF"
@@ -174,7 +178,13 @@ def evaluate(
         cls = BatchShapeletTransform
     else:
         cls = TRANSFORMS[name]
-    if pooling:
+    if floor_arm:
+        from tsml_eval._wip.shapelet_transform._class_floor import ClassFloorTransform
+
+        transform = ClassFloorTransform(
+            points=k, n_shapelet_samples=draws, random_state=seed, min_per_class=100
+        )
+    elif pooling:
         from tsml_eval._wip.shapelet_transform.pooling import PoolingTransform
 
         transform = PoolingTransform(
@@ -468,7 +478,10 @@ def compare(
             variants = CALIB_ARMS
     if rank is not None:
         if (
-            (rank not in RANKS and rank not in (UNIFORM_CASE, EXTRA_TREES, *ROTF_ARMS))
+            (
+                rank not in RANKS
+                and rank not in (UNIFORM_CASE, EXTRA_TREES, CLASS_FLOOR, *ROTF_ARMS)
+            )
             or resample not in range(30)
             or (resample != 0 and rank != "STC-Rank-BinaryF")
             or any(step_studies)
@@ -665,7 +678,8 @@ if __name__ == "__main__":
     parser.add_argument("data")
     parser.add_argument("results")
     parser.add_argument(
-        "estimator", choices=["STC", *RANKS, UNIFORM_CASE, EXTRA_TREES, *ROTF_ARMS]
+        "estimator",
+        choices=["STC", *RANKS, UNIFORM_CASE, EXTRA_TREES, CLASS_FLOOR, *ROTF_ARMS],
     )
     parser.add_argument("dataset")
     parser.add_argument("resample", type=int, choices=range(30))
