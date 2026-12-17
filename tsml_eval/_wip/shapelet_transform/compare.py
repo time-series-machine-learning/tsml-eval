@@ -433,6 +433,7 @@ def compare(
     matched_width=False,
     dilation=False,
     confirm_dilation=False,
+    rdst_only=False,
     multiverse=False,
     stc_steps=False,
     stc_mixed=False,
@@ -493,6 +494,15 @@ def compare(
         ):
             raise ValueError("Only STC-Rank-BinaryF supports resamples 1-29")
         variants = (rank,)
+    if rdst_only:
+        if (
+            resample not in range(1, 30)
+            or any(step_studies)
+            or rank is not None
+            or any((quality, matched_width, dilation, confirm_dilation, multiverse))
+        ):
+            raise ValueError("Standalone RDST uses resamples 1-29 only")
+        variants = ("RDST",)
     if multiverse:
         if resample != 0 or quality or matched_width or dilation or confirm_dilation:
             raise ValueError("Multiverse uses resample 0 only")
@@ -627,7 +637,7 @@ def compare(
                         raise ValueError(
                             "Unpaired occurrence dictionaries or thresholds"
                         )
-        elif confirm_dilation or multiverse:
+        elif confirm_dilation or multiverse or rdst_only:
             from tsml_eval._wip.shapelet_transform.confirmation import run_isolated
 
             outputs = {
@@ -679,7 +689,15 @@ if __name__ == "__main__":
     parser.add_argument("results")
     parser.add_argument(
         "estimator",
-        choices=["STC", *RANKS, UNIFORM_CASE, EXTRA_TREES, CLASS_FLOOR, *ROTF_ARMS],
+        choices=[
+            "STC",
+            "RDST",
+            *RANKS,
+            UNIFORM_CASE,
+            EXTRA_TREES,
+            CLASS_FLOOR,
+            *ROTF_ARMS,
+        ],
     )
     parser.add_argument("dataset")
     parser.add_argument("resample", type=int, choices=range(30))
@@ -713,6 +731,7 @@ if __name__ == "__main__":
         stc_adaptive=args.stc_adaptive,
         stc_pool=args.stc_pool,
         stc_calib=args.stc_calib,
-        rank=args.estimator if args.estimator != "STC" else None,
+        rdst_only=args.estimator == "RDST",
+        rank=args.estimator if args.estimator not in ("STC", "RDST") else None,
         binaryf_train=args.binaryf_train,
     )

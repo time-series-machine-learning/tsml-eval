@@ -40,6 +40,17 @@ TRAIN_EXPERIMENTS = ("stc-binaryf-train-ucr-r0", "stc-binaryf-train-mv-r0")
 def paired_module(experiment):
     """Use the controller's STC job arguments for the three-way comparison."""
     train = experiment.name in TRAIN_EXPERIMENTS
+    if experiment.name in ("stc-rdst-8", "stc-rdst-12"):
+        start = int(experiment.name.split("-")[-1])
+        if (
+            experiment.task != "stc-comparison"
+            or experiment.resamples != tuple(range(start, 30))
+            or experiment.extra_args
+            or experiment.n_jobs != 1
+            or [e.name for e in experiment.estimators] != ["RDST"]
+        ):
+            raise ValueError("Unexpected STC reference configuration")
+        return "tsml_eval._wip.shapelet_transform.compare"
     if train or experiment.name in ("stc-binaryf-ucr-r0-29", "stc-binaryf-mv-r0-29"):
         if (
             experiment.task != "stc-comparison"

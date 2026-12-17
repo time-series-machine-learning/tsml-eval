@@ -82,6 +82,27 @@ def test_confirmation_files(tmp_path, monkeypatch):
             assert row["predict_peak_rss_bytes"] is None
 
 
+def test_rdst_only(tmp_path, monkeypatch):
+    """Reproduce the RDST arm without running unrelated comparisons."""
+    X = np.random.default_rng(32).normal(size=(30, 1, 48))
+    y = np.arange(30) % 3
+    data = X[:24], y[:24], X[24:], y[24:]
+    monkeypatch.setattr(compare, "load_experiment_data", lambda *args: (*data, True))
+    calls = []
+
+    def small(name, train, labels, test, seed):
+        calls.append((name, seed))
+        return confirmation._evaluate(name, train, labels, test, seed, 51, 9)
+
+    monkeypatch.setattr(confirmation, "run_isolated", small)
+    compare.compare(".", tmp_path, "Tiny", 8, rdst_only=True)
+    assert calls == [("RDST", 8)]
+    labels = stratified_resample_data(*data, random_state=8)[3]
+    analyse.read_triplet(
+        tmp_path, "Tiny", ("RDST",), resample=8, expected_labels=labels
+    )
+
+
 def test_confirm_controller():
     """Keep the pilot and follow-up controller configurations separate."""
     experiment = SimpleNamespace(
