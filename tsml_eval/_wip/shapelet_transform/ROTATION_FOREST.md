@@ -1,5 +1,30 @@
 # Rotation Forest PCA sampling in supervised STC
 
+## Decision, 17 December 2026
+
+Keep **B (MatchedRotF)** for the stripped-down Rotation Forest study.
+Draw PCA rows uniformly from all training cases while varying the row
+count per group. On split 0, excluding the three Pig datasets, B gained
+0.045 percentage points over original RotF across 168 datasets and 0.021
+on the 32 with at least ten classes. Taking half of all rows every time
+lost 0.315 points overall. The experimental B still replays the original
+class draw to recover its sample size and RNG schedule. A simpler version
+that draws the size directly needs its own test.
+
+Prioritise **shapelet selection** as the working explanation for the
+multiclass gap. Neither matching PCA sample sizes nor guaranteeing source
+class representation closed it. These tests do not isolate selection
+from other transform differences.
+
+The Binary F baseline and classifier comparisons still use the default
+dictionary budget of min(10 × training cases, 1,000), with at least one
+slot per class. Only Uniform1000 and Cyclic1000 bypass the size-dependent
+limit in the sampling study. On the 50 small datasets, raising the budget
+alone lost 0.40 points on split 0 and increased median paired runtime by
+67%. Only two of the 32 many-class datasets were affected. PickupGestureWiimoteZ_eq
+rose from 76% to 82% and ShakeGestureWiimoteZ_eq stayed at 98%. On the
+other 30, RDST still led by 2.19 points averaged over resamples 1–7.
+
 ## Motivation
 
 On split zero, replacing Rotation Forest with scaled RidgeClassifierCV on
@@ -43,7 +68,7 @@ CaseRotF schedule. Both controls replay any random fallback for a degenerate
 reference sample, using a separate RNG for alternative draws. CaseRotF
 and original use the same forest seed and groups but consume different
 numbers of random draws before tree construction. B and D carry diagnostic
-overhead. CaseRotF is the proposed simplification. The inherited aeon fit
+overhead. CaseRotF tests fixed-size sampling. The inherited aeon fit
 still prepares the class partitions once, unused by CaseRotF.
 
 ## Comparisons
