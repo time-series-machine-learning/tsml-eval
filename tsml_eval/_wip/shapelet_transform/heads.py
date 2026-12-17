@@ -1,0 +1,175 @@
+"""Fit classifier heads on saved STC features (.ts files from the checkpoint run).
+
+The data directory holds <dataset>/<dataset>_{TRAIN,TEST}.ts as written by
+_transform_export.save_transform: one univariate series per case, MAX
+columns then PPV. Every head uses the seed derivation of compare.evaluate,
+so STC-C1-RotF here must reproduce the STC-C1 predictions exactly.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import re
+from pathlib import Path
+from time import perf_counter
+
+import aeon
+import numpy as np
+import sklearn
+from aeon.base._base import _clone_estimator
+from aeon.classification.sklearn import RotationForestClassifier
+from aeon.datasets import load_from_ts_file
+from sklearn.ensemble import ExtraTreesClassifier
+from sklearn.preprocessing import LabelEncoder
+from sklearn.tree import DecisionTreeClassifier, ExtraTreeClassifier
+from threadpoolctl import threadpool_limits
+
+PREFIX = "STC-C1-"
+# Stage 1 of ROTF_PROFILE.md: keep the RotF rotation, swap the base tree.
+TREES = {
+    "RotF": None,
+    "RotF-GiniSqrt": (DecisionTreeClassifier, {"criterion": "gini", "max_features": "sqrt"}),
+    "RotF-EntropySqrt": (
+        DecisionTreeClassifier,
+        {"criterion": "entropy", "max_features": "sqrt"},
+    ),
+    "RotF-ETEntropy10": (ExtraTreeClassifier, {"criterion": "entropy", "max_features": 0.1}),
+    "RotF-ETGiniSqrt": (ExtraTreeClassifier, {"criterion": "gini", "max_features": "sqrt"}),
+}
+# The no-rotation anchor, configured as the earlier ExtraTrees comparison.
+EXTRA_TREES = "ExtraTrees"
+HEADS = tuple(PREFIX + h for h in (*TREES, EXTRA_TREES))
+STAGE_ONE = tuple(PREFIX + h for h in (*list(TREES)[1:], EXTRA_TREES))
+
+
+def make_head(name, seed):
+    """Build a head with compare.evaluate's seed derivation."""
+    head = name.removeprefix(PREFIX)
+    if head == EXTRA_TREES:
+        model = ExtraTreesClassifier(
+            n_estimators=500, criterion="entropy", max_features="sqrt"
+        )
+        info = {"n_estimators": 500, "criterion": "entropy", "max_features": "sqrt"}
+    else:
+        spec = TREES[head]
+        base = None if spec is None else spec[0](**spec[1])
+        model = RotationForestClassifier(n_estimators=200, base_estimator=base)
+        info = {
+            "n_estimators": 200,
+            "base_estimator": None if spec is None else spec[0].__name__,
+            **({} if spec is None else spec[1]),
+        }
+    model = _clone_estimator(model, seed)
+    model.n_jobs = 1
+    return model, {"head": head, "head_type": type(model).__name__, **info}
+
+
+def _sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _header_hashes(path):
+    """Recover the transform hashes recorded in the .ts comment header."""
+    text = []
+    with open(path) as f:
+        for line in f:
+            if not line.startswith("#"):
+                break
+            text.append(line[1:].strip())
+    text = " ".join(text)
+    return {
+        key: match.group(1)
+        for key in ("dictionary_sha256", "proposal_sha256", "thresholds_sha256")
+        if (match := re.search(key + r" ([0-9a-f]{64})", text))
+    }
+
+
+def load(data, dataset):
+    """Load train and test features with their labels and file hashes."""
+    folder = Path(data) / dataset
+    out = {}
+    for split in ("TRAIN", "TEST"):
+        path = folder / f"{dataset}_{split}.ts"
+        X, y = load_from_ts_file(str(path))
+        if X.ndim != 3 or X.shape[1] != 1:
+            raise ValueError(f"{path.name} is not one series per case")
+        out[split] = (np.ascontiguousarray(X[:, 0], dtype=np.float64), np.asarray(y))
+        out[f"{split.lower()}_ts_sha256"] = _sha256(path)
+    out["hashes"] = _header_hashes(folder / f"{dataset}_TRAIN.ts")
+    return out
+
+
+def run(data, results, name, dataset, resample):
+    from tsml_eval._wip.shapelet_transform.compare import _write_prediction
+
+    if name not in HEADS:
+        raise ValueError(f"Unknown head {name}")
+    if resample != 0:
+        raise ValueError("Saved transforms exist for split 0 only")
+    target = Path(results) / name / "Predictions" / dataset / "testResample0.csv"
+    if target.is_file() and target.stat().st_size:
+        return
+    start = perf_counter()
+    bank = load(data, dataset)
+    load_s = perf_counter() - start
+    X, y_raw = bank["TRAIN"]
+    Z, v_raw = bank["TEST"]
+    # Same encoding as compare: LabelEncoder on the original training labels.
+    encoder = LabelEncoder().fit(y_raw)
+    y = encoder.transform(y_raw)
+    v = encoder.transform(v_raw)
+    with threadpool_limits(limits=1):
+        model, info = make_head(name, resample)
+        start = perf_counter()
+        model.fit(X, y)
+        fit = perf_counter() - start
+        start = perf_counter()
+        probs = model.predict_proba(Z)
+        predict = perf_counter() - start
+    if probs.shape[1] != len(encoder.classes_):
+        raise ValueError("Probability columns do not match the training classes")
+    metadata = {
+        **info,
+        **bank["hashes"],
+        "train_ts_sha256": bank["train_ts_sha256"],
+        "test_ts_sha256": bank["test_ts_sha256"],
+        "features": X.shape[1],
+        "training_cases": X.shape[0],
+        "load_s": load_s,
+        "fit_s": fit,
+        "predict_s": predict,
+        "seed": resample,
+        "classes": encoder.classes_.tolist(),
+        "host": platform.node(),
+        "job": os.environ.get("SLURM_JOB_ID"),
+        "aeon": os.environ.get("STC_AEON_COMMIT"),
+        "aeon_file": aeon.__file__,
+        "tsml_eval": os.environ.get("STC_EVAL_COMMIT"),
+        "sklearn": sklearn.__version__,
+        "numpy": np.__version__,
+    }
+    try:
+        import resource
+
+        metadata["peak_rss_bytes"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+    except ImportError:
+        pass
+    print(dataset, name, "accuracy", float(np.mean(probs.argmax(1) == v)), flush=True)  # noqa: T201
+    _write_prediction(Path(results), name, dataset, v, probs, metadata)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("data")
+    parser.add_argument("results")
+    parser.add_argument("estimator", choices=HEADS)
+    parser.add_argument("dataset")
+    parser.add_argument("resample", type=int, choices=[0])
+    args = parser.parse_args()
+    run(args.data, args.results, args.estimator, args.dataset, args.resample)

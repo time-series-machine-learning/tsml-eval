@@ -61,6 +61,22 @@ def paired_module(experiment):
         ):
             raise ValueError("Unexpected Binary F resampling experiment")
         return "tsml_eval._wip.shapelet_transform.compare"
+    if experiment.name in ("stc-heads-ucr-r0", "stc-heads-mv-r0"):
+        # Heads read the saved split-0 checkpoint features, not raw series.
+        if __package__:
+            from .heads import STAGE_ONE
+        else:
+            from heads import STAGE_ONE
+        if (
+            experiment.task != "stc-comparison"
+            or experiment.resamples != (0,)
+            or experiment.extra_args
+            or experiment.n_jobs != 1
+            or {e.name for e in experiment.estimators} != set(STAGE_ONE)
+            or experiment.data_dir.name != "Transforms"
+        ):
+            raise ValueError("Unexpected head experiment")
+        return "tsml_eval._wip.shapelet_transform.heads"
     sampling = experiment.name in ("stc-uniform-ucr-r0", "stc-uniform-mv-r0")
     rotf = experiment.name in ("stc-caserotf-ucr-r0", "stc-caserotf-mv-r0")
     extra = experiment.name in ("stc-extra-ucr-r0", "stc-extra-mv-r0")
