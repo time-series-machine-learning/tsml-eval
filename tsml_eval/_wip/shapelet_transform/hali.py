@@ -69,12 +69,14 @@ def paired_module(experiment):
     credit = experiment.name in ("stc-credit-ucr-r0", "stc-credit-mv-r0")
     hilbert = experiment.name in ("stc-hilbert-ucr-r0", "stc-hilbert-mv-r0")
     diffs = experiment.name in ("stc-diff-ucr-r0", "stc-diff-mv-r0")
+    alphas = experiment.name in ("stc-alpha-ucr-r0", "stc-alpha-mv-r0")
     if (
         floor
         or fill
         or credit
         or hilbert
         or diffs
+        or alphas
         or extra
         or rotf
         or sampling
@@ -86,6 +88,7 @@ def paired_module(experiment):
                 CREDIT_FLOOR,
                 HILBERT_FLOOR,
                 REPRESENTATION_ARMS,
+                ALPHA_ARMS,
                 RANDOM_FILL,
                 EXTRA_TREES,
                 RANKS,
@@ -98,13 +101,16 @@ def paired_module(experiment):
                 CREDIT_FLOOR,
                 HILBERT_FLOOR,
                 REPRESENTATION_ARMS,
+                ALPHA_ARMS,
                 RANDOM_FILL,
                 EXTRA_TREES,
                 RANKS,
                 ROTF_ARMS,
                 UNIFORM_CASE,
             )
-        if diffs:
+        if alphas:
+            expected = set(ALPHA_ARMS)
+        elif diffs:
             expected = set(REPRESENTATION_ARMS)
         elif hilbert:
             expected = {HILBERT_FLOOR}

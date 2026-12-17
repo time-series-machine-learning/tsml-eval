@@ -181,4 +181,13 @@ REPRESENTATION_ARMS = (
     DIFF_FLOOR + RIDGE_SUFFIX,
     DIFF_HILBERT_FLOOR + RIDGE_SUFFIX,
 )
+# RDST alpha similarity on Floor100 + Hilbert, applied when the ranked
+# dictionary is rebuilt, with the Ridge control for the unpruned dictionary.
+ALPHA_ARMS = {
+    HILBERT_FLOOR + "-Alpha50": 0.5,
+    HILBERT_FLOOR + "-Alpha100": 1.0,
+    HILBERT_FLOOR + "-Alpha50" + RIDGE_SUFFIX: 0.5,
+    HILBERT_FLOOR + "-Alpha100" + RIDGE_SUFFIX: 1.0,
+    HILBERT_FLOOR + RIDGE_SUFFIX: None,
+}
 CREDIT_RANK = "STC-Rank-BestClassF"

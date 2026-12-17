@@ -36,6 +36,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     CREDIT_FLOOR,
     CREDIT_RANK,
     HILBERT_FLOOR,
+    ALPHA_ARMS,
     REPRESENTATION_ARMS,
     RIDGE_SUFFIX,
     EXTRA_TREES,
@@ -125,10 +126,12 @@ def evaluate(
         CREDIT_FLOOR,
         HILBERT_FLOOR,
         *REPRESENTATION_ARMS,
+        *ALPHA_ARMS,
     )
-    use_hilbert = name == HILBERT_FLOOR or (
+    use_hilbert = name in (HILBERT_FLOOR, *ALPHA_ARMS) or (
         name in REPRESENTATION_ARMS and "-Hilbert" in name
     )
+    alpha = ALPHA_ARMS.get(name)
     use_diff = name in REPRESENTATION_ARMS
     ridge_head = name.endswith(RIDGE_SUFFIX)
     if ridge_head:
@@ -214,6 +217,7 @@ def evaluate(
             design=design,
             hilbert=use_hilbert,
             diff=use_diff,
+            alpha=alpha,
         )
     elif pooling:
         from tsml_eval._wip.shapelet_transform.pooling import PoolingTransform
@@ -526,6 +530,7 @@ def compare(
                     CREDIT_FLOOR,
                     HILBERT_FLOOR,
                     *REPRESENTATION_ARMS,
+                    *ALPHA_ARMS,
                     *ROTF_ARMS,
                 )
             )
@@ -746,6 +751,7 @@ if __name__ == "__main__":
             CREDIT_FLOOR,
             HILBERT_FLOOR,
             *REPRESENTATION_ARMS,
+            *ALPHA_ARMS,
             *ROTF_ARMS,
         ],
     )

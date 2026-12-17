@@ -185,9 +185,11 @@ class ClassFloorTransform(PoolingTransform):
         design=BASE,
         hilbert=False,
         diff=False,
+        alpha=None,
     ):
         self.hilbert = hilbert
         self.diff = diff
+        self.alpha = alpha
         self.min_per_class = min_per_class
         self.min_total = min_total
         self.random_fill = random_fill
@@ -233,7 +235,26 @@ class ClassFloorTransform(PoolingTransform):
                 return selection.permutation(reserve.draws)
             return np.argsort(-reserve.scores, kind="stable")
 
-        def fill(reserve, offset, indices, by_class=True):
+        # RDST alpha similarity (aeon _update_alpha_mask), applied at selection:
+        # an accepted start p masks p + j * d for |j| < alpha_size on the same
+        # case, channel, dilation d and normalisation flag.
+        accepted = {}
+        alpha_size = 0
+        if self.alpha is not None:
+            alpha_size = self.points - int(max(1, (1 - self.alpha) * self.points))
+        rejected = [0]
+
+        def similar(case, channel, stride, norm, pos):
+            if alpha_size <= 0:
+                return False
+            for other in accepted.get((case, channel, stride, norm), ()):
+                gap = abs(pos - other)
+                if gap % stride == 0 and gap // stride < alpha_size:
+                    return True
+            return False
+
+        def fill(reserve, offset, indices, by_class=True, quota=None):
+            limit = self.min_per_class if quota is None else quota
             for j in indices:
                 if not by_class and len(self.shapelets) >= target:
                     break
@@ -243,12 +264,15 @@ class ClassFloorTransform(PoolingTransform):
                 label = int(
                     encoded[case] if reserve.credit is None else reserve.credited[j]
                 )
-                if by_class and counts[label] >= self.min_per_class:
+                if by_class and counts[label] >= limit:
                     continue
                 # Do not filter random additions by their supervised score.
                 if not (reserve.eligible[j] if self.random_fill else score > 0):
                     continue
                 stride, norm = reserve.strides[j], reserve.normalised[j]
+                if similar(case, channel, int(stride), bool(norm), pos):
+                    rejected[0] += 1
+                    continue
                 template, order = _template(
                     _channel(values, offsets, self.n_channels_, case, channel),
                     pos,
@@ -258,8 +282,15 @@ class ClassFloorTransform(PoolingTransform):
                 )
                 key = (channel, stride, norm, template.tobytes())
                 if key in seen:
+                    # The batch selection counted duplicates against the quota
+                    # before removing them. Stage one replays that exactly.
+                    if quota is not None:
+                        counts[label] += 1
                     continue
                 seen.add(key)
+                accepted.setdefault((case, channel, int(stride), bool(norm)), []).append(
+                    pos
+                )
                 self.shapelets.append(
                     (score, length, pos, channel, case, label, -1, template)
                 )
@@ -272,6 +303,30 @@ class ClassFloorTransform(PoolingTransform):
         encoded = np.searchsorted(self.classes_, y)
         values, offsets = self._pack_collection(X)
         initial = candidate_order(bank)
+        if self.alpha is not None:
+            # Rebuild the baseline from the stored ranking under the alpha
+            # rule: global score order, quota per source class, then the floor.
+            self.shapelets, self._sorted_indices = [], []
+            self.draw_ids_ = self.draw_ids_[:0]
+            self.dilations_ = self.dilations_[:0]
+            self.normalise_ = self.normalise_[:0]
+            self.cutoffs_ = self.cutoffs_[:0]
+            self.ppv_wins_ = self.ppv_wins_[:0]
+            seen.clear()
+            counts[:] = 0
+            fill(bank, 0, initial, quota=self._max_shapelets // self.n_classes_)
+            stage_one = counts.copy()
+            counts[:] = np.bincount(
+                [s[5] for s in self.shapelets], minlength=self.n_classes_
+            )
+            meta.update(alpha_stage_one_counts=stage_one.tolist())
+            # Every retained column is rebuilt, so none of the batch features
+            # can be reused.
+            start = 0
+            if maxima is not None:
+                maxima = maxima[:, :0]
+            if getattr(bank, "training_ppv", None) is not None:
+                bank.training_ppv = bank.training_ppv[:, :0]
         fill(bank, 0, initial)
         rng = np.random.default_rng([self.random_state, 6])
         extra = np.zeros(self.n_classes_, dtype=int)
@@ -336,6 +391,12 @@ class ClassFloorTransform(PoolingTransform):
             thresholds_sha256=hashlib.sha256(self.cutoffs_).hexdigest(),
             ppv_wins_retained=int(self.ppv_wins_.sum()),
         )
+        if self.alpha is not None:
+            meta.update(
+                alpha_similarity=self.alpha,
+                alpha_size=alpha_size,
+                alpha_rejected=rejected[0],
+            )
         if self.hilbert or self.diff:
             names = ["raw"] + ["diff"] * self.diff + ["hilbert"] * self.hilbert
             raw = self.n_channels_ // len(names)
