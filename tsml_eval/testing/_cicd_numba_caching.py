@@ -88,10 +88,10 @@ if os.environ.get("CACHING_CICD_RUNNING") == "1":  # pragma: no cover
             return overloads
 
     original_load_index = numba.core.caching.IndexDataCacheFile._load_index
-    numba.core.caching.IndexDataCacheFile._load_index = custom_load_index
+    numba.core.caching.IndexDataCacheFile._load_index = custom_load_index  # type: ignore[method-assign]
 
     # Force all numba functions to be cached
-    original_jit = numba.core.decorators._jit
+    original_jit = numba.core.decorators._jit  # type: ignore[attr-defined]
 
     def custom_njit(*args, **kwargs):
         """Force jit to cache.
@@ -106,4 +106,4 @@ if os.environ.get("CACHING_CICD_RUNNING") == "1":  # pragma: no cover
         return original_jit(*args, **kwargs)
 
     # Overwrite the jit function with the custom version
-    numba.core.decorators._jit = custom_njit
+    numba.core.decorators._jit = custom_njit  # type: ignore[attr-defined]
