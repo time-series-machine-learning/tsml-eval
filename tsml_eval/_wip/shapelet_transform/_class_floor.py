@@ -28,6 +28,8 @@ class _Reserve(_PoolState):
         self.normalised = np.empty(self.draws, dtype=bool)
         self.threshold = np.empty(self.draws)
         self.ppv_won = np.empty(self.draws, dtype=bool)
+        self.variable = np.empty(capacity, dtype=bool)
+        self.eligible = np.empty(self.draws, dtype=bool)
 
     def score(
         self,
@@ -65,6 +67,7 @@ class _Reserve(_PoolState):
         self.normalised[ids] = flags[slots]
         self.threshold[ids] = self.cutoffs[slots]
         self.ppv_won[ids] = self.wins[slots]
+        self.eligible[ids] = self.variable[slots]
 
 
 def _additional(model, y, missing, rng, values, offsets):
@@ -122,12 +125,20 @@ def _additional(model, y, missing, rng, values, offsets):
 
 
 class ClassFloorTransform(PoolingTransform):
-    """Preserve all baseline columns and add distinct positive-scoring templates."""
+    """Preserve baseline features, then fill deficits by score or random draws."""
 
     def __init__(
-        self, points=11, n_shapelet_samples=10000, random_state=0, min_per_class=100
+        self,
+        points=11,
+        n_shapelet_samples=10000,
+        random_state=0,
+        min_per_class=100,
+        random_fill=False,
+        min_total=0,
     ):
         self.min_per_class = min_per_class
+        self.min_total = min_total
+        self.random_fill = random_fill
         super().__init__(
             BASE,
             points=points,
@@ -155,12 +166,26 @@ class ClassFloorTransform(PoolingTransform):
         }
         additions = []
 
-        def fill(reserve, offset):
-            for j in np.argsort(-reserve.scores, kind="stable"):
+        # Keep selection randomness independent of proposals and calibration.
+        selection = np.random.default_rng([self.random_state, 7])
+        target = max(self.min_total, self.min_per_class * self.n_classes_)
+
+        def candidate_order(reserve):
+            if self.random_fill:
+                return selection.permutation(reserve.draws)
+            return np.argsort(-reserve.scores, kind="stable")
+
+        def fill(reserve, offset, indices, by_class=True):
+            for j in indices:
+                if not by_class and len(self.shapelets) >= target:
+                    break
                 score = reserve.scores[j]
                 case, length, pos, channel = map(int, reserve.candidates[j])
                 label = int(encoded[case])
-                if counts[label] >= self.min_per_class or not (score > 0):
+                if by_class and counts[label] >= self.min_per_class:
+                    continue
+                # Do not filter random additions by their supervised score.
+                if not (reserve.eligible[j] if self.random_fill else score > 0):
                     continue
                 stride, norm = reserve.strides[j], reserve.normalised[j]
                 template, order = _template(
@@ -185,8 +210,8 @@ class ClassFloorTransform(PoolingTransform):
 
         encoded = np.searchsorted(self.classes_, y)
         values, offsets = self._pack_collection(X)
-        fill(bank, 0)
-        meta["counts_from_original_draws"] = counts.tolist()
+        initial = candidate_order(bank)
+        fill(bank, 0, initial)
         rng = np.random.default_rng([self.random_state, 6])
         extra = np.zeros(self.n_classes_, dtype=int)
         # Bound search on constant data or a finite, exhausted window space.
@@ -195,9 +220,30 @@ class ClassFloorTransform(PoolingTransform):
             if not missing.any():
                 break
             reserve = _additional(self, encoded, missing, rng, values, offsets)
-            fill(reserve, self.n_shapelet_samples_)
+            fill(reserve, self.n_shapelet_samples_, candidate_order(reserve))
             self.n_shapelet_samples_ += reserve.draws
             extra += 2 * missing
+        if self.min_total and len(self.shapelets) < target:
+            # The remaining places are global. Revisit the original stream
+            # first, skipping already retained templates by the same key.
+            fill(bank, 0, initial, by_class=False)
+            for _ in range(8):
+                remaining = target - len(self.shapelets)
+                if remaining <= 0:
+                    break
+                missing = np.bincount(
+                    encoded[rng.integers(len(encoded), size=remaining)],
+                    minlength=self.n_classes_,
+                )
+                reserve = _additional(self, encoded, missing, rng, values, offsets)
+                fill(
+                    reserve,
+                    self.n_shapelet_samples_,
+                    candidate_order(reserve),
+                    by_class=False,
+                )
+                self.n_shapelet_samples_ += reserve.draws
+                extra += 2 * missing
         if additions:
             ids, strides, norm, cutoffs, wins = zip(*additions)
             self.draw_ids_ = np.concatenate((self.draw_ids_, ids))
@@ -206,7 +252,17 @@ class ClassFloorTransform(PoolingTransform):
             self.cutoffs_ = np.concatenate((self.cutoffs_, cutoffs))
             self.ppv_wins_ = np.concatenate((self.ppv_wins_, wins))
             self._build_transform_inputs()
+        original = self.draw_ids_[self.draw_ids_ < self.n_shapelet_samples]
         meta.update(
+            counts_from_original_draws=np.bincount(
+                encoded[bank.candidates[original, 0]], minlength=self.n_classes_
+            ).tolist(),
+            fill_rule="random" if self.random_fill else "ranked",
+            min_total=self.min_total,
+            target_shapelets=target,
+            shortfall_total=max(0, target - len(self.shapelets)),
+            random_additions=len(additions) if self.random_fill else 0,
+            original_draws_retained=len(original),
             retained_per_class=counts.tolist(),
             extra_draws_per_class=extra.tolist(),
             total_draws=self.n_shapelet_samples_,

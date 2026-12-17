@@ -43,3 +43,31 @@ counts_from_original_draws, retained_per_class, extra_draws_per_class
 and shortfall_per_class before comparing paired accuracy, time and RSS.
 Report cases needing extra draws separately because they also change the
 candidate budget. Break out datasets with at least ten classes.
+
+## Random fill follow-up
+
+Run STC-BinaryF-RandomFill on split 0 after both ranked runs complete.
+Start with the same Binary F dictionary, including its original cutoffs.
+Randomly permute the 10,000 draws with an independent seed stream. Ignore
+duplicates and candidates with constant MAX and PPV. Fill each source
+class to 100, then use the remaining candidates in that random order
+to reach max(100 × number of classes, 1,000) overall. For fewer than ten
+classes, places beyond the class minimum can come from any class.
+Use the same bounded supplementary sampling for shortages and record
+both class and total shortfalls. Supplemental global draws sample class
+in proportion to training frequency. Rotation Forest remains fixed.
+
+The baseline meets this target on 18 of the 168 retained datasets. Use
+their unchanged predictions and run the remaining 118 UCR and 32 Multiverse
+datasets. The original ranked subset of 61 is included. On fewer than ten
+classes compare the two filling methods at matched width only where
+widths coincide. Report any shortages and extra sampling separately.
+
+The HALI job after_floor.sh waits on the outstanding ranked arrays.
+It checks the ranked predictions and paired baseline hashes with
+after_floor.py, writes ~/Results/STC/Floor100-r0-paired.csv and starts
+the two HALI controllers. Missing results are rechecked every 15 minutes
+for up to 24 hours of scheduled intervals to allow supervisor retries.
+Any failed validation stops submission. Results go to
+~/Results/STC/RandomFill-{UCR,Multiverse}-r0. The new multiclass
+distance measure is a subsequent experiment.

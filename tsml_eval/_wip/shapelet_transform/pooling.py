@@ -143,6 +143,7 @@ def _score(
     measure,
     exclude_source,
     priorities,
+    variable=None,
 ):
     maxima = np.empty(len(y))
     ppv = np.empty(len(y))
@@ -168,6 +169,8 @@ def _score(
                 else:
                     maxima[r], ppv[r] = _pool(x, t, stride, norm, corrected, cutoff)
         cutoffs[slot] = cutoff
+        if variable is not None:
+            variable[slot] = maxima.max() > maxima.min() or ppv.max() > ppv.min()
         # Scan high responses first to match the ED split order for corrected max.
         exclude = case if exclude_source else -1
         if measure == -1:
@@ -320,6 +323,7 @@ class _PoolState:
             QUALITY_MEASURES.get(self.measure, -1),
             self.exclude,
             self.priorities[indices],
+            getattr(self, "variable", None),
         )
         self.thresholds.update(self.cutoffs[slots])
         self.norm_thresholds.update(self.cutoffs[slots[flags[slots]]])
