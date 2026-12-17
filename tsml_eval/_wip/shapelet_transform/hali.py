@@ -67,10 +67,12 @@ def paired_module(experiment):
     floor = experiment.name in ("stc-floor-ucr-r0", "stc-floor-mv-r0")
     fill = experiment.name in ("stc-fill-ucr-r0", "stc-fill-mv-r0")
     credit = experiment.name in ("stc-credit-ucr-r0", "stc-credit-mv-r0")
+    hilbert = experiment.name in ("stc-hilbert-ucr-r0", "stc-hilbert-mv-r0")
     if (
         floor
         or fill
         or credit
+        or hilbert
         or extra
         or rotf
         or sampling
@@ -80,6 +82,7 @@ def paired_module(experiment):
             from ._quality_study import (
                 CLASS_FLOOR,
                 CREDIT_FLOOR,
+                HILBERT_FLOOR,
                 RANDOM_FILL,
                 EXTRA_TREES,
                 RANKS,
@@ -90,13 +93,16 @@ def paired_module(experiment):
             from _quality_study import (
                 CLASS_FLOOR,
                 CREDIT_FLOOR,
+                HILBERT_FLOOR,
                 RANDOM_FILL,
                 EXTRA_TREES,
                 RANKS,
                 ROTF_ARMS,
                 UNIFORM_CASE,
             )
-        if credit:
+        if hilbert:
+            expected = {HILBERT_FLOOR}
+        elif credit:
             expected = {CREDIT_FLOOR}
         elif fill:
             expected = {RANDOM_FILL}

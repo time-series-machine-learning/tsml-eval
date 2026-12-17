@@ -167,4 +167,7 @@ RANDOM_FILL = "STC-BinaryF-RandomFill"
 # separates best, with the same minimum of 100 per (credited) class.
 # CREDIT_RANK names the ranking design only.
 CREDIT_FLOOR = "STC-BestClassF-Min100"
+# Binary F with the 100 minimum on the raw series plus its Hilbert transform,
+# added as extra channels at the same proposal budget.
+HILBERT_FLOOR = "STC-BinaryF-Min100-Hilbert"
 CREDIT_RANK = "STC-Rank-BestClassF"

@@ -35,6 +35,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     RANDOM_FILL,
     CREDIT_FLOOR,
     CREDIT_RANK,
+    HILBERT_FLOOR,
     EXTRA_TREES,
     EXTRA_TREES_COUNT,
     MATCHED_ROTF,
@@ -116,7 +117,8 @@ def evaluate(
     forest_type = RotationForestClassifier
     forest_args = {}
     rotf_arm = name if name in ROTF_ARMS else None
-    floor_arm = name in (CLASS_FLOOR, RANDOM_FILL, CREDIT_FLOOR)
+    floor_arm = name in (CLASS_FLOOR, RANDOM_FILL, CREDIT_FLOOR, HILBERT_FLOOR)
+    use_hilbert = name == HILBERT_FLOOR
     random_fill = name == RANDOM_FILL
     design = CREDIT_RANK if name == CREDIT_FLOOR else "STC-Rank-BinaryF"
     if floor_arm:
@@ -194,6 +196,7 @@ def evaluate(
             random_fill=random_fill,
             min_total=1000 if random_fill else 0,
             design=design,
+            hilbert=use_hilbert,
         )
     elif pooling:
         from tsml_eval._wip.shapelet_transform.pooling import PoolingTransform
@@ -499,6 +502,7 @@ def compare(
                     CLASS_FLOOR,
                     RANDOM_FILL,
                     CREDIT_FLOOR,
+                    HILBERT_FLOOR,
                     *ROTF_ARMS,
                 )
             )
@@ -717,6 +721,7 @@ if __name__ == "__main__":
             CLASS_FLOOR,
             RANDOM_FILL,
             CREDIT_FLOOR,
+            HILBERT_FLOOR,
             *ROTF_ARMS,
         ],
     )

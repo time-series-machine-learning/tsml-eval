@@ -3,6 +3,7 @@
 import hashlib
 
 import numpy as np
+from scipy.signal import hilbert as _analytic
 
 from ._batch_shapelet_transform import (
     BatchShapeletTransform,
@@ -21,6 +22,18 @@ from .pooling import (
 )
 
 BASE = "STC-Rank-BinaryF"
+
+
+def add_hilbert(X):
+    """Append -H(x) for every channel, the convention of Faouzi and Bagnall.
+
+    H is the imaginary part of the FFT analytic signal (scipy.signal.hilbert),
+    computed per series and channel, so unequal lengths are supported. The
+    returned cases have 2d channels: the d originals followed by their
+    transforms in the same order.
+    """
+    out = [np.concatenate((x, -np.imag(_analytic(x, axis=-1))), axis=0) for x in X]
+    return np.stack(out) if isinstance(X, np.ndarray) else out
 
 
 class _Reserve(_PoolState):
@@ -146,7 +159,9 @@ class ClassFloorTransform(PoolingTransform):
         random_fill=False,
         min_total=0,
         design=BASE,
+        hilbert=False,
     ):
+        self.hilbert = hilbert
         self.min_per_class = min_per_class
         self.min_total = min_total
         self.random_fill = random_fill
@@ -157,7 +172,14 @@ class ClassFloorTransform(PoolingTransform):
             random_state=random_state,
         )
 
+    def _transform(self, X, y=None):
+        return super()._transform(add_hilbert(X) if self.hilbert else X, y)
+
     def _fit_shapelets(self, X, y, cache_distance_vectors):
+        if self.hilbert:
+            # Candidates draw a channel uniformly, so the proposals split
+            # evenly between the raw series and its Hilbert transform.
+            X = add_hilbert(X)
         bank = _Reserve(self.design, self.n_shapelet_samples, self.random_state)
         maxima = BatchShapeletTransform._fit_shapelets(
             self, X, y, cache_distance_vectors, pool=bank
@@ -289,6 +311,18 @@ class ClassFloorTransform(PoolingTransform):
             thresholds_sha256=hashlib.sha256(self.cutoffs_).hexdigest(),
             ppv_wins_retained=int(self.ppv_wins_.sum()),
         )
+        if self.hilbert:
+            raw = self.n_channels_ // 2
+            on_h = np.array([s[3] >= raw for s in self.shapelets], dtype=bool)
+            labels = np.array([s[5] for s in self.shapelets], dtype=np.int64)
+            meta.update(
+                representation="raw+hilbert",
+                input_channels=raw,
+                hilbert_retained=int(on_h.sum()),
+                hilbert_per_class=np.bincount(
+                    labels[on_h], minlength=self.n_classes_
+                ).tolist(),
+            )
         if bank.credit is not None:
             meta.update(
                 credit_stats(
