@@ -186,6 +186,14 @@ def test_quality_against_reference(measure):
         expected = abs(2 * roc_auc_score(y == 1, x) - 1)
     elif measure == "binary_f":
         expected = f_oneway(x[y == 1], x[y != 1]).statistic
+    elif measure == "group_f":
+        # Class means order 1, 0, 2: the source alone or together with class 0.
+        expected = max(
+            f_oneway(x[y == 1], x[y != 1]).statistic,
+            f_oneway(x[y < 2], x[y == 2]).statistic,
+        )
+    elif measure == "best_class_f":
+        expected = max(f_oneway(x[y == c], x[y != c]).statistic for c in range(3))
     else:
         expected = f_oneway(*(x[y == c] for c in range(3))).statistic
     assert score == pytest.approx(expected)

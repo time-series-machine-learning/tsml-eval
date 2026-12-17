@@ -66,9 +66,11 @@ def paired_module(experiment):
     extra = experiment.name in ("stc-extra-ucr-r0", "stc-extra-mv-r0")
     floor = experiment.name in ("stc-floor-ucr-r0", "stc-floor-mv-r0")
     fill = experiment.name in ("stc-fill-ucr-r0", "stc-fill-mv-r0")
+    credit = experiment.name in ("stc-credit-ucr-r0", "stc-credit-mv-r0")
     if (
         floor
         or fill
+        or credit
         or extra
         or rotf
         or sampling
@@ -77,6 +79,7 @@ def paired_module(experiment):
         if __package__:
             from ._quality_study import (
                 CLASS_FLOOR,
+                CREDIT_FLOOR,
                 RANDOM_FILL,
                 EXTRA_TREES,
                 RANKS,
@@ -86,13 +89,16 @@ def paired_module(experiment):
         else:
             from _quality_study import (
                 CLASS_FLOOR,
+                CREDIT_FLOOR,
                 RANDOM_FILL,
                 EXTRA_TREES,
                 RANKS,
                 ROTF_ARMS,
                 UNIFORM_CASE,
             )
-        if fill:
+        if credit:
+            expected = {CREDIT_FLOOR}
+        elif fill:
             expected = {RANDOM_FILL}
         elif floor:
             expected = {CLASS_FLOOR}

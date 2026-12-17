@@ -12,7 +12,13 @@ from ._batch_shapelet_transform import (
 )
 from .occurrence import dictionary_digest
 from ._shapelet_distance import _channel
-from .pooling import PoolingTransform, _calibration, _PoolState, _predict
+from .pooling import (
+    PoolingTransform,
+    _calibration,
+    _PoolState,
+    _predict,
+    credit_stats,
+)
 
 BASE = "STC-Rank-BinaryF"
 
@@ -30,6 +36,8 @@ class _Reserve(_PoolState):
         self.ppv_won = np.empty(self.draws, dtype=bool)
         self.variable = np.empty(capacity, dtype=bool)
         self.eligible = np.empty(self.draws, dtype=bool)
+        if self.credit is not None:
+            self.credited = np.zeros(self.draws, dtype=np.int64)
 
     def score(
         self,
@@ -68,9 +76,11 @@ class _Reserve(_PoolState):
         self.threshold[ids] = self.cutoffs[slots]
         self.ppv_won[ids] = self.wins[slots]
         self.eligible[ids] = self.variable[slots]
+        if self.credit is not None:
+            self.credited[ids] = self.credit[slots]
 
 
-def _additional(model, y, missing, rng, values, offsets):
+def _additional(model, y, missing, rng, values, offsets, design=BASE):
     """Draw within deficit classes only, independently of the paired stream."""
     sources = []
     for label in np.flatnonzero(missing):
@@ -79,7 +89,7 @@ def _additional(model, y, missing, rng, values, offsets):
     sources = np.asarray(sources, dtype=np.int64)
     n = len(sources)
     seed = int(rng.integers(2**31))
-    bank = _Reserve(BASE, n, seed)
+    bank = _Reserve(design, n, seed)
     bank.allocate(n, 0, y)
     bank.refs, bank.u = _calibration(y, n, seed, sources)
     draws = rng.random((n, 4))
@@ -135,19 +145,20 @@ class ClassFloorTransform(PoolingTransform):
         min_per_class=100,
         random_fill=False,
         min_total=0,
+        design=BASE,
     ):
         self.min_per_class = min_per_class
         self.min_total = min_total
         self.random_fill = random_fill
         super().__init__(
-            BASE,
+            design,
             points=points,
             n_shapelet_samples=n_shapelet_samples,
             random_state=random_state,
         )
 
     def _fit_shapelets(self, X, y, cache_distance_vectors):
-        bank = _Reserve(BASE, self.n_shapelet_samples, self.random_state)
+        bank = _Reserve(self.design, self.n_shapelet_samples, self.random_state)
         maxima = BatchShapeletTransform._fit_shapelets(
             self, X, y, cache_distance_vectors, pool=bank
         )
@@ -181,7 +192,10 @@ class ClassFloorTransform(PoolingTransform):
                     break
                 score = reserve.scores[j]
                 case, length, pos, channel = map(int, reserve.candidates[j])
-                label = int(encoded[case])
+                # Best-class F credits the class the feature separates best.
+                label = int(
+                    encoded[case] if reserve.credit is None else reserve.credited[j]
+                )
                 if by_class and counts[label] >= self.min_per_class:
                     continue
                 # Do not filter random additions by their supervised score.
@@ -219,7 +233,9 @@ class ClassFloorTransform(PoolingTransform):
             missing = np.maximum(self.min_per_class - counts, 0)
             if not missing.any():
                 break
-            reserve = _additional(self, encoded, missing, rng, values, offsets)
+            reserve = _additional(
+                self, encoded, missing, rng, values, offsets, self.design
+            )
             fill(reserve, self.n_shapelet_samples_, candidate_order(reserve))
             self.n_shapelet_samples_ += reserve.draws
             extra += 2 * missing
@@ -235,7 +251,9 @@ class ClassFloorTransform(PoolingTransform):
                     encoded[rng.integers(len(encoded), size=remaining)],
                     minlength=self.n_classes_,
                 )
-                reserve = _additional(self, encoded, missing, rng, values, offsets)
+                reserve = _additional(
+                    self, encoded, missing, rng, values, offsets, self.design
+                )
                 fill(
                     reserve,
                     self.n_shapelet_samples_,
@@ -251,6 +269,7 @@ class ClassFloorTransform(PoolingTransform):
             self.normalise_ = np.concatenate((self.normalise_, norm))
             self.cutoffs_ = np.concatenate((self.cutoffs_, cutoffs))
             self.ppv_wins_ = np.concatenate((self.ppv_wins_, wins))
+            self.source_classes_ = encoded[[s[4] for s in self.shapelets]]
             self._build_transform_inputs()
         original = self.draw_ids_[self.draw_ids_ < self.n_shapelet_samples]
         meta.update(
@@ -270,6 +289,14 @@ class ClassFloorTransform(PoolingTransform):
             thresholds_sha256=hashlib.sha256(self.cutoffs_).hexdigest(),
             ppv_wins_retained=int(self.ppv_wins_.sum()),
         )
+        if bank.credit is not None:
+            meta.update(
+                credit_stats(
+                    [s[5] for s in self.shapelets],
+                    encoded[[s[4] for s in self.shapelets]],
+                    self.n_classes_,
+                )
+            )
         if cache_distance_vectors:
             if not additions:
                 return np.column_stack((maxima, bank.training_ppv))

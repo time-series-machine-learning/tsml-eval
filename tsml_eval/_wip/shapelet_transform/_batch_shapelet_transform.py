@@ -307,6 +307,7 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         self._sorted_indices = []
         columns = []
         seen = set()
+        credit = None if pool is None else getattr(pool, "credit", None)
         for slot, (template, order) in zip(selected, templates):
             case, length, position, channel = map(int, candidates[slot])
             key = (channel, strides[slot], normalise[slot], template.tobytes())
@@ -320,7 +321,7 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
                     position,
                     channel,
                     case,
-                    int(y[case]),
+                    int(y[case] if credit is None else credit[slot]),
                     -1,
                     template,
                 )
@@ -329,6 +330,9 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
             columns.append(slot)
         self.dilations_ = strides[columns]
         self.normalise_ = normalise[columns]
+        self.source_classes_ = np.array(
+            [int(y[s[4]]) for s in self.shapelets], dtype=np.int64
+        )
         self._build_transform_inputs()
         if pool is not None:
             pool.finish(self, X, columns)
@@ -662,6 +666,7 @@ def _evaluate_batch(
         per_class,
         remove_self_similar,
         strides,
+        None if pool is None else getattr(pool, "credit", None),
     )
 
 
@@ -744,8 +749,13 @@ def _select(
     per_class,
     remove_overlap,
     strides=None,
+    labels=None,
 ):
-    """Partition active slots into ordered survivors and reusable storage."""
+    """Partition active slots into ordered survivors and reusable storage.
+
+    Quotas count the source class unless ``labels`` gives a credited class per
+    slot.
+    """
     active = slots[:size].copy()
     ranking = np.argsort(-scores[active], kind="mergesort")
     # Link accepted windows by source case to avoid scanning unrelated cases.
@@ -757,7 +767,7 @@ def _select(
     for index in ranking:
         slot = active[index]
         case, length, start, channel = candidates[slot]
-        label = y[case]
+        label = y[case] if labels is None else labels[slot]
         accept = scores[slot] > 0 and used[label] < per_class
         if accept and remove_overlap:
             if strides is not None:

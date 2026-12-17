@@ -163,3 +163,8 @@ EXTRA_TREES = "STC-BinaryF-ExtraTrees"
 EXTRA_TREES_COUNT = 500
 CLASS_FLOOR = "STC-BinaryF-Min100"
 RANDOM_FILL = "STC-BinaryF-RandomFill"
+# Binary F against every class, crediting each candidate to the class it
+# separates best, with the same minimum of 100 per (credited) class.
+# CREDIT_RANK names the ranking design only.
+CREDIT_FLOOR = "STC-BestClassF-Min100"
+CREDIT_RANK = "STC-Rank-BestClassF"

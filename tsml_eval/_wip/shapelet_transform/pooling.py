@@ -11,17 +11,27 @@ from ._fixed_shapelet_transform import _window_moments
 from ._quality_study import (
     CALIB_DESIGNS,
     CALIB_RULES,
+    CREDIT_RANK,
     POOL_DESIGNS,
     RANKS,
     SAMPLING_ARMS,
     UNIFORM_CASE,
 )
 from ._shapelet_distance import _channel
-from ._shapelet_quality import QUALITY_MEASURES, _shapelet_quality
+from ._shapelet_quality import (
+    _BEST_CLASS_F,
+    QUALITY_MEASURES,
+    _best_class_f,
+    _shapelet_quality,
+)
 from .occurrence import _distances, augment
 
 _DESIGNS = {**POOL_DESIGNS, **CALIB_DESIGNS}
-_RANKING_DESIGNS = {**RANKS, **dict.fromkeys(SAMPLING_ARMS, RANKS["STC-Rank-BinaryF"])}
+_RANKING_DESIGNS = {
+    **RANKS,
+    **dict.fromkeys(SAMPLING_ARMS, RANKS["STC-Rank-BinaryF"]),
+    CREDIT_RANK: ("best_class_f", False),
+}
 _DESIGNS.update({name: ("dot", "ppv", "best_score") for name in _RANKING_DESIGNS})
 
 
@@ -144,6 +154,7 @@ def _score(
     exclude_source,
     priorities,
     variable=None,
+    credit=None,
 ):
     maxima = np.empty(len(y))
     ppv = np.empty(len(y))
@@ -176,6 +187,14 @@ def _score(
         if measure == -1:
             gain = priorities[i]
             ppv_gain = 0.0
+        elif measure == _BEST_CLASS_F and exclude < 0:
+            # Credit the class that the winning feature separates best.
+            gain, label = _best_class_f(-maxima, y, len(counts))
+            ppv_gain, ppv_label = (
+                _best_class_f(-ppv, y, len(counts)) if both else (0.0, 0)
+            )
+            if credit is not None:
+                credit[slot] = ppv_label if ppv_gain > gain else label
         else:
             gain = _shapelet_quality(
                 -maxima, y, y[case], counts, klog, measure, exclude
@@ -241,6 +260,18 @@ def _calibration(y, draws, seed, source=None):
     return refs, rng.random(draws)
 
 
+def credit_stats(credit, source, n_classes):
+    """Summarise which class each retained feature was credited to."""
+    credit = np.asarray(credit, dtype=np.int64)
+    source = np.asarray(source, dtype=np.int64)
+    return dict(
+        credited_class=credit.tolist(),
+        credited_per_class=np.bincount(credit, minlength=n_classes).tolist(),
+        source_per_class=np.bincount(source, minlength=n_classes).tolist(),
+        credited_elsewhere=int(np.count_nonzero(credit != source)),
+    )
+
+
 class _PoolState:
     """Per-fit storage indexed by the batch transform's reusable slots."""
 
@@ -271,6 +302,12 @@ class _PoolState:
         self.cutoffs = np.empty(capacity)
         self.wins = np.zeros(capacity, dtype=bool)
         self.n_wins = 0
+        # Credited class per slot for best-class F. Other measures use the source.
+        self.credit = (
+            np.zeros(capacity, dtype=np.int64)
+            if self.measure == "best_class_f"
+            else None
+        )
         self.calibration = hashlib.sha256(self.refs)
         self.calibration.update(self.u)
         self.thresholds = hashlib.sha256()
@@ -324,6 +361,7 @@ class _PoolState:
             self.exclude,
             self.priorities[indices],
             getattr(self, "variable", None),
+            self.credit,
         )
         self.thresholds.update(self.cutoffs[slots])
         self.norm_thresholds.update(self.cutoffs[slots[flags[slots]]])
@@ -362,6 +400,14 @@ class _PoolState:
             ppv_wins=self.n_wins,
             ppv_wins_retained=int(model.ppv_wins_.sum()),
         )
+        if self.credit is not None:
+            model.pool_stats_.update(
+                credit_stats(
+                    [s[5] for s in model.shapelets],
+                    model.source_classes_,
+                    model.n_classes_,
+                )
+            )
         if self.sampling_study:
             source = self.sources if self.uniform else np.arange(self.draws) % len(X)
             model.pool_stats_.update(

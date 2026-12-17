@@ -33,6 +33,8 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     CASE_ROTF,
     CLASS_FLOOR,
     RANDOM_FILL,
+    CREDIT_FLOOR,
+    CREDIT_RANK,
     EXTRA_TREES,
     EXTRA_TREES_COUNT,
     MATCHED_ROTF,
@@ -114,8 +116,9 @@ def evaluate(
     forest_type = RotationForestClassifier
     forest_args = {}
     rotf_arm = name if name in ROTF_ARMS else None
-    floor_arm = name in (CLASS_FLOOR, RANDOM_FILL)
+    floor_arm = name in (CLASS_FLOOR, RANDOM_FILL, CREDIT_FLOOR)
     random_fill = name == RANDOM_FILL
+    design = CREDIT_RANK if name == CREDIT_FLOOR else "STC-Rank-BinaryF"
     if floor_arm:
         name = "STC-Rank-BinaryF"
     elif name == EXTRA_TREES:
@@ -190,6 +193,7 @@ def evaluate(
             min_per_class=100,
             random_fill=random_fill,
             min_total=1000 if random_fill else 0,
+            design=design,
         )
     elif pooling:
         from tsml_eval._wip.shapelet_transform.pooling import PoolingTransform
@@ -489,7 +493,14 @@ def compare(
             (
                 rank not in RANKS
                 and rank
-                not in (UNIFORM_CASE, EXTRA_TREES, CLASS_FLOOR, RANDOM_FILL, *ROTF_ARMS)
+                not in (
+                    UNIFORM_CASE,
+                    EXTRA_TREES,
+                    CLASS_FLOOR,
+                    RANDOM_FILL,
+                    CREDIT_FLOOR,
+                    *ROTF_ARMS,
+                )
             )
             or resample not in range(30)
             or (resample != 0 and rank != "STC-Rank-BinaryF")
@@ -705,6 +716,7 @@ if __name__ == "__main__":
             EXTRA_TREES,
             CLASS_FLOOR,
             RANDOM_FILL,
+            CREDIT_FLOOR,
             *ROTF_ARMS,
         ],
     )

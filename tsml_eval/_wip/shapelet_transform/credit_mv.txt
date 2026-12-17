@@ -1,0 +1,6 @@
+ArticularyWordRecognition
+CharacterTrajectories
+Cricket
+Handwriting
+LSST
+Libras
