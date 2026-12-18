@@ -1,5 +1,7 @@
 # Rotation Forest default (entropy trees on all features) against Gini trees on sqrt
-# features, on the raw 142 UCR problems, 30 resamples. Motivation for changing the
+# features, on the fast raw UCR problems, 30 resamples. ucr_fast_rotf.txt holds the 97
+# of the 142 where the default took at most 60 s (fit + predict) at resample 0 in the
+# Universe run (D:/Results/Universe/UCR/Vector/RotationForest). Motivation for changing the
 # aeon default: the Gini sqrt head was about 10x faster on the STC checkpoint
 # features (ROTF_PROFILE.md). Both arms run here, with the same env and code, so
 # accuracy and timings are paired.
@@ -16,7 +18,7 @@ repo_dir = "{home}/Code/tsml-eval-rotf-gini"
 branch = "ajb/rotf-gini"
 pin_commit = true
 data_dir = "{home}/Data/UCR"
-datasets = "{repo}/tsml_eval/_wip/shapelet_transform/ucr142.txt"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/ucr_fast_rotf.txt"
 results_dir = "{home}/Results/RotF-Raw/UCR"
 resamples = 30
 priority = "resample"
