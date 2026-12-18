@@ -1,0 +1,38 @@
+# RDST with 10-fold CV train files on the 42 retained Multiverse problems, split 0, so
+# HC2 can be rebuilt with RDST in place of STC. The UCR RDST train files already exist
+# (Universe run, aeon head 276368489, 10-fold CV); this uses the same aeon.
+#
+#   python ~/Code/tsml-eval/_tsml_research_resources/slurm/tsml_slurm.py check <this>
+#   python ~/Code/tsml-eval/_tsml_research_resources/slurm/tsml_slurm.py start <this>
+
+[experiment]
+name = "rdst-train-mv-r0"
+cluster = "hali"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-rdst-train"
+branch = "ajb/rdst-train"
+pin_commit = true
+data_dir = "{home}/Data/STC-Multiverse48"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/hilbert_mv.txt"
+results_dir = "{home}/Results/RDST-Train/Multiverse"
+# Integer resamples is an exclusive upper bound in tsml_slurm.py.
+resamples = 1
+train_files = true
+smallest_datasets_first = true
+n_jobs = 1
+email = ""
+
+[estimators]
+ShapeletBased = ["RDST"]
+
+[slurm]
+env_name = "tsml-eval"
+max_active = 42
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'test "$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+    'python -c "import aeon, pathlib; assert pathlib.Path(aeon.__file__).resolve().parent == pathlib.Path.home() / \"Code/aeon-head/aeon\""',
+]
