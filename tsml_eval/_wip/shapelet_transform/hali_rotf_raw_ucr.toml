@@ -1,0 +1,36 @@
+# Rotation Forest default (entropy trees on all features) against Gini trees on sqrt
+# features, on the raw 142 UCR problems, 30 resamples. Motivation for changing the
+# aeon default: the Gini sqrt head was about 10x faster on the STC checkpoint
+# features (ROTF_PROFILE.md). Both arms run here, with the same env and code, so
+# accuracy and timings are paired.
+#
+#   python ~/Code/tsml-eval/_tsml_research_resources/slurm/tsml_slurm.py check <this>
+#   python ~/Code/tsml-eval/_tsml_research_resources/slurm/tsml_slurm.py start <this>
+
+[experiment]
+name = "rotf-gini-raw-ucr"
+cluster = "hali"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-rotf-gini"
+branch = "ajb/rotf-gini"
+pin_commit = true
+data_dir = "{home}/Data/UCR"
+datasets = "{home}/DataSetLists/UCR.txt"
+results_dir = "{home}/Results/RotF-Raw/UCR"
+resamples = 30
+priority = "resample"
+smallest_datasets_first = true
+n_jobs = 1
+email = ""
+
+[estimators]
+Vector = ["RotationForest", "RotF-GiniSqrt"]
+
+[slurm]
+env_name = "tsml-eval"
+max_active = 200
+setup = [
+    'export PYTHONNOUSERSITE=1',
+    'python -c "import aeon; assert aeon.__version__ == \"1.7.0\", aeon.__version__"',
+]

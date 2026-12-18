@@ -132,6 +132,7 @@ shapelet_based_classifiers = [
 ]
 vector_classifiers = [
     ["rotationforestclassifier", "rotationforest", "rotf"],
+    ["rotationforest-ginisqrt", "rotf-ginisqrt"],
     ["ridgeclassifiercv", "ridgecv"],
     ["logisticregression", "logistic"],
     ["prevalidatedridgeclassifier", "prevalidatedridge"],
@@ -1073,6 +1074,20 @@ def _set_classifier_vector(c, random_state, n_jobs, fit_contract, checkpoint, kw
         from aeon.classification.sklearn import RotationForestClassifier
 
         return RotationForestClassifier(
+            random_state=random_state,
+            n_jobs=n_jobs,
+            time_limit_in_minutes=fit_contract,
+            **kwargs,
+        )
+    elif c == "rotationforest-ginisqrt" or c == "rotf-ginisqrt":
+        # Candidate default: Gini trees on sqrt features after each rotation.
+        from aeon.classification.sklearn import RotationForestClassifier
+        from sklearn.tree import DecisionTreeClassifier
+
+        return RotationForestClassifier(
+            base_estimator=DecisionTreeClassifier(
+                criterion="gini", max_features="sqrt"
+            ),
             random_state=random_state,
             n_jobs=n_jobs,
             time_limit_in_minutes=fit_contract,
