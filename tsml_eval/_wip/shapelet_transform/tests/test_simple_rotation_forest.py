@@ -166,3 +166,76 @@ def test_labels_constants_and_degenerate_inputs():
         clf.predict(X[:, :3])
     with pytest.raises(ValueError, match="max_features"):
         SimpleRotationForest(max_features="log2").fit(X, y)
+
+
+def _pca_axes(X):
+    Xc = X - X.mean(axis=0)
+    return np.linalg.eigh(Xc.T @ Xc)[1]
+
+
+def _same_axes(a, b):
+    """Equal up to the sign of each axis."""
+    return np.allclose(np.abs(np.sum(a * b, axis=0)), 1, atol=1e-8)
+
+
+def test_group_sampling_with_all_cases_is_plain_pca():
+    X, y = _data(p=7)
+    rng = np.random.default_rng(0)
+    groups, axes, rest, rest_axes = _rotation(X, rng, 3, 1.0, "group", y)
+    for g, a in zip(groups, axes):
+        assert _same_axes(a, _pca_axes(X[:, g]))
+    assert _same_axes(rest_axes, _pca_axes(X[:, rest]))
+
+
+def test_class_sampling_uses_a_subset_of_the_classes():
+    from itertools import combinations
+
+    X, y = _data(n=150, p=30)
+    subsets = [
+        np.isin(y, c) for r in (1, 2, 3) for c in combinations(range(3), r)
+    ]
+    groups, axes, _, _ = _rotation(X, np.random.default_rng(1), 3, 1.0, "class", y)
+    used = set()
+    for g, a in zip(groups, axes):
+        match = [i for i, m in enumerate(subsets) if _same_axes(a, _pca_axes(X[m][:, g]))]
+        assert match
+        used.add(match[0])
+    # ten groups draw more than one kind of subset
+    assert len(used) > 1
+
+
+@pytest.mark.parametrize("sampling", ["group", "class"])
+def test_sampling_modes_fit(sampling):
+    X, y = _data()
+    a = SimpleRotationForest(n_estimators=5, sampling=sampling, random_state=0)
+    oob = a.fit_predict_proba(X, y)
+    b = SimpleRotationForest(n_estimators=5, sampling=sampling, random_state=0)
+    np.testing.assert_array_equal(b.fit(X, y).predict_proba(X), a.predict_proba(X))
+    np.testing.assert_allclose(oob.sum(1), 1)
+    with pytest.raises(ValueError, match="sampling"):
+        SimpleRotationForest(sampling="case").fit(X, y)
+
+
+def test_gini_tree_in_aeon_rotation_forest_keeps_the_rotations():
+    from aeon.base._base import _clone_estimator
+    from aeon.classification.sklearn import RotationForestClassifier
+
+    from tsml_eval._wip.shapelet_transform._simple_rotation_forest import GiniTree
+
+    X, y = _data()
+    fits = []
+    for base in (
+        DecisionTreeClassifier(criterion="gini", max_features="sqrt"),
+        GiniTree(max_features="sqrt"),
+    ):
+        forest = _clone_estimator(
+            RotationForestClassifier(n_estimators=5, base_estimator=base), 0
+        )
+        fits.append(forest.fit(X, y))
+    for a, b in zip(fits[0]._pcas, fits[1]._pcas):
+        for pa, pb in zip(a, b):
+            np.testing.assert_array_equal(pa.components_, pb.components_)
+    probs = fits[1].predict_proba(X)
+    assert probs.shape == (len(y), 3) and np.mean(probs.argmax(1) == y) == 1
+    tree = GiniTree(random_state=np.random.RandomState(0)).fit(X, np.array(list("abc"))[y])
+    assert set(tree.predict(X)) == {"a", "b", "c"}

@@ -16,7 +16,7 @@ the rotation is shared, so an out-of-bag case may have helped estimate it,
 without its label.
 """
 
-__all__ = ["SimpleRotationForest"]
+__all__ = ["GiniTree", "SimpleRotationForest"]
 
 from numbers import Integral, Real
 
@@ -146,8 +146,16 @@ def _add_proba(X, feature, threshold, children, counts, out):
             out[i, c] += counts[node, c] / total
 
 
-def _rotation(X, rng, group_size, sample_fraction):
-    """Random feature groups and their principal axes from one case subsample."""
+def _rotation(X, rng, group_size, sample_fraction, sampling="tree", codes=None):
+    """Random feature groups and their principal axes.
+
+    sampling "tree" estimates every group's axes from one case subsample;
+    "group" draws a subsample per group; "class" first keeps, per group, the
+    cases of a random non-empty subset of the classes, as aeon's Rotation
+    Forest does, then subsamples those.
+    """
+    if sampling != "tree":
+        return _group_rotation(X, rng, group_size, sample_fraction, sampling, codes)
     n, p = X.shape
     size = min(n, max(2, int(sample_fraction * n)))
     sample = X[rng.choice(n, size=size, replace=False)]
@@ -167,6 +175,46 @@ def _rotation(X, rng, group_size, sample_fraction):
     return groups, axes, rest, rest_axes
 
 
+def _weighted_axes(Xg, W):
+    """Principal axes per group from the cases each row of W selects.
+
+    Xg is (n_cases, n_groups, size), W is (n_groups, n_cases) boolean.
+    """
+    w = W.T[:, :, None].astype(np.float64)
+    m = np.maximum(w.sum(axis=0), 1.0)
+    Xc = Xg - (w * Xg).sum(axis=0) / m
+    cov = np.einsum("ngs,ngt->gst", w * Xc, Xc)
+    return np.linalg.eigh(cov)[1]
+
+
+def _group_rotation(X, rng, group_size, sample_fraction, sampling, codes):
+    """Feature groups as in _rotation, each with its own case subsample."""
+    n, p = X.shape
+    perm = rng.permutation(p)
+    n_groups = p // group_size
+    groups = perm[: n_groups * group_size].reshape(n_groups, group_size)
+    rest = perm[n_groups * group_size :]
+    rows = n_groups + (1 if rest.size else 0)
+    if sampling == "class":
+        k = int(codes.max()) + 1
+        sizes = rng.integers(1, k + 1, rows)
+        rank = rng.random((rows, k)).argsort(axis=1).argsort(axis=1)
+        allowed = (rank < sizes[:, None])[:, codes]
+    else:
+        allowed = np.ones((rows, n), dtype=bool)
+    keys = np.where(allowed, rng.random((rows, n)), 2.0)
+    take = np.maximum(1, (sample_fraction * allowed.sum(axis=1)).astype(np.int64))
+    kth = np.sort(keys, axis=1)[np.arange(rows), take - 1]
+    W = (keys <= kth[:, None]) & allowed
+    axes = np.empty((0, group_size, group_size))
+    if n_groups:
+        axes = _weighted_axes(X[:, groups], W[:n_groups])
+    rest_axes = np.empty((0, 0))
+    if rest.size:
+        rest_axes = _weighted_axes(X[:, rest][:, None, :], W[-1:])[0]
+    return groups, axes, rest, rest_axes
+
+
 def _rotate(X, rotation):
     """Apply a block rotation; trees are shift invariant, so no centring."""
     groups, axes, rest, rest_axes = rotation
@@ -179,8 +227,75 @@ def _rotate(X, rotation):
     return np.ascontiguousarray(np.hstack(parts))
 
 
+def _max_features(mf, n_features):
+    """Features searched per node."""
+    if mf == "sqrt":
+        return max(1, int(np.sqrt(n_features)))
+    if isinstance(mf, Integral) and not isinstance(mf, bool) and mf >= 1:
+        return min(int(mf), n_features)
+    if isinstance(mf, Real) and not isinstance(mf, bool) and 0 < mf <= 1:
+        return max(1, int(mf * n_features))
+    raise ValueError("max_features must be 'sqrt', a positive int or fraction")
+
+
+def _seed(random_state):
+    """An int seed from an int, a RandomState or None."""
+    if isinstance(random_state, Integral) and not isinstance(random_state, bool):
+        return int(random_state)
+    return int(check_random_state(random_state).randint(np.iinfo(np.int32).max))
+
+
+class GiniTree(ClassifierMixin, BaseEstimator):
+    """The numba Gini tree as a scikit-learn classifier.
+
+    Lets aeon's RotationForestClassifier use it as base_estimator, to compare
+    the tree with DecisionTreeClassifier under the same rotations.
+
+    Parameters
+    ----------
+    max_features : "sqrt", int or float, default="sqrt"
+        Features searched per node.
+    min_samples_leaf : int, default=1
+        Minimum training cases in a leaf.
+    random_state : int, RandomState instance or None, default=None
+        Seed for the feature draws.
+    """
+
+    def __init__(self, max_features="sqrt", min_samples_leaf=1, random_state=None):
+        self.max_features = max_features
+        self.min_samples_leaf = min_samples_leaf
+        self.random_state = random_state
+
+    def fit(self, X, y):
+        """Grow the tree on all cases."""
+        X = np.asarray(X, dtype=np.float64)
+        self.classes_, codes = np.unique(np.asarray(y), return_inverse=True)
+        self.n_features_in_ = X.shape[1]
+        self.tree_ = _grow(
+            np.ascontiguousarray(X.T),
+            codes.astype(np.int64),
+            np.arange(len(codes), dtype=np.int64),
+            len(self.classes_),
+            _max_features(self.max_features, X.shape[1]),
+            self.min_samples_leaf,
+            _seed(self.random_state) % (2**32),
+        )
+        return self
+
+    def predict_proba(self, X):
+        """Leaf class distribution."""
+        X = np.ascontiguousarray(X, dtype=np.float64)
+        out = np.zeros((X.shape[0], len(self.classes_)))
+        _add_proba(X, *self.tree_, out)
+        return out
+
+    def predict(self, X):
+        """The most probable class."""
+        return self.classes_[self.predict_proba(X).argmax(axis=1)]
+
+
 class SimpleRotationForest(ClassifierMixin, BaseEstimator):
-    """Rotation forest without class subsets, on a bespoke Gini tree.
+    """Rotation forest with simplified case sampling, on a numba Gini tree.
 
     Parameters
     ----------
@@ -189,8 +304,12 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
     group_size : int, default=3
         Features per rotation group. Leftover features form one smaller group.
     sample_fraction : float, default=0.5
-        Fraction of the cases, drawn once per tree, used to estimate each
-        group's principal axes. aeon's Rotation Forest also keeps half.
+        Fraction of the cases used to estimate each group's principal axes.
+        aeon's Rotation Forest also keeps half.
+    sampling : {"tree", "group", "class"}, default="tree"
+        "tree" draws the case subsample once per tree for all groups. "group"
+        draws one per group. "class" draws one per group from the cases of a
+        random non-empty subset of the classes, as aeon's Rotation Forest.
     max_features : "sqrt", int or float, default="sqrt"
         Features searched per node: sqrt of the count, a number, or a fraction.
     min_samples_leaf : int, default=1
@@ -211,6 +330,7 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
         n_estimators=200,
         group_size=3,
         sample_fraction=0.5,
+        sampling="tree",
         max_features="sqrt",
         min_samples_leaf=1,
         random_state=None,
@@ -218,6 +338,7 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
         self.n_estimators = n_estimators
         self.group_size = group_size
         self.sample_fraction = sample_fraction
+        self.sampling = sampling
         self.max_features = max_features
         self.min_samples_leaf = min_samples_leaf
         self.random_state = random_state
@@ -261,14 +382,9 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
             raise ValueError("sample_fraction must be in (0, 1]")
         if not isinstance(leaf, Integral) or leaf < 1:
             raise ValueError("min_samples_leaf must be a positive integer")
-        mf = self.max_features
-        if mf == "sqrt":
-            return max(1, int(np.sqrt(n_features)))
-        if isinstance(mf, Integral) and not isinstance(mf, bool) and mf >= 1:
-            return min(int(mf), n_features)
-        if isinstance(mf, Real) and not isinstance(mf, bool) and 0 < mf <= 1:
-            return max(1, int(mf * n_features))
-        raise ValueError("max_features must be 'sqrt', a positive int or fraction")
+        if self.sampling not in ("tree", "group", "class"):
+            raise ValueError("sampling must be 'tree', 'group' or 'class'")
+        return _max_features(self.max_features, n_features)
 
     def _prepare(self, X):
         X = np.asarray(X, dtype=np.float64)
@@ -299,11 +415,7 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
         if k == 1 or X.shape[1] == 0:
             self._constant_ = np.bincount(codes, minlength=k) / n
             return np.tile(self._constant_, (n, 1)) if oob else None
-        rs = self.random_state
-        if isinstance(rs, Integral) and not isinstance(rs, bool):
-            entropy = int(rs)
-        else:
-            entropy = int(check_random_state(rs).randint(np.iinfo(np.int32).max))
+        entropy = _seed(self.random_state)
         oob_sum = np.zeros((n, k))
         oob_count = np.zeros(n)
         everyone = np.arange(n, dtype=np.int64)
@@ -314,6 +426,8 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
                 np.random.default_rng(rotation_seq),
                 self.group_size,
                 self.sample_fraction,
+                self.sampling,
+                codes,
             )
             R = _rotate(X, rotation)
             RT = np.ascontiguousarray(R.T)

@@ -93,10 +93,11 @@ def test_simple_rotf_train_estimate_keeps_the_test_predictions(tmp_path):
 
 
 @pytest.mark.parametrize("collection", ["mv", "ucr"])
-def test_simple_rotf_hali_configs(collection):
+@pytest.mark.parametrize("study", ["simple_rotf", "rotf_ablation"])
+def test_simple_rotf_hali_configs(collection, study):
     import tomllib
 
-    path = Path(hali.__file__).parent / f"hali_simple_rotf_{collection}.toml"
+    path = Path(hali.__file__).parent / f"hali_{study}_{collection}.toml"
     config = tomllib.loads(path.read_text())
     e = config["experiment"]
     exp = SimpleNamespace(

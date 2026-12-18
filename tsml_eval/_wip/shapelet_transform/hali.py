@@ -63,19 +63,26 @@ def paired_module(experiment):
         return "tsml_eval._wip.shapelet_transform.compare"
     heads_train = experiment.name in ("stc-heads-train-ucr-r0", "stc-heads-train-mv-r0")
     simple = experiment.name in ("stc-simple-rotf-ucr-r0", "stc-simple-rotf-mv-r0")
+    ablation = experiment.name in (
+        "stc-rotf-ablation-ucr-r0",
+        "stc-rotf-ablation-mv-r0",
+    )
     if (
         heads_train
         or simple
+        or ablation
         or experiment.name in ("stc-heads-ucr-r0", "stc-heads-mv-r0")
     ):
         # Heads read the saved split-0 checkpoint features, not raw series.
         # The train experiments set train_files, so the runner passes -tr and
         # waits for trainResample0.csv as well.
         if __package__:
-            from .heads import SIMPLE_HEADS, STAGE_ONE, TRAIN_HEADS
+            from .heads import ABLATION_HEADS, SIMPLE_HEADS, STAGE_ONE, TRAIN_HEADS
         else:
-            from heads import SIMPLE_HEADS, STAGE_ONE, TRAIN_HEADS
-        if simple:
+            from heads import ABLATION_HEADS, SIMPLE_HEADS, STAGE_ONE, TRAIN_HEADS
+        if ablation:
+            expected = ABLATION_HEADS
+        elif simple:
             expected = SIMPLE_HEADS
         else:
             expected = TRAIN_HEADS[:1] if heads_train else STAGE_ONE
@@ -84,7 +91,7 @@ def paired_module(experiment):
             or experiment.resamples != (0,)
             or experiment.extra_args
             or experiment.n_jobs != 1
-            or experiment.train_files != (heads_train or simple)
+            or experiment.train_files != (heads_train or simple or ablation)
             or {e.name for e in experiment.estimators} != set(expected)
             or experiment.data_dir.name != "Transforms"
         ):

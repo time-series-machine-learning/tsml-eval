@@ -51,13 +51,21 @@ TREES = {
 EXTRA_TREES = "ExtraTrees"
 # One rotation per tree, no class subsets, numba Gini sqrt tree on all cases.
 SIMPLE = "SimpleRotF"
-HEADS = tuple(PREFIX + h for h in (*TREES, EXTRA_TREES, SIMPLE))
+# Why SimpleRotF loses to RotF-GiniSqrt: a case subsample per group, then also
+# aeon's class subsets per group, and aeon's own rotation with the numba tree
+# (the same rotations as RotF-GiniSqrt, so only the tree differs).
+SAMPLING = {"SimpleRotF-Group": "group", "SimpleRotF-Class": "class"}
+NUMBA_TREE = "RotF-GiniSqrtNumba"
+HEADS = tuple(
+    PREFIX + h for h in (*TREES, EXTRA_TREES, SIMPLE, *SAMPLING, NUMBA_TREE)
+)
 STAGE_ONE = tuple(PREFIX + h for h in (*list(TREES)[1:], EXTRA_TREES))
 SIMPLE_HEADS = (PREFIX + SIMPLE,)
+ABLATION_HEADS = tuple(PREFIX + h for h in (*SAMPLING, NUMBA_TREE))
 # Heads that also write split-0 train estimates for HIVE-COTE: out-of-bag
 # probabilities, as the STC-Rank-BinaryF train files. The first is the
 # stc-heads-train experiment's head.
-TRAIN_HEADS = (PREFIX + "RotF-GiniSqrt", *SIMPLE_HEADS)
+TRAIN_HEADS = (PREFIX + "RotF-GiniSqrt", *SIMPLE_HEADS, *ABLATION_HEADS)
 
 
 def make_head(name, seed):
@@ -68,16 +76,32 @@ def make_head(name, seed):
             n_estimators=500, criterion="entropy", max_features="sqrt"
         )
         info = {"n_estimators": 500, "criterion": "entropy", "max_features": "sqrt"}
-    elif head == SIMPLE:
+    elif head == SIMPLE or head in SAMPLING:
         # Imported here: hali.py loads this file as a top-level module, where
         # tsml_eval is the installed package without _wip.shapelet_transform.
         from tsml_eval._wip.shapelet_transform._simple_rotation_forest import (
             SimpleRotationForest,
         )
 
-        model = SimpleRotationForest(n_estimators=200)
+        model = SimpleRotationForest(
+            n_estimators=200, sampling=SAMPLING.get(head, "tree")
+        )
         info = {
             k: v for k, v in model.get_params().items() if k != "random_state"
+        }
+    elif head == NUMBA_TREE:
+        from tsml_eval._wip.shapelet_transform._simple_rotation_forest import (
+            GiniTree,
+        )
+
+        model = RotationForestClassifier(
+            n_estimators=200, base_estimator=GiniTree(max_features="sqrt")
+        )
+        info = {
+            "n_estimators": 200,
+            "base_estimator": "GiniTree",
+            "criterion": "gini",
+            "max_features": "sqrt",
         }
     else:
         spec = TREES[head]
