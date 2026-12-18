@@ -26,10 +26,6 @@ from sklearn.preprocessing import LabelEncoder
 from sklearn.tree import DecisionTreeClassifier, ExtraTreeClassifier
 from threadpoolctl import threadpool_limits
 
-from tsml_eval._wip.shapelet_transform._simple_rotation_forest import (
-    SimpleRotationForest,
-)
-
 PREFIX = "STC-C1-"
 # Stage 1 of ROTF_PROFILE.md: keep the RotF rotation, swap the base tree.
 TREES = {
@@ -73,6 +69,12 @@ def make_head(name, seed):
         )
         info = {"n_estimators": 500, "criterion": "entropy", "max_features": "sqrt"}
     elif head == SIMPLE:
+        # Imported here: hali.py loads this file as a top-level module, where
+        # tsml_eval is the installed package without _wip.shapelet_transform.
+        from tsml_eval._wip.shapelet_transform._simple_rotation_forest import (
+            SimpleRotationForest,
+        )
+
         model = SimpleRotationForest(n_estimators=200)
         info = {
             k: v for k, v in model.get_params().items() if k != "random_state"

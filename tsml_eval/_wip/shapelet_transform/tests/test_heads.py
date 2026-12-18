@@ -119,3 +119,20 @@ def test_simple_rotf_hali_configs(collection):
     exp.estimators = [SimpleNamespace(name=TRAIN_HEADS[0])]
     with pytest.raises(ValueError):
         hali.paired_module(exp)
+
+
+def test_heads_has_no_top_level_tsml_eval_imports():
+    """hali.py imports heads.py as a top-level module on the login node, where
+    tsml_eval is the installed package, so tsml_eval imports must be lazy."""
+    import ast
+
+    from tsml_eval._wip.shapelet_transform import heads
+
+    tree = ast.parse(Path(heads.__file__).read_text())
+    for node in tree.body:
+        names = []
+        if isinstance(node, ast.Import):
+            names = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names = [node.module or ""]
+        assert not any(n.split(".")[0] == "tsml_eval" for n in names), names
