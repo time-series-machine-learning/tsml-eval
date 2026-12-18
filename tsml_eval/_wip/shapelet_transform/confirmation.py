@@ -190,6 +190,7 @@ def _step_worker(
     seed=0,
     train_estimate=False,
     export=None,
+    extra_heads=(),
 ):
     from tsml_eval._wip.shapelet_transform.compare import evaluate
 
@@ -206,6 +207,7 @@ def _step_worker(
             trees=2,
             stc_steps=True,
             train_estimate=train_estimate,
+            extra_heads=extra_heads,
         )
         gc.collect()
         probs, stats = evaluate(
@@ -220,6 +222,7 @@ def _step_worker(
             seed=seed,
             train_estimate=train_estimate,
             export=export,
+            extra_heads=extra_heads,
         )
         stats["padded_test_cases"] = padded
         return probs, stats
@@ -237,6 +240,7 @@ def run_step(
     seed=0,
     train_estimate=False,
     export=None,
+    extra_heads=(),
 ):
     """Measure each structured STC in its own warmed process with the split seed."""
     with ProcessPoolExecutor(
@@ -254,4 +258,5 @@ def run_step(
             seed,
             train_estimate,
             export,
+            extra_heads,
         ).result()

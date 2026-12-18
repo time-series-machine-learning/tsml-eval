@@ -201,4 +201,8 @@ CHECKPOINT_CONFIG = {"hilbert": True, "diff": False, "alpha": None}
 # writes out-of-bag train files on every split for HIVE-COTE.
 CHECKPOINT_TWO = "STC-C2"
 CHECKPOINT_TWO_TREE = {"criterion": "gini", "max_features": "sqrt"}
+# Two simple rotation forest heads (heads.py) fitted on the same C1 features as
+# C2 in each task, all with out-of-bag train files, to settle the Rotation
+# Forest version over 30 resamples.
+SIMPLE_HEAD_ARMS = ("STC-C1-SimpleRotF", "STC-C1-SimpleRotF-Class")
 CREDIT_RANK = "STC-Rank-BestClassF"

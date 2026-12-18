@@ -55,6 +55,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     RANKS,
     SAMPLING_ARMS,
     SELECTORS,
+    SIMPLE_HEAD_ARMS,
     STEP_ARMS,
     UNIFORM_CASE,
     WIDTH_ARMS,
@@ -116,11 +117,14 @@ def evaluate(
     cache_dir=None,
     train_estimate=False,
     export=None,
+    extra_heads=(),
 ):
     """Reproduce aeon STC's default non-contracted fit and probability prediction.
 
     STC constructs RST internally. Split its two stages here to time each without
     editing aeon. _clone_estimator reproduces STC's derived Rotation Forest seed.
+    extra_heads names heads.py heads to fit, after the forest, on the same
+    features; their outputs are returned under "extra_heads".
     """
     options = {}
     forest_type = RotationForestClassifier
@@ -358,6 +362,61 @@ def evaluate(
                 test=test,
                 source=[s[5] for s in transform.shapelets],
             )
+    if extra_heads:
+        from tsml_eval._wip.shapelet_transform.heads import make_head
+
+        forest = None
+        # Memory peaks and the forest settings belong to the first head only.
+        own = {
+            "base_estimator",
+            "oob_probabilities",
+            "baseline_rss_bytes",
+            "fit_peak_rss_bytes",
+            "predict_peak_rss_bytes",
+            "peak_rss_bytes",
+            "rss_scope",
+            "fit_memory_bytes",
+            *CHECKPOINT_TWO_TREE,
+        }
+        shared = {k: v for k, v in options.items() if k not in own}
+        shared.update(
+            checkpoint=CHECKPOINT,
+            transform=type(transform).__name__,
+            draws=draws,
+            width=train.shape[1],
+            fit_transform_s=fit_transform,
+            transform_s=transform_time,
+        )
+        test = np.nan_to_num(test, copy=False, nan=-1, posinf=-1, neginf=-1)
+        extra_outputs = {}
+        for head in extra_heads:
+            model, info = make_head(head, seed)
+            start = perf_counter()
+            if train_estimate:
+                oob = model.fit_predict_proba(train, y_train)
+            else:
+                model.fit(train, y_train)
+            head_fit = perf_counter() - start
+            start = perf_counter()
+            head_probs = model.predict_proba(test)
+            head_predict = perf_counter() - start
+            stats = {
+                **shared,
+                **info,
+                "trees": info.get("n_estimators"),
+                "fit_s": fit_transform + head_fit,
+                "predict_s": transform_time + head_predict,
+                "head_fit_s": head_fit,
+                "head_predict_s": head_predict,
+            }
+            if train_estimate:
+                stats["oob_probabilities"] = oob
+            extra_outputs[head] = (head_probs, stats)
+        options.update(
+            head_fit_s=fit - fit_transform,
+            head_predict_s=predict - transform_time,
+            extra_heads=extra_outputs,
+        )
     if export is not None:
         from tsml_eval._wip.shapelet_transform._transform_export import (
             save_transform,
@@ -532,18 +591,22 @@ def compare(
     binaryf_train=False,
     train=False,
     export_transforms=True,
+    simple_heads=False,
 ):
     """Use the standard tsml-eval split and seed once for all variants.
 
     train writes out-of-bag train files and is required for, and only allowed
     with, STC-C2. export_transforms=False stops split 0 of STC-C1 saving its
-    features, for runs whose transforms would not fit the quota.
+    features, for runs whose transforms would not fit the quota. simple_heads
+    also fits the SIMPLE_HEAD_ARMS heads on C2's features in the same task.
     """
     results = Path(results)
     if train != (rank == CHECKPOINT_TWO):
         raise ValueError(
             f"{CHECKPOINT_TWO} always writes train files, other arms never"
         )
+    if simple_heads and rank != CHECKPOINT_TWO:
+        raise ValueError(f"The simple heads run only with {CHECKPOINT_TWO}")
     if binaryf_train and (resample != 0 or rank != "STC-Rank-BinaryF"):
         raise ValueError("Binary F train estimates require split zero")
     variants = SELECTORS if quality else TRANSFORMS
@@ -607,7 +670,7 @@ def compare(
             or multiverse
         ):
             raise ValueError("Only STC-Rank-BinaryF supports resamples 1-29")
-        variants = (rank,)
+        variants = (rank, *SIMPLE_HEAD_ARMS) if simple_heads else (rank,)
     if rdst_only:
         if (
             resample not in range(1, 30)
@@ -645,7 +708,7 @@ def compare(
     elif all(
         f.is_file() and f.stat().st_size
         for f in files
-        + ([files[0].with_name(f"trainResample{resample}.csv")] if train else [])
+        + ([f.with_name(f"trainResample{resample}.csv") for f in files] if train else [])
     ):
         return
     X_train, y_train, X_test, y_test, shuffle = load_experiment_data(
@@ -668,6 +731,9 @@ def compare(
     order_seed = int.from_bytes(hashlib.sha256(key.encode()).digest()[:4], "big")
     pools = DILATION_DESIGNS if dilation else variants
     order = np.random.default_rng(order_seed).permutation(list(pools)).tolist()
+    if simple_heads:
+        # One task fits the C2 forest first, then each head on its features.
+        order = list(variants)
     if dilation:
         i = order.index("MinIG-Dilated") + 1
         order[i:i] = list(DILATION_CONTROLS)
@@ -727,12 +793,24 @@ def compare(
                 extra = {} if export is None else {"export": export}
                 if train:
                     extra["train_estimate"] = True
-                outputs = {
-                    name: run_step(
-                        name, X_train, y_train, X_test, seed=resample, **extra
+                if simple_heads:
+                    probs, stats = run_step(
+                        rank,
+                        X_train,
+                        y_train,
+                        X_test,
+                        seed=resample,
+                        extra_heads=SIMPLE_HEAD_ARMS,
+                        **extra,
                     )
-                    for name in order
-                }
+                    outputs = {rank: (probs, stats), **stats.pop("extra_heads")}
+                else:
+                    outputs = {
+                        name: run_step(
+                            name, X_train, y_train, X_test, seed=resample, **extra
+                        )
+                        for name in order
+                    }
             elif stc_mixed:
                 with tempfile.TemporaryDirectory() as cache:
                     outputs = {
@@ -760,7 +838,7 @@ def compare(
                         {name: outputs[name][1] for name in variants}
                     )
                 if stc_occurrence:
-                    baseline, count, ppv = [outputs[name][1] for name in variants]
+                    baseline, count, ppv = (outputs[name][1] for name in variants)
                     if (
                         len({m["dictionary_sha256"] for m in (baseline, count, ppv)})
                         != 1
@@ -881,6 +959,7 @@ if __name__ == "__main__":
     # The Slurm runner passes -tr when the experiment sets train_files.
     parser.add_argument("-tr", "--train", action="store_true")
     parser.add_argument("--no-transforms", action="store_true")
+    parser.add_argument("--simple-heads", action="store_true")
     args = parser.parse_args()
     compare(
         args.data,
@@ -903,4 +982,5 @@ if __name__ == "__main__":
         binaryf_train=args.binaryf_train,
         train=args.train,
         export_transforms=not args.no_transforms,
+        simple_heads=args.simple_heads,
     )

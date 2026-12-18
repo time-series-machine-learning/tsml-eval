@@ -128,7 +128,12 @@ def paired_module(experiment):
     slow = experiment.name in ("stc-c1-slow-ucr-r0-29", "stc-c1-slow-mv-r0-29")
     # C2 writes a train file on every split, so the runner must ask for it.
     c2 = experiment.name in ("stc-c2-ucr-r0-29", "stc-c2-mv-r0-29")
-    resampled = checkpoint or slow or c2
+    # C2 with two simple rotation forest heads on the same features per task.
+    rotf_heads = experiment.name in (
+        "stc-rotf-heads-ucr-r0-29",
+        "stc-rotf-heads-mv-r0-29",
+    )
+    resampled = checkpoint or slow or c2 or rotf_heads
     if (
         floor
         or fill
@@ -174,7 +179,7 @@ def paired_module(experiment):
             )
         if checkpoint or slow:
             expected = set(CHECKPOINT_ARMS)
-        elif c2:
+        elif c2 or rotf_heads:
             expected = {CHECKPOINT_TWO}
         elif alphas:
             expected = set(ALPHA_ARMS)
@@ -199,8 +204,13 @@ def paired_module(experiment):
         if (
             experiment.task != "stc-comparison"
             or experiment.resamples != (tuple(range(30)) if resampled else (0,))
-            or experiment.extra_args != (("--no-transforms",) if slow else ())
-            or getattr(experiment, "train_files", False) != c2
+            or experiment.extra_args
+            != (
+                ("--no-transforms",)
+                if slow
+                else ("--simple-heads",) if rotf_heads else ()
+            )
+            or getattr(experiment, "train_files", False) != (c2 or rotf_heads)
             or experiment.n_jobs != 1
             or {e.name for e in experiment.estimators} != expected
         ):
@@ -267,6 +277,8 @@ def configure(runner):
             "stc-pool-mv-r0": study.POOL_ARMS,
             "stc-calib-ucr-r0": study.CALIB_ARMS,
             "stc-calib-mv-r0": study.CALIB_ARMS,
+            "stc-rotf-heads-ucr-r0-29": (study.CHECKPOINT_TWO, *study.SIMPLE_HEAD_ARMS),
+            "stc-rotf-heads-mv-r0-29": (study.CHECKPOINT_TWO, *study.SIMPLE_HEAD_ARMS),
         }
         if experiment.name not in names:
             return original(experiment, task)

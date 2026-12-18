@@ -95,6 +95,30 @@ def test_full_tree_fits_training_data_and_bootstrap_rows_repeat():
     np.testing.assert_array_equal(counts[0], np.bincount(y[rows], minlength=3))
 
 
+def test_constant_features_count_towards_max_features_like_sklearn():
+    """Eight constant features, one perfect and one noisy, two drawn per node.
+
+    scikit-learn counts a constant draw towards max_features, so the root
+    splits on the perfect feature only when its draws reach it: about 0.51
+    of the time. Skipping constants would find it every time.
+    """
+    rng = np.random.default_rng(0)
+    y = np.repeat([0, 1], 20)
+    X = np.ones((40, 10), dtype=np.float32)
+    X[:, 8] = y + rng.uniform(0, 0.5, 40)
+    X[:, 9] = rng.normal(size=40)
+    X = X.astype(np.float64)
+    ours = np.mean([_tree(X, y, max_features=2, seed=s)[0][0] == 8 for s in range(400)])
+    ref = np.mean(
+        [
+            DecisionTreeClassifier(max_features=2, random_state=s).fit(X, y).tree_.feature[0]
+            == 8
+            for s in range(400)
+        ]
+    )
+    assert abs(ours - ref) < 0.08 and abs(ours - 0.51) < 0.08
+
+
 def test_max_features_skips_constant_features():
     X, y = _data(p=3)
     X = np.hstack([np.zeros((len(y), 50)), X])

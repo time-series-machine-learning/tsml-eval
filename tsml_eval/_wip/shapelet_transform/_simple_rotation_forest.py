@@ -27,16 +27,21 @@ from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.preprocessing import LabelEncoder
 from sklearn.utils import check_random_state
 
+# scikit-learn's tree treats feature values this close as equal.
+FEATURE_THRESHOLD = 1e-7
+
 
 @njit(cache=True, nogil=True)
 def _grow(XT, y, rows, n_classes, max_features, min_samples_leaf, seed):
     """Grow one Gini tree; rows index the training cases and may repeat.
 
     XT holds the features as (n_features, n_cases). Returns per node the split
-    feature (-1 for a leaf), threshold, child ids and class counts. Like
-    scikit-learn, a node takes its best split even when the gain is zero,
-    features constant at a node do not count towards max_features, and the
-    threshold is the midpoint of the two values it separates.
+    feature (-1 for a leaf), threshold, child ids and class counts. As in
+    scikit-learn, a node takes its best split even when the gain is zero; every
+    feature drawn counts towards max_features, constant at the node or not,
+    but drawing goes on until one is not constant; values within
+    FEATURE_THRESHOLD count as equal; and the threshold is the midpoint of the
+    two values it separates.
     """
     np.random.seed(seed)
     n = rows.shape[0]
@@ -71,17 +76,18 @@ def _grow(XT, y, rows, n_classes, max_features, min_samples_leaf, seed):
         for k in range(m):
             labels[k] = y[idx[start + k]]
         best_score, best_f, best_t = -1.0, -1, 0.0
-        tried, i = 0, 0
-        while i < p and tried < max_features:
+        visited, tried, i = 0, 0, 0
+        while i < p and (visited < max_features or tried == 0):
             j = np.random.randint(i, p)
             f = feats[j]
             feats[j] = feats[i]
             feats[i] = f
             i += 1
+            visited += 1
             for k in range(m):
                 vals[k] = XT[f, idx[start + k]]
             order = np.argsort(vals[:m])
-            if vals[order[0]] == vals[order[m - 1]]:
+            if vals[order[m - 1]] <= vals[order[0]] + FEATURE_THRESHOLD:
                 continue
             tried += 1
             for c in range(n_classes):
@@ -96,7 +102,7 @@ def _grow(XT, y, rows, n_classes, max_features, min_samples_leaf, seed):
                 right[c] -= 1.0
                 v0, v1 = vals[order[k]], vals[order[k + 1]]
                 n_left = k + 1
-                if v0 == v1 or n_left < min_samples_leaf:
+                if v1 <= v0 + FEATURE_THRESHOLD or n_left < min_samples_leaf:
                     continue
                 if m - n_left < min_samples_leaf:
                     continue
