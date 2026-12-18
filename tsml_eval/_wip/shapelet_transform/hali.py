@@ -92,6 +92,11 @@ def paired_module(experiment):
     diffs = experiment.name in ("stc-diff-ucr-r0", "stc-diff-mv-r0")
     alphas = experiment.name in ("stc-alpha-ucr-r0", "stc-alpha-mv-r0")
     checkpoint = experiment.name in ("stc-c1-ucr-r0-29", "stc-c1-mv-r0-29")
+    # C1 on the problems excluded earlier as slow, without saving transforms.
+    slow = experiment.name in ("stc-c1-slow-ucr-r0-29", "stc-c1-slow-mv-r0-29")
+    # C2 writes a train file on every split, so the runner must ask for it.
+    c2 = experiment.name in ("stc-c2-ucr-r0-29", "stc-c2-mv-r0-29")
+    resampled = checkpoint or slow or c2
     if (
         floor
         or fill
@@ -99,7 +104,7 @@ def paired_module(experiment):
         or hilbert
         or diffs
         or alphas
-        or checkpoint
+        or resampled
         or extra
         or rotf
         or sampling
@@ -109,6 +114,7 @@ def paired_module(experiment):
             from ._quality_study import (
                 ALPHA_ARMS,
                 CHECKPOINT_ARMS,
+                CHECKPOINT_TWO,
                 CLASS_FLOOR,
                 CREDIT_FLOOR,
                 EXTRA_TREES,
@@ -123,6 +129,7 @@ def paired_module(experiment):
             from _quality_study import (
                 ALPHA_ARMS,
                 CHECKPOINT_ARMS,
+                CHECKPOINT_TWO,
                 CLASS_FLOOR,
                 CREDIT_FLOOR,
                 EXTRA_TREES,
@@ -133,8 +140,10 @@ def paired_module(experiment):
                 ROTF_ARMS,
                 UNIFORM_CASE,
             )
-        if checkpoint:
+        if checkpoint or slow:
             expected = set(CHECKPOINT_ARMS)
+        elif c2:
+            expected = {CHECKPOINT_TWO}
         elif alphas:
             expected = set(ALPHA_ARMS)
         elif diffs:
@@ -157,8 +166,9 @@ def paired_module(experiment):
             expected = set(RANKS)
         if (
             experiment.task != "stc-comparison"
-            or experiment.resamples != (tuple(range(30)) if checkpoint else (0,))
-            or experiment.extra_args
+            or experiment.resamples != (tuple(range(30)) if resampled else (0,))
+            or experiment.extra_args != (("--no-transforms",) if slow else ())
+            or getattr(experiment, "train_files", False) != c2
             or experiment.n_jobs != 1
             or {e.name for e in experiment.estimators} != expected
         ):

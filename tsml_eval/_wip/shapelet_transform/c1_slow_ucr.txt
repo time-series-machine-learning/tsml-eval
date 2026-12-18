@@ -1,0 +1,13 @@
+AsphaltPavementTypeUni_eq
+AsphaltRegularityUni_eq
+Crop
+ElectricDevices
+FordA
+FordB
+HandOutlines
+KeplerLightCurves
+NonInvasiveFetalECGThorax1
+NonInvasiveFetalECGThorax2
+PhoneHeartbeatSound
+StarLightCurves
+UWaveGestureLibraryAll

@@ -1,0 +1,6 @@
+BeijingPM10Quality_disc
+BeijingPM25Quality_disc
+PenDigits
+PhonemeSpectra
+SpokenArabicDigits
+WISDM

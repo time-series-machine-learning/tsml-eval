@@ -40,6 +40,8 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     CHECKPOINT,
     CHECKPOINT_ARMS,
     CHECKPOINT_CONFIG,
+    CHECKPOINT_TWO,
+    CHECKPOINT_TWO_TREE,
     REPRESENTATION_ARMS,
     RIDGE_SUFFIX,
     EXTRA_TREES,
@@ -132,25 +134,32 @@ def evaluate(
         *REPRESENTATION_ARMS,
         *ALPHA_ARMS,
         *CHECKPOINT_ARMS,
+        CHECKPOINT_TWO,
     )
     use_hilbert = name in (HILBERT_FLOOR, *ALPHA_ARMS) or (
         name in REPRESENTATION_ARMS and "-Hilbert" in name
     )
     alpha = ALPHA_ARMS.get(name)
     use_diff = name in REPRESENTATION_ARMS
-    checkpoint = name in CHECKPOINT_ARMS
+    checkpoint = name in (*CHECKPOINT_ARMS, CHECKPOINT_TWO)
     if checkpoint:
         use_hilbert = CHECKPOINT_CONFIG["hilbert"]
         use_diff = CHECKPOINT_CONFIG["diff"]
         alpha = CHECKPOINT_CONFIG["alpha"]
-        options.update(checkpoint=name.removesuffix(RIDGE_SUFFIX), **{
-            f"checkpoint_{k}": v for k, v in CHECKPOINT_CONFIG.items()
-        })
+        options.update(
+            checkpoint=name.removesuffix(RIDGE_SUFFIX),
+            **{f"checkpoint_{k}": v for k, v in CHECKPOINT_CONFIG.items()},
+        )
     ridge_head = name.endswith(RIDGE_SUFFIX)
     if ridge_head:
         from tsml_eval._wip.shapelet_transform._ridge_head import RidgeHead
 
         options.update(classifier_type="RidgeClassifierCV")
+    if name == CHECKPOINT_TWO:
+        from sklearn.tree import DecisionTreeClassifier
+
+        forest_args = {"base_estimator": DecisionTreeClassifier(**CHECKPOINT_TWO_TREE)}
+        options.update(base_estimator="DecisionTreeClassifier", **CHECKPOINT_TWO_TREE)
     random_fill = name == RANDOM_FILL
     design = CREDIT_RANK if name == CREDIT_FLOOR else "STC-Rank-BinaryF"
     if floor_arm:
@@ -254,9 +263,7 @@ def evaluate(
     if ridge_head:
         forest = RidgeHead(random_state=seed)
     else:
-        forest = _clone_estimator(
-            forest_type(n_estimators=trees, **forest_args), seed
-        )
+        forest = _clone_estimator(forest_type(n_estimators=trees, **forest_args), seed)
         forest.n_jobs = 1
     if overlap:
         from tsml_eval._wip.shapelet_transform.occurrence import (
@@ -523,9 +530,20 @@ def compare(
     stc_calib=False,
     rank=None,
     binaryf_train=False,
+    train=False,
+    export_transforms=True,
 ):
-    """Use the standard tsml-eval split and seed once for all variants."""
+    """Use the standard tsml-eval split and seed once for all variants.
+
+    train writes out-of-bag train files and is required for, and only allowed
+    with, STC-C2. export_transforms=False stops split 0 of STC-C1 saving its
+    features, for runs whose transforms would not fit the quota.
+    """
     results = Path(results)
+    if train != (rank == CHECKPOINT_TWO):
+        raise ValueError(
+            f"{CHECKPOINT_TWO} always writes train files, other arms never"
+        )
     if binaryf_train and (resample != 0 or rank != "STC-Rank-BinaryF"):
         raise ValueError("Binary F train estimates require split zero")
     variants = SELECTORS if quality else TRANSFORMS
@@ -572,11 +590,15 @@ def compare(
                     *REPRESENTATION_ARMS,
                     *ALPHA_ARMS,
                     *CHECKPOINT_ARMS,
+                    CHECKPOINT_TWO,
                     *ROTF_ARMS,
                 )
             )
             or resample not in range(30)
-            or (resample != 0 and rank not in ("STC-Rank-BinaryF", *CHECKPOINT_ARMS))
+            or (
+                resample != 0
+                and rank not in ("STC-Rank-BinaryF", *CHECKPOINT_ARMS, CHECKPOINT_TWO)
+            )
             or any(step_studies)
             or quality
             or matched_width
@@ -620,7 +642,11 @@ def compare(
             raise FileNotFoundError(files[0])
         if files[0].with_name("trainResample0.csv").is_file():
             return
-    elif all(f.is_file() and f.stat().st_size for f in files):
+    elif all(
+        f.is_file() and f.stat().st_size
+        for f in files
+        + ([files[0].with_name(f"trainResample{resample}.csv")] if train else [])
+    ):
         return
     X_train, y_train, X_test, y_test, shuffle = load_experiment_data(
         data, dataset, resample, False
@@ -690,7 +716,7 @@ def compare(
                 }
             elif rank is not None:
                 export = None
-                if rank == CHECKPOINT and resample == 0:
+                if rank == CHECKPOINT and resample == 0 and export_transforms:
                     # Save the split-0 features once, from the RotF arm.
                     export = {
                         "directory": str(results / "Transforms"),
@@ -699,8 +725,12 @@ def compare(
                         "y_test": encoder.classes_[y_test],
                     }
                 extra = {} if export is None else {"export": export}
+                if train:
+                    extra["train_estimate"] = True
                 outputs = {
-                    name: run_step(name, X_train, y_train, X_test, seed=resample, **extra)
+                    name: run_step(
+                        name, X_train, y_train, X_test, seed=resample, **extra
+                    )
                     for name in order
                 }
             elif stc_mixed:
@@ -760,11 +790,20 @@ def compare(
             for name in order:
                 start = perf_counter()
                 evaluate(name, warm, np.arange(16) % 2, warm[:4], draws=30, trees=2)
-                print(f"{name} warm-up {perf_counter() - start:.3f}s", flush=True)  # noqa: T201
+                print(
+                    f"{name} warm-up {perf_counter() - start:.3f}s", flush=True
+                )  # noqa: T201
             outputs = {
                 name: evaluate(name, X_train, y_train, X_test, seed=resample)
                 for name in order
             }
+        train_outputs = {
+            name: stats.pop("oob_probabilities")
+            for name, (_, stats) in outputs.items()
+            if "oob_probabilities" in stats
+        }
+        if train and set(train_outputs) != set(variants):
+            raise ValueError("Missing out-of-bag train estimates")
         for name, (probs, stats) in outputs.items():
             print(  # noqa: T201
                 dataset,
@@ -781,7 +820,23 @@ def compare(
             stats.update(metadata)
 
     # Publish the reference last so a failed task is never marked complete.
+    # A train file goes before its test file for the same reason.
     for name in reversed(variants):
+        if name in train_outputs:
+            probs, stats = outputs[name]
+            if train_outputs[name].shape != (len(y_train), probs.shape[1]) or not (
+                np.isfinite(train_outputs[name]).all()
+            ):
+                raise ValueError("Train estimate has the wrong shape or is not finite")
+            _write_prediction(
+                results,
+                name,
+                dataset,
+                y_train,
+                train_outputs[name],
+                {**stats, "train_estimate": "RotationForest-OOB"},
+                train=True,
+            )
         _write_prediction(results, name, dataset, y_test, *outputs[name])
 
 
@@ -804,6 +859,7 @@ if __name__ == "__main__":
             *REPRESENTATION_ARMS,
             *ALPHA_ARMS,
             *CHECKPOINT_ARMS,
+            CHECKPOINT_TWO,
             *ROTF_ARMS,
         ],
     )
@@ -822,6 +878,9 @@ if __name__ == "__main__":
     study.add_argument("--stc-pool", action="store_true")
     study.add_argument("--stc-calib", action="store_true")
     study.add_argument("--binaryf-train", action="store_true")
+    # The Slurm runner passes -tr when the experiment sets train_files.
+    parser.add_argument("-tr", "--train", action="store_true")
+    parser.add_argument("--no-transforms", action="store_true")
     args = parser.parse_args()
     compare(
         args.data,
@@ -842,4 +901,6 @@ if __name__ == "__main__":
         rdst_only=args.estimator == "RDST",
         rank=args.estimator if args.estimator not in ("STC", "RDST") else None,
         binaryf_train=args.binaryf_train,
+        train=args.train,
+        export_transforms=not args.no_transforms,
     )

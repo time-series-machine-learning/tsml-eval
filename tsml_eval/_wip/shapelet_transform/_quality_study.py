@@ -196,4 +196,9 @@ ALPHA_ARMS = {
 CHECKPOINT = "STC-C1"
 CHECKPOINT_ARMS = (CHECKPOINT, CHECKPOINT + RIDGE_SUFFIX)
 CHECKPOINT_CONFIG = {"hilbert": True, "diff": False, "alpha": None}
+# STC checkpoint 2: the C1 transform with the new default head, Rotation Forest
+# whose trees use Gini on sqrt features (RotF-GiniSqrt in heads.py). It also
+# writes out-of-bag train files on every split for HIVE-COTE.
+CHECKPOINT_TWO = "STC-C2"
+CHECKPOINT_TWO_TREE = {"criterion": "gini", "max_features": "sqrt"}
 CREDIT_RANK = "STC-Rank-BestClassF"
