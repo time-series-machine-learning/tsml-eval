@@ -93,7 +93,7 @@ def test_simple_rotf_train_estimate_keeps_the_test_predictions(tmp_path):
 
 
 @pytest.mark.parametrize("collection", ["mv", "ucr"])
-@pytest.mark.parametrize("study", ["simple_rotf", "rotf_ablation"])
+@pytest.mark.parametrize("study", ["simple_rotf", "rotf_ablation", "tree_class"])
 def test_simple_rotf_hali_configs(collection, study):
     import tomllib
 

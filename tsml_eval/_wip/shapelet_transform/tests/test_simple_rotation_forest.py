@@ -187,24 +187,39 @@ def test_group_sampling_with_all_cases_is_plain_pca():
     assert _same_axes(rest_axes, _pca_axes(X[:, rest]))
 
 
-def test_class_sampling_uses_a_subset_of_the_classes():
+@pytest.mark.parametrize("sampling", ["class", "tree-class"])
+def test_class_sampling_uses_a_subset_of_the_classes(sampling):
     from itertools import combinations
 
-    X, y = _data(n=150, p=30)
+    X, y = _data(n=150, p=32)
     subsets = [
         np.isin(y, c) for r in (1, 2, 3) for c in combinations(range(3), r)
     ]
-    groups, axes, _, _ = _rotation(X, np.random.default_rng(1), 3, 1.0, "class", y)
+    rng = np.random.default_rng(1)
+    groups, axes, rest, rest_axes = _rotation(X, rng, 3, 1.0, sampling, y)
     used = set()
-    for g, a in zip(groups, axes):
+    for g, a in zip([*groups, rest], [*axes, rest_axes]):
         match = [i for i, m in enumerate(subsets) if _same_axes(a, _pca_axes(X[m][:, g]))]
         assert match
         used.add(match[0])
-    # ten groups draw more than one kind of subset
+    # ten groups and the leftover pair draw more than one kind of subset
     assert len(used) > 1
 
 
-@pytest.mark.parametrize("sampling", ["group", "class"])
+def test_tree_class_skips_classes_missing_from_the_sample():
+    X, y = _data(n=60, p=9)
+    y = y.copy()
+    y[0] = 3
+    for seed in range(10):
+        groups, axes, rest, _ = _rotation(
+            X, np.random.default_rng(seed), 3, 0.2, "tree-class", y
+        )
+        assert np.isfinite(axes).all() and rest.size == 0
+        eye = np.broadcast_to(np.eye(3), axes.shape)
+        np.testing.assert_allclose(axes @ axes.transpose(0, 2, 1), eye, atol=1e-10)
+
+
+@pytest.mark.parametrize("sampling", ["group", "class", "tree-class"])
 def test_sampling_modes_fit(sampling):
     X, y = _data()
     a = SimpleRotationForest(n_estimators=5, sampling=sampling, random_state=0)

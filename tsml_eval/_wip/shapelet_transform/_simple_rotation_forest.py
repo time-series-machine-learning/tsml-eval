@@ -3,10 +3,11 @@
 Each tree has one rotation: the features, min-max scaled as in aeon's
 RotationForestClassifier, are split at random into groups of ``group_size``,
 and each group is rotated onto its principal axes, estimated from a random
-subsample of the cases. Unlike Rotation Forest there are no class subsets, and
-every group in a tree uses the same subsample. Each tree is then grown in full
-on all training cases, Gini on ``max_features`` features per node, so the
-fitted forest does not depend on whether a train estimate is asked for.
+subsample of the cases. By default there are no class subsets, unlike
+Rotation Forest, and every group in a tree uses the same subsample. Each tree
+is then grown in full on all training cases, Gini on ``max_features`` features
+per node, so the fitted forest does not depend on whether a train estimate is
+asked for.
 
 ``fit_predict_proba`` also grows, for each tree's rotation, a tree on a
 bootstrap sample, scores the cases it did not see and discards it. The
@@ -152,17 +153,22 @@ def _rotation(X, rng, group_size, sample_fraction, sampling="tree", codes=None):
     sampling "tree" estimates every group's axes from one case subsample;
     "group" draws a subsample per group; "class" first keeps, per group, the
     cases of a random non-empty subset of the classes, as aeon's Rotation
-    Forest does, then subsamples those.
+    Forest does, then subsamples those. "tree-class" draws one subsample per
+    tree, and each group keeps its cases from a random class subset.
     """
-    if sampling != "tree":
+    if sampling in ("group", "class"):
         return _group_rotation(X, rng, group_size, sample_fraction, sampling, codes)
     n, p = X.shape
     size = min(n, max(2, int(sample_fraction * n)))
-    sample = X[rng.choice(n, size=size, replace=False)]
+    chosen = rng.choice(n, size=size, replace=False)
+    sample = X[chosen]
     perm = rng.permutation(p)
     n_groups = p // group_size
     groups = perm[: n_groups * group_size].reshape(n_groups, group_size)
     rest = perm[n_groups * group_size :]
+    if sampling == "tree-class":
+        axes, rest_axes = _class_subset_axes(sample, codes[chosen], rng, groups, rest)
+        return groups, axes, rest, rest_axes
     axes = np.empty((n_groups, group_size, group_size))
     if n_groups:
         block = sample[:, groups].transpose(1, 0, 2)
@@ -173,6 +179,64 @@ def _rotation(X, rng, group_size, sample_fraction, sampling="tree", codes=None):
         block = sample[:, rest] - sample[:, rest].mean(axis=0)
         rest_axes = np.linalg.eigh(block.T @ block)[1]
     return groups, axes, rest, rest_axes
+
+
+@njit(cache=True, nogil=True)
+def _subset_cov(X, groups, codes, use):
+    """Scatter matrix per group over the cases of the classes it uses.
+
+    X is (n_cases, n_features), groups (n_groups, size) feature ids and use
+    (n_groups, n_classes); every group must use at least one case.
+    """
+    g, s = groups.shape
+    count = np.zeros(g)
+    total = np.zeros((g, s))
+    cross = np.zeros((g, s, s))
+    for i in range(X.shape[0]):
+        c = codes[i]
+        for r in range(g):
+            if use[r, c]:
+                count[r] += 1.0
+                for a in range(s):
+                    xa = X[i, groups[r, a]]
+                    total[r, a] += xa
+                    for b in range(a, s):
+                        cross[r, a, b] += xa * X[i, groups[r, b]]
+    for r in range(g):
+        for a in range(s):
+            for b in range(a, s):
+                v = cross[r, a, b] - total[r, a] * total[r, b] / count[r]
+                cross[r, a, b] = v
+                cross[r, b, a] = v
+    return cross
+
+
+def _class_subset_axes(sample, codes, rng, groups, rest):
+    """Axes per group from the sample's cases of a random class subset.
+
+    Each group, and then the leftover group, draws a random non-empty subset
+    of the classes present in the sample, uniform in size as in aeon's
+    Rotation Forest. One pass over the sample gives every group's covariance.
+    Returns the axes and the leftover group's axes.
+    """
+    codes = np.unique(codes, return_inverse=True)[1].astype(np.int64)
+    k = int(codes.max()) + 1
+    rows = len(groups) + (1 if rest.size else 0)
+    sizes = rng.integers(1, k + 1, rows)
+    rank = rng.random((rows, k)).argsort(axis=1).argsort(axis=1)
+    use = rank < sizes[:, None]
+    # Covariance is shift invariant; centring keeps the sums accurate.
+    sample = np.ascontiguousarray(sample - sample.mean(axis=0))
+    group_axes = np.empty((0,) + groups.shape[1:] * 2)
+    if len(groups):
+        cov = _subset_cov(sample, groups, codes, use[: len(groups)])
+        group_axes = np.linalg.eigh(cov)[1]
+    rest_axes = np.empty((0, 0))
+    if rest.size:
+        rest = np.ascontiguousarray(rest[None, :])
+        cov = _subset_cov(sample, rest, codes, use[-1:])
+        rest_axes = np.linalg.eigh(cov)[1][0]
+    return group_axes, rest_axes
 
 
 def _weighted_axes(Xg, W):
@@ -306,10 +370,12 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
     sample_fraction : float, default=0.5
         Fraction of the cases used to estimate each group's principal axes.
         aeon's Rotation Forest also keeps half.
-    sampling : {"tree", "group", "class"}, default="tree"
+    sampling : {"tree", "group", "class", "tree-class"}, default="tree"
         "tree" draws the case subsample once per tree for all groups. "group"
         draws one per group. "class" draws one per group from the cases of a
         random non-empty subset of the classes, as aeon's Rotation Forest.
+        "tree-class" draws one per tree, and each group keeps its cases from
+        a random class subset: aeon's class subsets at the cost of "tree".
     max_features : "sqrt", int or float, default="sqrt"
         Features searched per node: sqrt of the count, a number, or a fraction.
     min_samples_leaf : int, default=1
@@ -382,8 +448,10 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
             raise ValueError("sample_fraction must be in (0, 1]")
         if not isinstance(leaf, Integral) or leaf < 1:
             raise ValueError("min_samples_leaf must be a positive integer")
-        if self.sampling not in ("tree", "group", "class"):
-            raise ValueError("sampling must be 'tree', 'group' or 'class'")
+        if self.sampling not in ("tree", "group", "class", "tree-class"):
+            raise ValueError(
+                "sampling must be 'tree', 'group', 'class' or 'tree-class'"
+            )
         return _max_features(self.max_features, n_features)
 
     def _prepare(self, X):

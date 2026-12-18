@@ -67,21 +67,37 @@ def paired_module(experiment):
         "stc-rotf-ablation-ucr-r0",
         "stc-rotf-ablation-mv-r0",
     )
+    tree_class = experiment.name in ("stc-tree-class-ucr-r0", "stc-tree-class-mv-r0")
     if (
         heads_train
         or simple
         or ablation
+        or tree_class
         or experiment.name in ("stc-heads-ucr-r0", "stc-heads-mv-r0")
     ):
         # Heads read the saved split-0 checkpoint features, not raw series.
         # The train experiments set train_files, so the runner passes -tr and
         # waits for trainResample0.csv as well.
         if __package__:
-            from .heads import ABLATION_HEADS, SIMPLE_HEADS, STAGE_ONE, TRAIN_HEADS
+            from .heads import (
+                ABLATION_HEADS,
+                SIMPLE_HEADS,
+                STAGE_ONE,
+                TRAIN_HEADS,
+                TREE_CLASS_HEADS,
+            )
         else:
-            from heads import ABLATION_HEADS, SIMPLE_HEADS, STAGE_ONE, TRAIN_HEADS
+            from heads import (
+                ABLATION_HEADS,
+                SIMPLE_HEADS,
+                STAGE_ONE,
+                TRAIN_HEADS,
+                TREE_CLASS_HEADS,
+            )
         if ablation:
             expected = ABLATION_HEADS
+        elif tree_class:
+            expected = TREE_CLASS_HEADS
         elif simple:
             expected = SIMPLE_HEADS
         else:
@@ -91,7 +107,8 @@ def paired_module(experiment):
             or experiment.resamples != (0,)
             or experiment.extra_args
             or experiment.n_jobs != 1
-            or experiment.train_files != (heads_train or simple or ablation)
+            or experiment.train_files
+            != (heads_train or simple or ablation or tree_class)
             or {e.name for e in experiment.estimators} != set(expected)
             or experiment.data_dir.name != "Transforms"
         ):

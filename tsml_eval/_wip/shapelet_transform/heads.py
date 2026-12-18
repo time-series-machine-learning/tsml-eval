@@ -56,16 +56,26 @@ SIMPLE = "SimpleRotF"
 # (the same rotations as RotF-GiniSqrt, so only the tree differs).
 SAMPLING = {"SimpleRotF-Group": "group", "SimpleRotF-Class": "class"}
 NUMBA_TREE = "RotF-GiniSqrtNumba"
+# aeon's class subsets per group, from SimpleRotF's one subsample per tree.
+TREE_CLASS = "SimpleRotF-TreeClass"
+SIMPLE_SAMPLING = {SIMPLE: "tree", **SAMPLING, TREE_CLASS: "tree-class"}
 HEADS = tuple(
-    PREFIX + h for h in (*TREES, EXTRA_TREES, SIMPLE, *SAMPLING, NUMBA_TREE)
+    PREFIX + h
+    for h in (*TREES, EXTRA_TREES, SIMPLE, *SAMPLING, NUMBA_TREE, TREE_CLASS)
 )
 STAGE_ONE = tuple(PREFIX + h for h in (*list(TREES)[1:], EXTRA_TREES))
 SIMPLE_HEADS = (PREFIX + SIMPLE,)
 ABLATION_HEADS = tuple(PREFIX + h for h in (*SAMPLING, NUMBA_TREE))
+TREE_CLASS_HEADS = (PREFIX + TREE_CLASS,)
 # Heads that also write split-0 train estimates for HIVE-COTE: out-of-bag
 # probabilities, as the STC-Rank-BinaryF train files. The first is the
 # stc-heads-train experiment's head.
-TRAIN_HEADS = (PREFIX + "RotF-GiniSqrt", *SIMPLE_HEADS, *ABLATION_HEADS)
+TRAIN_HEADS = (
+    PREFIX + "RotF-GiniSqrt",
+    *SIMPLE_HEADS,
+    *ABLATION_HEADS,
+    *TREE_CLASS_HEADS,
+)
 
 
 def make_head(name, seed):
@@ -76,7 +86,7 @@ def make_head(name, seed):
             n_estimators=500, criterion="entropy", max_features="sqrt"
         )
         info = {"n_estimators": 500, "criterion": "entropy", "max_features": "sqrt"}
-    elif head == SIMPLE or head in SAMPLING:
+    elif head in SIMPLE_SAMPLING:
         # Imported here: hali.py loads this file as a top-level module, where
         # tsml_eval is the installed package without _wip.shapelet_transform.
         from tsml_eval._wip.shapelet_transform._simple_rotation_forest import (
@@ -84,7 +94,7 @@ def make_head(name, seed):
         )
 
         model = SimpleRotationForest(
-            n_estimators=200, sampling=SAMPLING.get(head, "tree")
+            n_estimators=200, sampling=SIMPLE_SAMPLING[head]
         )
         info = {
             k: v for k, v in model.get_params().items() if k != "random_state"
