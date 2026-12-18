@@ -26,6 +26,10 @@ from sklearn.preprocessing import LabelEncoder
 from sklearn.tree import DecisionTreeClassifier, ExtraTreeClassifier
 from threadpoolctl import threadpool_limits
 
+from tsml_eval._wip.shapelet_transform._simple_rotation_forest import (
+    SimpleRotationForest,
+)
+
 PREFIX = "STC-C1-"
 # Stage 1 of ROTF_PROFILE.md: keep the RotF rotation, swap the base tree.
 TREES = {
@@ -49,11 +53,15 @@ TREES = {
 }
 # The no-rotation anchor, configured as the earlier ExtraTrees comparison.
 EXTRA_TREES = "ExtraTrees"
-HEADS = tuple(PREFIX + h for h in (*TREES, EXTRA_TREES))
+# One rotation per tree, no class subsets, numba Gini sqrt tree on all cases.
+SIMPLE = "SimpleRotF"
+HEADS = tuple(PREFIX + h for h in (*TREES, EXTRA_TREES, SIMPLE))
 STAGE_ONE = tuple(PREFIX + h for h in (*list(TREES)[1:], EXTRA_TREES))
-# Heads that also write split-0 train estimates for HIVE-COTE: Rotation Forest's
-# out-of-bag probabilities, as the STC-Rank-BinaryF train files.
-TRAIN_HEADS = (PREFIX + "RotF-GiniSqrt",)
+SIMPLE_HEADS = (PREFIX + SIMPLE,)
+# Heads that also write split-0 train estimates for HIVE-COTE: out-of-bag
+# probabilities, as the STC-Rank-BinaryF train files. The first is the
+# stc-heads-train experiment's head.
+TRAIN_HEADS = (PREFIX + "RotF-GiniSqrt", *SIMPLE_HEADS)
 
 
 def make_head(name, seed):
@@ -64,6 +72,11 @@ def make_head(name, seed):
             n_estimators=500, criterion="entropy", max_features="sqrt"
         )
         info = {"n_estimators": 500, "criterion": "entropy", "max_features": "sqrt"}
+    elif head == SIMPLE:
+        model = SimpleRotationForest(n_estimators=200)
+        info = {
+            k: v for k, v in model.get_params().items() if k != "random_state"
+        }
     else:
         spec = TREES[head]
         base = None if spec is None else spec[0](**spec[1])
@@ -197,7 +210,7 @@ def run(data, results, name, dataset, resample, train=False):
             or not np.isfinite(train_probs).all()
         ):
             raise ValueError("Train estimate has the wrong shape or is not finite")
-        metadata["train_estimate"] = "RotationForest-OOB"
+        metadata["train_estimate"] = type(model).__name__ + "-OOB"
         _write_prediction(
             Path(results), name, dataset, y, train_probs, metadata, train=True
         )

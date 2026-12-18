@@ -1,0 +1,355 @@
+"""A simplified rotation forest with a lightweight numba decision tree.
+
+Each tree has one rotation: the features, min-max scaled as in aeon's
+RotationForestClassifier, are split at random into groups of ``group_size``,
+and each group is rotated onto its principal axes, estimated from a random
+subsample of the cases. Unlike Rotation Forest there are no class subsets, and
+every group in a tree uses the same subsample. Each tree is then grown in full
+on all training cases, Gini on ``max_features`` features per node, so the
+fitted forest does not depend on whether a train estimate is asked for.
+
+``fit_predict_proba`` also grows, for each tree's rotation, a tree on a
+bootstrap sample, scores the cases it did not see and discards it. The
+out-of-bag probabilities only estimate performance; the model used for
+prediction is the full fit, as in aeon's RotationForestClassifier. As there,
+the rotation is shared, so an out-of-bag case may have helped estimate it,
+without its label.
+"""
+
+__all__ = ["SimpleRotationForest"]
+
+from numbers import Integral, Real
+
+import numpy as np
+from numba import njit
+from sklearn.base import BaseEstimator, ClassifierMixin
+from sklearn.preprocessing import LabelEncoder
+from sklearn.utils import check_random_state
+
+
+@njit(cache=True, nogil=True)
+def _grow(XT, y, rows, n_classes, max_features, min_samples_leaf, seed):
+    """Grow one Gini tree; rows index the training cases and may repeat.
+
+    XT holds the features as (n_features, n_cases). Returns per node the split
+    feature (-1 for a leaf), threshold, child ids and class counts. Like
+    scikit-learn, a node takes its best split even when the gain is zero,
+    features constant at a node do not count towards max_features, and the
+    threshold is the midpoint of the two values it separates.
+    """
+    np.random.seed(seed)
+    n = rows.shape[0]
+    p = XT.shape[0]
+    max_nodes = 2 * n + 1
+    feature = np.full(max_nodes, -1, np.int64)
+    threshold = np.zeros(max_nodes)
+    children = np.full((max_nodes, 2), -1, np.int64)
+    counts = np.zeros((max_nodes, n_classes))
+    idx = rows.copy()
+    stack = np.empty((max_nodes, 3), np.int64)
+    stack[0, 0], stack[0, 1], stack[0, 2] = 0, 0, n
+    top, n_nodes = 1, 1
+    feats = np.arange(p)
+    vals = np.empty(n)
+    labels = np.empty(n, np.int64)
+    left = np.empty(n_classes)
+    right = np.empty(n_classes)
+    while top > 0:
+        top -= 1
+        node, start, end = stack[top, 0], stack[top, 1], stack[top, 2]
+        m = end - start
+        for i in range(start, end):
+            counts[node, y[idx[i]]] += 1
+        total_sq = 0.0
+        largest = 0.0
+        for c in range(n_classes):
+            total_sq += counts[node, c] * counts[node, c]
+            largest = max(largest, counts[node, c])
+        if m < 2 * min_samples_leaf or largest == m:
+            continue
+        for k in range(m):
+            labels[k] = y[idx[start + k]]
+        best_score, best_f, best_t = -1.0, -1, 0.0
+        tried, i = 0, 0
+        while i < p and tried < max_features:
+            j = np.random.randint(i, p)
+            f = feats[j]
+            feats[j] = feats[i]
+            feats[i] = f
+            i += 1
+            for k in range(m):
+                vals[k] = XT[f, idx[start + k]]
+            order = np.argsort(vals[:m])
+            if vals[order[0]] == vals[order[m - 1]]:
+                continue
+            tried += 1
+            for c in range(n_classes):
+                left[c] = 0.0
+                right[c] = counts[node, c]
+            left_sq, right_sq = 0.0, total_sq
+            for k in range(m - 1):
+                c = labels[order[k]]
+                left_sq += 2.0 * left[c] + 1.0
+                left[c] += 1.0
+                right_sq -= 2.0 * right[c] - 1.0
+                right[c] -= 1.0
+                v0, v1 = vals[order[k]], vals[order[k + 1]]
+                n_left = k + 1
+                if v0 == v1 or n_left < min_samples_leaf:
+                    continue
+                if m - n_left < min_samples_leaf:
+                    continue
+                # Maximising this minimises the weighted Gini impurity.
+                score = left_sq / n_left + right_sq / (m - n_left)
+                if score > best_score:
+                    best_score, best_f = score, f
+                    best_t = 0.5 * (v0 + v1)
+                    if best_t >= v1:
+                        best_t = v0
+        if best_f < 0:
+            continue
+        lo, hi = start, end - 1
+        while lo <= hi:
+            if XT[best_f, idx[lo]] <= best_t:
+                lo += 1
+            else:
+                idx[lo], idx[hi] = idx[hi], idx[lo]
+                hi -= 1
+        feature[node], threshold[node] = best_f, best_t
+        children[node, 0], children[node, 1] = n_nodes, n_nodes + 1
+        stack[top, 0], stack[top, 1], stack[top, 2] = n_nodes, start, lo
+        stack[top + 1, 0], stack[top + 1, 1], stack[top + 1, 2] = n_nodes + 1, lo, end
+        top += 2
+        n_nodes += 2
+    return (
+        feature[:n_nodes].copy(),
+        threshold[:n_nodes].copy(),
+        children[:n_nodes].copy(),
+        counts[:n_nodes].copy(),
+    )
+
+
+@njit(cache=True, nogil=True)
+def _add_proba(X, feature, threshold, children, counts, out):
+    """Add each case's leaf class distribution to out."""
+    for i in range(X.shape[0]):
+        node = 0
+        while feature[node] >= 0:
+            if X[i, feature[node]] <= threshold[node]:
+                node = children[node, 0]
+            else:
+                node = children[node, 1]
+        total = 0.0
+        for c in range(counts.shape[1]):
+            total += counts[node, c]
+        for c in range(counts.shape[1]):
+            out[i, c] += counts[node, c] / total
+
+
+def _rotation(X, rng, group_size, sample_fraction):
+    """Random feature groups and their principal axes from one case subsample."""
+    n, p = X.shape
+    size = min(n, max(2, int(sample_fraction * n)))
+    sample = X[rng.choice(n, size=size, replace=False)]
+    perm = rng.permutation(p)
+    n_groups = p // group_size
+    groups = perm[: n_groups * group_size].reshape(n_groups, group_size)
+    rest = perm[n_groups * group_size :]
+    axes = np.empty((n_groups, group_size, group_size))
+    if n_groups:
+        block = sample[:, groups].transpose(1, 0, 2)
+        block = block - block.mean(axis=1, keepdims=True)
+        axes = np.linalg.eigh(block.transpose(0, 2, 1) @ block)[1]
+    rest_axes = np.empty((0, 0))
+    if rest.size:
+        block = sample[:, rest] - sample[:, rest].mean(axis=0)
+        rest_axes = np.linalg.eigh(block.T @ block)[1]
+    return groups, axes, rest, rest_axes
+
+
+def _rotate(X, rotation):
+    """Apply a block rotation; trees are shift invariant, so no centring."""
+    groups, axes, rest, rest_axes = rotation
+    parts = []
+    if len(groups):
+        rotated = X[:, groups].transpose(1, 0, 2) @ axes
+        parts.append(rotated.transpose(1, 0, 2).reshape(X.shape[0], -1))
+    if rest.size:
+        parts.append(X[:, rest] @ rest_axes)
+    return np.ascontiguousarray(np.hstack(parts))
+
+
+class SimpleRotationForest(ClassifierMixin, BaseEstimator):
+    """Rotation forest without class subsets, on a bespoke Gini tree.
+
+    Parameters
+    ----------
+    n_estimators : int, default=200
+        Number of trees.
+    group_size : int, default=3
+        Features per rotation group. Leftover features form one smaller group.
+    sample_fraction : float, default=0.5
+        Fraction of the cases, drawn once per tree, used to estimate each
+        group's principal axes. aeon's Rotation Forest also keeps half.
+    max_features : "sqrt", int or float, default="sqrt"
+        Features searched per node: sqrt of the count, a number, or a fraction.
+    min_samples_leaf : int, default=1
+        Minimum training cases in a leaf. 1 grows trees in full.
+    random_state : int, RandomState instance or None, default=None
+        Seed for rotations, trees and bootstrap samples.
+
+    Attributes
+    ----------
+    classes_ : np.ndarray
+        Class labels.
+    estimators_ : list
+        (rotation, tree) per tree, both used for prediction.
+    """
+
+    def __init__(
+        self,
+        n_estimators=200,
+        group_size=3,
+        sample_fraction=0.5,
+        max_features="sqrt",
+        min_samples_leaf=1,
+        random_state=None,
+    ):
+        self.n_estimators = n_estimators
+        self.group_size = group_size
+        self.sample_fraction = sample_fraction
+        self.max_features = max_features
+        self.min_samples_leaf = min_samples_leaf
+        self.random_state = random_state
+
+    def fit(self, X, y):
+        """Fit the forest on all training cases."""
+        self._fit(X, y, oob=False)
+        return self
+
+    def fit_predict_proba(self, X, y):
+        """Fit as fit does and return out-of-bag train probabilities.
+
+        Each tree's rotation also gets a tree grown on a bootstrap sample. It
+        scores the cases left out and is then discarded, so the fitted forest
+        is the same as from fit.
+        """
+        return self._fit(X, y, oob=True)
+
+    def predict_proba(self, X):
+        """Mean of the trees' leaf class distributions."""
+        X = self._prepare(X)
+        out = np.zeros((X.shape[0], len(self.classes_)))
+        if self._constant_ is not None:
+            out[:] = self._constant_
+            return out
+        for rotation, tree in self.estimators_:
+            _add_proba(_rotate(X, rotation), *tree, out)
+        return out / len(self.estimators_)
+
+    def predict(self, X):
+        """The most probable class (the first, for ties)."""
+        return self.classes_[self.predict_proba(X).argmax(axis=1)]
+
+    def _check_params(self, n_features):
+        if not isinstance(self.n_estimators, Integral) or self.n_estimators < 1:
+            raise ValueError("n_estimators must be a positive integer")
+        if not isinstance(self.group_size, Integral) or self.group_size < 1:
+            raise ValueError("group_size must be a positive integer")
+        fraction, leaf = self.sample_fraction, self.min_samples_leaf
+        if not isinstance(fraction, Real) or not 0 < fraction <= 1:
+            raise ValueError("sample_fraction must be in (0, 1]")
+        if not isinstance(leaf, Integral) or leaf < 1:
+            raise ValueError("min_samples_leaf must be a positive integer")
+        mf = self.max_features
+        if mf == "sqrt":
+            return max(1, int(np.sqrt(n_features)))
+        if isinstance(mf, Integral) and not isinstance(mf, bool) and mf >= 1:
+            return min(int(mf), n_features)
+        if isinstance(mf, Real) and not isinstance(mf, bool) and 0 < mf <= 1:
+            return max(1, int(mf * n_features))
+        raise ValueError("max_features must be 'sqrt', a positive int or fraction")
+
+    def _prepare(self, X):
+        X = np.asarray(X, dtype=np.float64)
+        if X.ndim != 2 or X.shape[1] != self.n_features_in_:
+            raise ValueError(f"Expected 2D input with {self.n_features_in_} features")
+        return (X[:, self.keep_] - self.min_) / self.range_
+
+    def _fit(self, X, y, oob):
+        X = np.asarray(X, dtype=np.float64)
+        if X.ndim != 2 or not np.isfinite(X).all():
+            raise ValueError("X must be a finite 2D array")
+        encoder = LabelEncoder()
+        codes = encoder.fit_transform(np.asarray(y)).astype(np.int64)
+        if len(codes) != len(X):
+            raise ValueError("X and y have different numbers of cases")
+        self.classes_ = encoder.classes_
+        self.n_features_in_ = X.shape[1]
+        n, k = X.shape[0], len(self.classes_)
+        low, high = X.min(axis=0), X.max(axis=0)
+        self.keep_ = high > low
+        self.min_ = low[self.keep_]
+        self.range_ = (high - low)[self.keep_]
+        X = (X[:, self.keep_] - self.min_) / self.range_
+        max_features = self._check_params(max(1, X.shape[1]))
+        self.estimators_ = []
+        # One class, or no informative feature: predict the training prior.
+        self._constant_ = None
+        if k == 1 or X.shape[1] == 0:
+            self._constant_ = np.bincount(codes, minlength=k) / n
+            return np.tile(self._constant_, (n, 1)) if oob else None
+        rs = self.random_state
+        if isinstance(rs, Integral) and not isinstance(rs, bool):
+            entropy = int(rs)
+        else:
+            entropy = int(check_random_state(rs).randint(np.iinfo(np.int32).max))
+        oob_sum = np.zeros((n, k))
+        oob_count = np.zeros(n)
+        everyone = np.arange(n, dtype=np.int64)
+        for child in np.random.SeedSequence(entropy).spawn(self.n_estimators):
+            rotation_seq, tree_seq, boot_seq = child.spawn(3)
+            rotation = _rotation(
+                X,
+                np.random.default_rng(rotation_seq),
+                self.group_size,
+                self.sample_fraction,
+            )
+            R = _rotate(X, rotation)
+            RT = np.ascontiguousarray(R.T)
+            tree = _grow(
+                RT,
+                codes,
+                everyone,
+                k,
+                max_features,
+                self.min_samples_leaf,
+                int(tree_seq.generate_state(1)[0]),
+            )
+            self.estimators_.append((rotation, tree))
+            if oob:
+                rng = np.random.default_rng(boot_seq)
+                boot = rng.integers(0, n, n).astype(np.int64)
+                left_out = np.ones(n, dtype=bool)
+                left_out[boot] = False
+                if left_out.any():
+                    bag = _grow(
+                        RT,
+                        codes,
+                        boot,
+                        k,
+                        max_features,
+                        self.min_samples_leaf,
+                        int(rng.integers(np.iinfo(np.uint32).max)),
+                    )
+                    part = np.zeros((int(left_out.sum()), k))
+                    _add_proba(R[left_out], *bag, part)
+                    oob_sum[left_out] += part
+                    oob_count[left_out] += 1
+        if not oob:
+            return None
+        # A case no bootstrap left out (vanishingly rare) gets uniform probabilities.
+        seen = oob_count > 0
+        probs = np.full((n, k), 1.0 / k)
+        probs[seen] = oob_sum[seen] / oob_count[seen, None]
+        return probs

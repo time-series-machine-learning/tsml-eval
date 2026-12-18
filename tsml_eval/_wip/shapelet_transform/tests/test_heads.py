@@ -8,7 +8,12 @@ import pytest
 
 from tsml_eval._wip.shapelet_transform import hali
 from tsml_eval._wip.shapelet_transform._transform_export import save_transform
-from tsml_eval._wip.shapelet_transform.heads import PREFIX, TRAIN_HEADS, run
+from tsml_eval._wip.shapelet_transform.heads import (
+    PREFIX,
+    SIMPLE_HEADS,
+    TRAIN_HEADS,
+    run,
+)
 from tsml_eval.evaluation.storage import load_classifier_results
 
 
@@ -65,5 +70,52 @@ def test_heads_train_hali(collection):
     with pytest.raises(ValueError):
         hali.paired_module(exp)
     exp.name = f"stc-heads-{collection}-r0"
+    with pytest.raises(ValueError):
+        hali.paired_module(exp)
+
+
+def test_simple_rotf_train_estimate_keeps_the_test_predictions(tmp_path):
+    data = _features(tmp_path)
+    name = SIMPLE_HEADS[0]
+    run(data, tmp_path / "plain", name, "Toy", 0)
+    run(data, tmp_path / "train", name, "Toy", 0, train=True)
+    folder = tmp_path / "train" / name / "Predictions" / "Toy"
+    plain = load_classifier_results(
+        str(tmp_path / "plain" / name / "Predictions" / "Toy" / "testResample0.csv")
+    )
+    test = load_classifier_results(str(folder / "testResample0.csv"))
+    train = load_classifier_results(str(folder / "trainResample0.csv"))
+    np.testing.assert_array_equal(test.probabilities, plain.probabilities)
+    assert train.probabilities.shape == (30, 3)
+    assert '"train_estimate": "SimpleRotationForest-OOB"' in (
+        folder / "trainResample0.csv"
+    ).read_text()
+
+
+@pytest.mark.parametrize("collection", ["mv", "ucr"])
+def test_simple_rotf_hali_configs(collection):
+    import tomllib
+
+    path = Path(hali.__file__).parent / f"hali_simple_rotf_{collection}.toml"
+    config = tomllib.loads(path.read_text())
+    e = config["experiment"]
+    exp = SimpleNamespace(
+        name=e["name"],
+        task=e["task"],
+        resamples=tuple(e["resamples"]),
+        extra_args=tuple(e["extra_args"]),
+        n_jobs=e["n_jobs"],
+        train_files=e["train_files"],
+        data_dir=Path(e["data_dir"]),
+        estimators=[
+            SimpleNamespace(name=n) for n in config["estimators"]["ShapeletBased"]
+        ],
+    )
+    assert hali.paired_module(exp).endswith(".heads")
+    exp.train_files = False
+    with pytest.raises(ValueError):
+        hali.paired_module(exp)
+    exp.train_files = True
+    exp.estimators = [SimpleNamespace(name=TRAIN_HEADS[0])]
     with pytest.raises(ValueError):
         hali.paired_module(exp)
