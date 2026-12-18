@@ -9,6 +9,7 @@ import pytest
 from tsml_eval._wip.shapelet_transform import hali
 from tsml_eval._wip.shapelet_transform._transform_export import save_transform
 from tsml_eval._wip.shapelet_transform.heads import (
+    ENSEMBLE_HEADS,
     PREFIX,
     SIMPLE_HEADS,
     TRAIN_HEADS,
@@ -74,6 +75,20 @@ def test_heads_train_hali(collection):
         hali.paired_module(exp)
 
 
+def test_ensemble_heads_write_train_files(tmp_path):
+    data = _features(tmp_path)
+    for name in ENSEMBLE_HEADS:
+        run(data, tmp_path / "out", name, "Toy", 0, train=True)
+        folder = tmp_path / "out" / name / "Predictions" / "Toy"
+        train = load_classifier_results(str(folder / "trainResample0.csv"))
+        test = load_classifier_results(str(folder / "testResample0.csv"))
+        assert train.probabilities.shape == (30, 3) and test.n_cases == 15
+        kind = "LOO" if name.endswith("PreVal") else "5-fold-CV"
+        assert f'"train_estimate": "ProbabilityHead-{kind}"' in (
+            folder / "trainResample0.csv"
+        ).read_text()
+
+
 def test_simple_rotf_train_estimate_keeps_the_test_predictions(tmp_path):
     data = _features(tmp_path)
     name = SIMPLE_HEADS[0]
@@ -93,7 +108,9 @@ def test_simple_rotf_train_estimate_keeps_the_test_predictions(tmp_path):
 
 
 @pytest.mark.parametrize("collection", ["mv", "ucr"])
-@pytest.mark.parametrize("study", ["simple_rotf", "rotf_ablation", "tree_class"])
+@pytest.mark.parametrize(
+    "study", ["simple_rotf", "rotf_ablation", "tree_class", "head_ensemble"]
+)
 def test_simple_rotf_hali_configs(collection, study):
     import tomllib
 

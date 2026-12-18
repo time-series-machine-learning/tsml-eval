@@ -59,14 +59,32 @@ NUMBA_TREE = "RotF-GiniSqrtNumba"
 # aeon's class subsets per group, from SimpleRotF's one subsample per tree.
 TREE_CLASS = "SimpleRotF-TreeClass"
 SIMPLE_SAMPLING = {SIMPLE: "tree", **SAMPLING, TREE_CLASS: "tree-class"}
+# Candidate members of a head ensemble with Rotation Forest: standardised
+# features, probabilities and train estimates (_probability_heads.py).
+PROBABILITY = {
+    "Ridge-PreVal": "ridge-preval",
+    "Ridge-Platt": "ridge-platt",
+    "LinearSVM": "linear-svm",
+    "RBFSVM": "rbf-svm",
+    "MLP": "mlp",
+}
 HEADS = tuple(
     PREFIX + h
-    for h in (*TREES, EXTRA_TREES, SIMPLE, *SAMPLING, NUMBA_TREE, TREE_CLASS)
+    for h in (
+        *TREES,
+        EXTRA_TREES,
+        SIMPLE,
+        *SAMPLING,
+        NUMBA_TREE,
+        TREE_CLASS,
+        *PROBABILITY,
+    )
 )
 STAGE_ONE = tuple(PREFIX + h for h in (*list(TREES)[1:], EXTRA_TREES))
 SIMPLE_HEADS = (PREFIX + SIMPLE,)
 ABLATION_HEADS = tuple(PREFIX + h for h in (*SAMPLING, NUMBA_TREE))
 TREE_CLASS_HEADS = (PREFIX + TREE_CLASS,)
+ENSEMBLE_HEADS = tuple(PREFIX + h for h in PROBABILITY)
 # Heads that also write split-0 train estimates for HIVE-COTE: out-of-bag
 # probabilities, as the STC-Rank-BinaryF train files. The first is the
 # stc-heads-train experiment's head.
@@ -75,6 +93,7 @@ TRAIN_HEADS = (
     *SIMPLE_HEADS,
     *ABLATION_HEADS,
     *TREE_CLASS_HEADS,
+    *ENSEMBLE_HEADS,
 )
 
 
@@ -96,6 +115,15 @@ def make_head(name, seed):
         model = SimpleRotationForest(
             n_estimators=200, sampling=SIMPLE_SAMPLING[head]
         )
+        info = {
+            k: v for k, v in model.get_params().items() if k != "random_state"
+        }
+    elif head in PROBABILITY:
+        from tsml_eval._wip.shapelet_transform._probability_heads import (
+            ProbabilityHead,
+        )
+
+        model = ProbabilityHead(kind=PROBABILITY[head])
         info = {
             k: v for k, v in model.get_params().items() if k != "random_state"
         }
@@ -246,7 +274,8 @@ def run(data, results, name, dataset, resample, train=False):
             or not np.isfinite(train_probs).all()
         ):
             raise ValueError("Train estimate has the wrong shape or is not finite")
-        metadata["train_estimate"] = type(model).__name__ + "-OOB"
+        kind = getattr(model, "train_estimate_kind", "OOB")
+        metadata["train_estimate"] = f"{type(model).__name__}-{kind}"
         _write_prediction(
             Path(results), name, dataset, y, train_probs, metadata, train=True
         )

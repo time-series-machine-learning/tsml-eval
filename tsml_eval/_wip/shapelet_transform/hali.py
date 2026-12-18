@@ -68,11 +68,16 @@ def paired_module(experiment):
         "stc-rotf-ablation-mv-r0",
     )
     tree_class = experiment.name in ("stc-tree-class-ucr-r0", "stc-tree-class-mv-r0")
+    ensemble = experiment.name in (
+        "stc-head-ensemble-ucr-r0",
+        "stc-head-ensemble-mv-r0",
+    )
     if (
         heads_train
         or simple
         or ablation
         or tree_class
+        or ensemble
         or experiment.name in ("stc-heads-ucr-r0", "stc-heads-mv-r0")
     ):
         # Heads read the saved split-0 checkpoint features, not raw series.
@@ -81,6 +86,7 @@ def paired_module(experiment):
         if __package__:
             from .heads import (
                 ABLATION_HEADS,
+                ENSEMBLE_HEADS,
                 SIMPLE_HEADS,
                 STAGE_ONE,
                 TRAIN_HEADS,
@@ -89,6 +95,7 @@ def paired_module(experiment):
         else:
             from heads import (
                 ABLATION_HEADS,
+                ENSEMBLE_HEADS,
                 SIMPLE_HEADS,
                 STAGE_ONE,
                 TRAIN_HEADS,
@@ -98,6 +105,8 @@ def paired_module(experiment):
             expected = ABLATION_HEADS
         elif tree_class:
             expected = TREE_CLASS_HEADS
+        elif ensemble:
+            expected = ENSEMBLE_HEADS
         elif simple:
             expected = SIMPLE_HEADS
         else:
@@ -108,7 +117,7 @@ def paired_module(experiment):
             or experiment.extra_args
             or experiment.n_jobs != 1
             or experiment.train_files
-            != (heads_train or simple or ablation or tree_class)
+            != (heads_train or simple or ablation or tree_class or ensemble)
             or {e.name for e in experiment.estimators} != set(expected)
             or experiment.data_dir.name != "Transforms"
         ):
