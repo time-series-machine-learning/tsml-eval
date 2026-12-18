@@ -61,18 +61,23 @@ def paired_module(experiment):
         ):
             raise ValueError("Unexpected Binary F resampling experiment")
         return "tsml_eval._wip.shapelet_transform.compare"
-    if experiment.name in ("stc-heads-ucr-r0", "stc-heads-mv-r0"):
+    heads_train = experiment.name in ("stc-heads-train-ucr-r0", "stc-heads-train-mv-r0")
+    if heads_train or experiment.name in ("stc-heads-ucr-r0", "stc-heads-mv-r0"):
         # Heads read the saved split-0 checkpoint features, not raw series.
+        # The train experiments set train_files, so the runner passes -tr and
+        # waits for trainResample0.csv as well.
         if __package__:
-            from .heads import STAGE_ONE
+            from .heads import STAGE_ONE, TRAIN_HEADS
         else:
-            from heads import STAGE_ONE
+            from heads import STAGE_ONE, TRAIN_HEADS
         if (
             experiment.task != "stc-comparison"
             or experiment.resamples != (0,)
             or experiment.extra_args
             or experiment.n_jobs != 1
-            or {e.name for e in experiment.estimators} != set(STAGE_ONE)
+            or experiment.train_files != heads_train
+            or {e.name for e in experiment.estimators}
+            != set(TRAIN_HEADS if heads_train else STAGE_ONE)
             or experiment.data_dir.name != "Transforms"
         ):
             raise ValueError("Unexpected head experiment")
@@ -102,29 +107,29 @@ def paired_module(experiment):
     ):
         if __package__:
             from ._quality_study import (
-                CLASS_FLOOR,
-                CREDIT_FLOOR,
-                HILBERT_FLOOR,
-                REPRESENTATION_ARMS,
                 ALPHA_ARMS,
                 CHECKPOINT_ARMS,
-                RANDOM_FILL,
+                CLASS_FLOOR,
+                CREDIT_FLOOR,
                 EXTRA_TREES,
+                HILBERT_FLOOR,
+                RANDOM_FILL,
                 RANKS,
+                REPRESENTATION_ARMS,
                 ROTF_ARMS,
                 UNIFORM_CASE,
             )
         else:
             from _quality_study import (
-                CLASS_FLOOR,
-                CREDIT_FLOOR,
-                HILBERT_FLOOR,
-                REPRESENTATION_ARMS,
                 ALPHA_ARMS,
                 CHECKPOINT_ARMS,
-                RANDOM_FILL,
+                CLASS_FLOOR,
+                CREDIT_FLOOR,
                 EXTRA_TREES,
+                HILBERT_FLOOR,
+                RANDOM_FILL,
                 RANKS,
+                REPRESENTATION_ARMS,
                 ROTF_ARMS,
                 UNIFORM_CASE,
             )

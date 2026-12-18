@@ -1,0 +1,69 @@
+"""Tests for heads on saved STC features."""
+
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from tsml_eval._wip.shapelet_transform import hali
+from tsml_eval._wip.shapelet_transform._transform_export import save_transform
+from tsml_eval._wip.shapelet_transform.heads import PREFIX, TRAIN_HEADS, run
+from tsml_eval.evaluation.storage import load_classifier_results
+
+
+def _features(tmp_path):
+    rng = np.random.default_rng(0)
+    y_train = np.repeat(["a", "b", "c"], 10)
+    y_test = np.repeat(["a", "b", "c"], 5)
+    shift = {"a": 0.0, "b": 1.0, "c": 2.0}
+    train = rng.normal(size=(30, 12)) + [[shift[c]] for c in y_train]
+    test = rng.normal(size=(15, 12)) + [[shift[c]] for c in y_test]
+    save_transform(tmp_path / "data", "Toy", train, test, y_train, y_test, "toy")
+    return tmp_path / "data"
+
+
+def test_train_estimate_keeps_the_test_predictions(tmp_path):
+    """fit_predict_proba must build the same forest as fit."""
+    data = _features(tmp_path)
+    name = TRAIN_HEADS[0]
+    run(data, tmp_path / "plain", name, "Toy", 0)
+    run(data, tmp_path / "train", name, "Toy", 0, train=True)
+    folder = tmp_path / "train" / name / "Predictions" / "Toy"
+    plain = load_classifier_results(
+        str(tmp_path / "plain" / name / "Predictions" / "Toy" / "testResample0.csv")
+    )
+    test = load_classifier_results(str(folder / "testResample0.csv"))
+    train = load_classifier_results(str(folder / "trainResample0.csv"))
+    np.testing.assert_array_equal(test.probabilities, plain.probabilities)
+    assert train.split.upper() == "TRAIN"
+    assert train.probabilities.shape == (30, 3)
+    np.testing.assert_allclose(train.probabilities.sum(axis=1), 1.0)
+    np.testing.assert_array_equal(train.class_labels, np.repeat([0, 1, 2], 10))
+
+
+def test_train_estimate_only_for_train_heads(tmp_path):
+    data = _features(tmp_path)
+    with pytest.raises(ValueError, match="no train estimate"):
+        run(data, tmp_path / "out", PREFIX + "ExtraTrees", "Toy", 0, train=True)
+
+
+@pytest.mark.parametrize("collection", ["mv", "ucr"])
+def test_heads_train_hali(collection):
+    exp = SimpleNamespace(
+        name=f"stc-heads-train-{collection}-r0",
+        task="stc-comparison",
+        resamples=(0,),
+        extra_args=(),
+        n_jobs=1,
+        train_files=True,
+        data_dir=Path("C1") / "ShapeletBased" / "Transforms",
+        estimators=[SimpleNamespace(name=TRAIN_HEADS[0])],
+    )
+    assert hali.paired_module(exp).endswith(".heads")
+    exp.train_files = False
+    with pytest.raises(ValueError):
+        hali.paired_module(exp)
+    exp.name = f"stc-heads-{collection}-r0"
+    with pytest.raises(ValueError):
+        hali.paired_module(exp)

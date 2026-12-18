@@ -30,18 +30,30 @@ PREFIX = "STC-C1-"
 # Stage 1 of ROTF_PROFILE.md: keep the RotF rotation, swap the base tree.
 TREES = {
     "RotF": None,
-    "RotF-GiniSqrt": (DecisionTreeClassifier, {"criterion": "gini", "max_features": "sqrt"}),
+    "RotF-GiniSqrt": (
+        DecisionTreeClassifier,
+        {"criterion": "gini", "max_features": "sqrt"},
+    ),
     "RotF-EntropySqrt": (
         DecisionTreeClassifier,
         {"criterion": "entropy", "max_features": "sqrt"},
     ),
-    "RotF-ETEntropy10": (ExtraTreeClassifier, {"criterion": "entropy", "max_features": 0.1}),
-    "RotF-ETGiniSqrt": (ExtraTreeClassifier, {"criterion": "gini", "max_features": "sqrt"}),
+    "RotF-ETEntropy10": (
+        ExtraTreeClassifier,
+        {"criterion": "entropy", "max_features": 0.1},
+    ),
+    "RotF-ETGiniSqrt": (
+        ExtraTreeClassifier,
+        {"criterion": "gini", "max_features": "sqrt"},
+    ),
 }
 # The no-rotation anchor, configured as the earlier ExtraTrees comparison.
 EXTRA_TREES = "ExtraTrees"
 HEADS = tuple(PREFIX + h for h in (*TREES, EXTRA_TREES))
 STAGE_ONE = tuple(PREFIX + h for h in (*list(TREES)[1:], EXTRA_TREES))
+# Heads that also write split-0 train estimates for HIVE-COTE: Rotation Forest's
+# out-of-bag probabilities, as the STC-Rank-BinaryF train files.
+TRAIN_HEADS = (PREFIX + "RotF-GiniSqrt",)
 
 
 def make_head(name, seed):
@@ -105,15 +117,27 @@ def load(data, dataset):
     return out
 
 
-def run(data, results, name, dataset, resample):
+def run(data, results, name, dataset, resample, train=False):
+    """Fit one head on the saved features and write its test file.
+
+    With train, the forest is fitted by fit_predict_proba, which builds the
+    same forest as fit and then scores each case with bootstrap trees that
+    did not see it. The out-of-bag probabilities go to trainResample0.csv.
+    The timings in both files then include the estimate.
+    """
     from tsml_eval._wip.shapelet_transform.compare import _write_prediction
 
     if name not in HEADS:
         raise ValueError(f"Unknown head {name}")
+    if train and name not in TRAIN_HEADS:
+        raise ValueError(f"{name} has no train estimate")
     if resample != 0:
         raise ValueError("Saved transforms exist for split 0 only")
-    target = Path(results) / name / "Predictions" / dataset / "testResample0.csv"
-    if target.is_file() and target.stat().st_size:
+    folder = Path(results) / name / "Predictions" / dataset
+    targets = [folder / "testResample0.csv"]
+    if train:
+        targets.append(folder / "trainResample0.csv")
+    if all(t.is_file() and t.stat().st_size for t in targets):
         return
     start = perf_counter()
     bank = load(data, dataset)
@@ -127,7 +151,10 @@ def run(data, results, name, dataset, resample):
     with threadpool_limits(limits=1):
         model, info = make_head(name, resample)
         start = perf_counter()
-        model.fit(X, y)
+        if train:
+            train_probs = model.fit_predict_proba(X, y)
+        else:
+            model.fit(X, y)
         fit = perf_counter() - start
         start = perf_counter()
         probs = model.predict_proba(Z)
@@ -157,10 +184,23 @@ def run(data, results, name, dataset, resample):
     try:
         import resource
 
-        metadata["peak_rss_bytes"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+        metadata["peak_rss_bytes"] = (
+            resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+        )
     except ImportError:
         pass
-    print(dataset, name, "accuracy", float(np.mean(probs.argmax(1) == v)), flush=True)  # noqa: T201
+    accuracy = float(np.mean(probs.argmax(1) == v))
+    print(dataset, name, "accuracy", accuracy, flush=True)  # noqa: T201
+    if train:
+        if (
+            train_probs.shape != (len(y), len(encoder.classes_))
+            or not np.isfinite(train_probs).all()
+        ):
+            raise ValueError("Train estimate has the wrong shape or is not finite")
+        metadata["train_estimate"] = "RotationForest-OOB"
+        _write_prediction(
+            Path(results), name, dataset, y, train_probs, metadata, train=True
+        )
     _write_prediction(Path(results), name, dataset, v, probs, metadata)
 
 
@@ -171,5 +211,9 @@ if __name__ == "__main__":
     parser.add_argument("estimator", choices=HEADS)
     parser.add_argument("dataset")
     parser.add_argument("resample", type=int, choices=[0])
+    # The Slurm runner passes -tr when the experiment sets train_files.
+    parser.add_argument("-tr", "--train", action="store_true")
     args = parser.parse_args()
-    run(args.data, args.results, args.estimator, args.dataset, args.resample)
+    run(
+        args.data, args.results, args.estimator, args.dataset, args.resample, args.train
+    )
