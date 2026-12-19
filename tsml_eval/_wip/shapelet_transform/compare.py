@@ -40,6 +40,10 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     CHECKPOINT,
     CHECKPOINT_ARMS,
     CHECKPOINT_CONFIG,
+    CHECKPOINT_THREE,
+    CHECKPOINT_THREE_ARMS,
+    CHECKPOINT_THREE_EXTRA,
+    CHECKPOINT_THREE_HEAD,
     CHECKPOINT_TWO,
     CHECKPOINT_TWO_TREE,
     REPRESENTATION_ARMS,
@@ -56,6 +60,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     SAMPLING_ARMS,
     SELECTORS,
     SIMPLE_HEAD_ARMS,
+    checkpoint_three_outputs,
     STEP_ARMS,
     UNIFORM_CASE,
     WIDTH_ARMS,
@@ -127,6 +132,7 @@ def evaluate(
     features; their outputs are returned under "extra_heads".
     """
     options = {}
+    rank_name = name
     forest_type = RotationForestClassifier
     forest_args = {}
     rotf_arm = name if name in ROTF_ARMS else None
@@ -139,6 +145,7 @@ def evaluate(
         *ALPHA_ARMS,
         *CHECKPOINT_ARMS,
         CHECKPOINT_TWO,
+        *CHECKPOINT_THREE_ARMS,
     )
     use_hilbert = name in (HILBERT_FLOOR, *ALPHA_ARMS) or (
         name in REPRESENTATION_ARMS and "-Hilbert" in name
@@ -153,6 +160,13 @@ def evaluate(
         options.update(
             checkpoint=name.removesuffix(RIDGE_SUFFIX),
             **{f"checkpoint_{k}": v for k, v in CHECKPOINT_CONFIG.items()},
+        )
+    three = name in CHECKPOINT_THREE_ARMS
+    if three:
+        config = CHECKPOINT_THREE_ARMS[name]
+        use_hilbert, use_diff, alpha = config["hilbert"], config["diff"], config["alpha"]
+        options.update(
+            checkpoint=name, **{f"checkpoint_{k}": v for k, v in config.items()}
         )
     ridge_head = name.endswith(RIDGE_SUFFIX)
     if ridge_head:
@@ -264,8 +278,14 @@ def evaluate(
             max_shapelets=width,
             **options,
         )
+    head_info = {}
     if ridge_head:
         forest = RidgeHead(random_state=seed)
+    elif three:
+        from tsml_eval._wip.shapelet_transform.heads import make_head
+
+        forest, head_info = make_head(CHECKPOINT_THREE_HEAD, seed)
+        options.update(head_info)
     else:
         forest = _clone_estimator(forest_type(n_estimators=trees, **forest_args), seed)
         forest.n_jobs = 1
@@ -296,6 +316,10 @@ def evaluate(
         forest.fit(train, y_train, feature_classes=labels)
     elif train_estimate:
         options["oob_probabilities"] = forest.fit_predict_proba(train, y_train)
+        if three:
+            options["train_estimate"] = (
+                f"{type(forest).__name__}-{forest.train_estimate_kind}"
+            )
     else:
         forest.fit(train, y_train)
     fit = perf_counter() - start
@@ -376,11 +400,13 @@ def evaluate(
             "peak_rss_bytes",
             "rss_scope",
             "fit_memory_bytes",
+            "train_estimate",
             *CHECKPOINT_TWO_TREE,
+            *head_info,
         }
         shared = {k: v for k, v in options.items() if k not in own}
         shared.update(
-            checkpoint=CHECKPOINT,
+            checkpoint=rank_name if three else CHECKPOINT,
             transform=type(transform).__name__,
             draws=draws,
             width=train.shape[1],
@@ -411,6 +437,9 @@ def evaluate(
             }
             if train_estimate:
                 stats["oob_probabilities"] = oob
+                if three:
+                    kind = getattr(model, "train_estimate_kind", "OOB")
+                    stats["train_estimate"] = f"{type(model).__name__}-{kind}"
             extra_outputs[head] = (head_probs, stats)
         options.update(
             head_fit_s=fit - fit_transform,
@@ -596,14 +625,15 @@ def compare(
     """Use the standard tsml-eval split and seed once for all variants.
 
     train writes out-of-bag train files and is required for, and only allowed
-    with, STC-C2. export_transforms=False stops split 0 of STC-C1 saving its
+    with, STC-C2 and the STC-C3 arms. export_transforms=False stops split 0 of STC-C1 saving its
     features, for runs whose transforms would not fit the quota. simple_heads
     also fits the SIMPLE_HEAD_ARMS heads on C2's features in the same task.
     """
     results = Path(results)
-    if train != (rank == CHECKPOINT_TWO):
+    if train != (rank in (CHECKPOINT_TWO, *CHECKPOINT_THREE_ARMS)):
         raise ValueError(
-            f"{CHECKPOINT_TWO} always writes train files, other arms never"
+            f"{CHECKPOINT_TWO} and {CHECKPOINT_THREE} always write train files, "
+            "other arms never"
         )
     if simple_heads and rank != CHECKPOINT_TWO:
         raise ValueError(f"The simple heads run only with {CHECKPOINT_TWO}")
@@ -654,13 +684,20 @@ def compare(
                     *ALPHA_ARMS,
                     *CHECKPOINT_ARMS,
                     CHECKPOINT_TWO,
+                    *CHECKPOINT_THREE_ARMS,
                     *ROTF_ARMS,
                 )
             )
             or resample not in range(30)
             or (
                 resample != 0
-                and rank not in ("STC-Rank-BinaryF", *CHECKPOINT_ARMS, CHECKPOINT_TWO)
+                and rank
+                not in (
+                    "STC-Rank-BinaryF",
+                    *CHECKPOINT_ARMS,
+                    CHECKPOINT_TWO,
+                    CHECKPOINT_THREE,
+                )
             )
             or any(step_studies)
             or quality
@@ -671,6 +708,8 @@ def compare(
         ):
             raise ValueError("Only STC-Rank-BinaryF supports resamples 1-29")
         variants = (rank, *SIMPLE_HEAD_ARMS) if simple_heads else (rank,)
+        if rank in CHECKPOINT_THREE_ARMS:
+            variants = checkpoint_three_outputs(rank)
     if rdst_only:
         if (
             resample not in range(1, 30)
@@ -731,8 +770,8 @@ def compare(
     order_seed = int.from_bytes(hashlib.sha256(key.encode()).digest()[:4], "big")
     pools = DILATION_DESIGNS if dilation else variants
     order = np.random.default_rng(order_seed).permutation(list(pools)).tolist()
-    if simple_heads:
-        # One task fits the C2 forest first, then each head on its features.
+    if simple_heads or rank in CHECKPOINT_THREE_ARMS:
+        # One task fits the first head, then each extra head on its features.
         order = list(variants)
     if dilation:
         i = order.index("MinIG-Dilated") + 1
@@ -793,7 +832,25 @@ def compare(
                 extra = {} if export is None else {"export": export}
                 if train:
                     extra["train_estimate"] = True
-                if simple_heads:
+                if rank in CHECKPOINT_THREE_ARMS:
+                    probs, stats = run_step(
+                        rank,
+                        X_train,
+                        y_train,
+                        X_test,
+                        seed=resample,
+                        extra_heads=tuple(CHECKPOINT_THREE_EXTRA.values()),
+                        **extra,
+                    )
+                    extras = stats.pop("extra_heads")
+                    outputs = {
+                        rank: (probs, stats),
+                        **{
+                            rank + suffix: extras[head]
+                            for suffix, head in CHECKPOINT_THREE_EXTRA.items()
+                        },
+                    }
+                elif simple_heads:
                     probs, stats = run_step(
                         rank,
                         X_train,
@@ -912,7 +969,7 @@ def compare(
                 dataset,
                 y_train,
                 train_outputs[name],
-                {**stats, "train_estimate": "RotationForest-OOB"},
+                {"train_estimate": "RotationForest-OOB", **stats},
                 train=True,
             )
         _write_prediction(results, name, dataset, y_test, *outputs[name])

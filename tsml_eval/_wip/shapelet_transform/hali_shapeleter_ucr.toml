@@ -1,0 +1,41 @@
+# ShapeleterClassifier (aeon #3890, merged after aeon 1.7.0) on the 142 UCR
+# problems, 30 resamples, resample 0 first. It runs from its own aeon checkout
+# at origin/main, ~/Code/aeon-shapeleter, so the STC runs keep their pinned
+# aeon-head. Shapeleter is univariate only, so there is no Multiverse arm, and it
+# has no internal train estimate, so no train files.
+#
+#   python ~/Code/tsml-eval/_tsml_research_resources/slurm/tsml_slurm.py check <this>
+#   python ~/Code/tsml-eval/_tsml_research_resources/slurm/tsml_slurm.py start <this>
+
+[experiment]
+name = "shapeleter-ucr"
+cluster = "hali"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-shapeleter"
+branch = "ajb/shapeleter"
+pin_commit = true
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/ucr142.txt"
+results_dir = "{home}/Results/Shapeleter/UCR"
+resamples = 30
+priority = "resample"
+smallest_datasets_first = true
+n_jobs = 1
+email = ""
+
+[estimators]
+ShapeletBased = ["Shapeleter"]
+
+[slurm]
+# Allow Slurm backfill. Keep the cluster profile's upper time limit.
+extra_sbatch = ["--time-min=04:00:00"]
+env_name = "tsml-eval"
+max_active = 100
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
+    'export PYTHONPATH="$HOME/Code/aeon-shapeleter:$PYTHONPATH"',
+    'test "$(git -C "$HOME/Code/aeon-shapeleter" rev-parse HEAD)" = 53e2da1dc9a3001a255ac794e2da4792c428f1d9',
+    'git -C "$HOME/Code/aeon-shapeleter" diff --quiet HEAD -- aeon',
+    'python -c "import aeon, pathlib; assert pathlib.Path(aeon.__file__).resolve().parent == pathlib.Path.home() / \"Code/aeon-shapeleter/aeon\""',
+]

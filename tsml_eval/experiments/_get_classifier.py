@@ -126,6 +126,7 @@ shapelet_based_classifiers = [
     ["shapelettransformclassifier", "stc"],
     "stc-unequal",
     ["rdstclassifier", "rdst"],
+    ["shapeleterclassifier", "shapeleter"],
     ["randomshapeletforestclassifier", "randomshapeletforest", "rsf"],
     ["sastclassifier", "sast"],
     ["rsastclassifier", "rsast"],
@@ -1047,6 +1048,11 @@ def _set_classifier_shapelet_based(
         from aeon.classification.shapelet_based import RDSTClassifier
 
         return RDSTClassifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    elif c == "shapeleterclassifier" or c == "shapeleter":
+        # In aeon after 1.7.0 (aeon #3890). It has no n_jobs parameter.
+        from aeon.classification.shapelet_based import ShapeleterClassifier
+
+        return ShapeleterClassifier(random_state=random_state, **kwargs)
     elif (
         c == "randomshapeletforestclassifier"
         or c == "randomshapeletforest"

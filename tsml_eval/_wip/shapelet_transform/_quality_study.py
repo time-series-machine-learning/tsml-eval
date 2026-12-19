@@ -205,4 +205,28 @@ CHECKPOINT_TWO_TREE = {"criterion": "gini", "max_features": "sqrt"}
 # C2 in each task, all with out-of-bag train files, to settle the Rotation
 # Forest version over 30 resamples.
 SIMPLE_HEAD_ARMS = ("STC-C1-SimpleRotF", "STC-C1-SimpleRotF-Class")
+# STC checkpoint 3: the head is a straight vote of the simple rotation forest
+# and the prevalidated ridge (SimpleRotF-PreVal in heads.py), fitted on the C1
+# transform. The Diff arms change only the representation, on split 0: first
+# differences in place of Hilbert, or both. Each task also writes the vote with
+# the class-subset forest (-Class) and the ridge alone (-PreVal), all with
+# train files: the forest's out-of-bag and the ridge's leave-one-out estimates.
+CHECKPOINT_THREE = "STC-C3"
+CHECKPOINT_THREE_ARMS = {
+    CHECKPOINT_THREE: {"hilbert": True, "diff": False, "alpha": None},
+    CHECKPOINT_THREE + "-Diff": {"hilbert": False, "diff": True, "alpha": None},
+    CHECKPOINT_THREE + "-Diff-Hilbert": {"hilbert": True, "diff": True, "alpha": None},
+}
+CHECKPOINT_THREE_HEAD = "STC-C1-SimpleRotF-PreVal"
+CHECKPOINT_THREE_EXTRA = {
+    "-Class": "STC-C1-SimpleRotF-Class-PreVal",
+    "-PreVal": "STC-C1-Ridge-PreVal",
+}
+
+
+def checkpoint_three_outputs(rank):
+    """The result names one C3 task writes: the vote, then the extra heads."""
+    return (rank, *(rank + suffix for suffix in CHECKPOINT_THREE_EXTRA))
+
+
 CREDIT_RANK = "STC-Rank-BestClassF"

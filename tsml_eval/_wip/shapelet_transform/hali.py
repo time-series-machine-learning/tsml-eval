@@ -142,9 +142,14 @@ def paired_module(experiment):
         "stc-rotf-heads-ucr-r0-29",
         "stc-rotf-heads-mv-r0-29",
     )
-    resampled = checkpoint or slow or c2 or rotf_heads
+    # C3: the vote head on the C1 transform over 30 resamples, and on the Diff
+    # representations at split 0. Both write train files for every output.
+    c3 = experiment.name in ("stc-c3-ucr-r0-29", "stc-c3-mv-r0-29")
+    c3_diff = experiment.name in ("stc-c3-diff-ucr-r0", "stc-c3-diff-mv-r0")
+    resampled = checkpoint or slow or c2 or rotf_heads or c3
     if (
-        floor
+        c3_diff
+        or floor
         or fill
         or credit
         or hilbert
@@ -160,6 +165,8 @@ def paired_module(experiment):
             from ._quality_study import (
                 ALPHA_ARMS,
                 CHECKPOINT_ARMS,
+                CHECKPOINT_THREE,
+                CHECKPOINT_THREE_ARMS,
                 CHECKPOINT_TWO,
                 CLASS_FLOOR,
                 CREDIT_FLOOR,
@@ -175,6 +182,8 @@ def paired_module(experiment):
             from _quality_study import (
                 ALPHA_ARMS,
                 CHECKPOINT_ARMS,
+                CHECKPOINT_THREE,
+                CHECKPOINT_THREE_ARMS,
                 CHECKPOINT_TWO,
                 CLASS_FLOOR,
                 CREDIT_FLOOR,
@@ -190,6 +199,10 @@ def paired_module(experiment):
             expected = set(CHECKPOINT_ARMS)
         elif c2 or rotf_heads:
             expected = {CHECKPOINT_TWO}
+        elif c3:
+            expected = {CHECKPOINT_THREE}
+        elif c3_diff:
+            expected = set(CHECKPOINT_THREE_ARMS) - {CHECKPOINT_THREE}
         elif alphas:
             expected = set(ALPHA_ARMS)
         elif diffs:
@@ -219,7 +232,8 @@ def paired_module(experiment):
                 if slow
                 else ("--simple-heads",) if rotf_heads else ()
             )
-            or getattr(experiment, "train_files", False) != (c2 or rotf_heads)
+            or getattr(experiment, "train_files", False)
+            != (c2 or rotf_heads or c3 or c3_diff)
             or experiment.n_jobs != 1
             or {e.name for e in experiment.estimators} != expected
         ):
@@ -253,6 +267,14 @@ def paired_module(experiment):
     ):
         raise ValueError("Unexpected STC experiment or resample range")
     return "tsml_eval._wip.shapelet_transform.compare"
+
+
+C3_EXPERIMENTS = (
+    "stc-c3-ucr-r0-29",
+    "stc-c3-mv-r0-29",
+    "stc-c3-diff-ucr-r0",
+    "stc-c3-diff-mv-r0",
+)
 
 
 def configure(runner):
@@ -289,6 +311,8 @@ def configure(runner):
             "stc-rotf-heads-ucr-r0-29": (study.CHECKPOINT_TWO, *study.SIMPLE_HEAD_ARMS),
             "stc-rotf-heads-mv-r0-29": (study.CHECKPOINT_TWO, *study.SIMPLE_HEAD_ARMS),
         }
+        if experiment.name in C3_EXPERIMENTS:
+            names[experiment.name] = study.checkpoint_three_outputs(task.estimator)
         if experiment.name not in names:
             return original(experiment, task)
         return [

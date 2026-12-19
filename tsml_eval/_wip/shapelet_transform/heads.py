@@ -68,6 +68,12 @@ PROBABILITY = {
     "RBFSVM": "rbf-svm",
     "MLP": "mlp",
 }
+# Straight votes (VoteHead) of a simple rotation forest and the prevalidated
+# ridge, the head of STC checkpoint 3.
+VOTES = {
+    "SimpleRotF-PreVal": (SIMPLE, "Ridge-PreVal"),
+    "SimpleRotF-Class-PreVal": ("SimpleRotF-Class", "Ridge-PreVal"),
+}
 HEADS = tuple(
     PREFIX + h
     for h in (
@@ -78,6 +84,7 @@ HEADS = tuple(
         NUMBA_TREE,
         TREE_CLASS,
         *PROBABILITY,
+        *VOTES,
     )
 )
 STAGE_ONE = tuple(PREFIX + h for h in (*list(TREES)[1:], EXTRA_TREES))
@@ -85,6 +92,7 @@ SIMPLE_HEADS = (PREFIX + SIMPLE,)
 ABLATION_HEADS = tuple(PREFIX + h for h in (*SAMPLING, NUMBA_TREE))
 TREE_CLASS_HEADS = (PREFIX + TREE_CLASS,)
 ENSEMBLE_HEADS = tuple(PREFIX + h for h in PROBABILITY)
+VOTE_HEADS = tuple(PREFIX + h for h in VOTES)
 # Heads that also write split-0 train estimates for HIVE-COTE: out-of-bag
 # probabilities, as the STC-Rank-BinaryF train files. The first is the
 # stc-heads-train experiment's head.
@@ -94,12 +102,25 @@ TRAIN_HEADS = (
     *ABLATION_HEADS,
     *TREE_CLASS_HEADS,
     *ENSEMBLE_HEADS,
+    *VOTE_HEADS,
 )
 
 
 def make_head(name, seed):
     """Build a head with compare.evaluate's seed derivation."""
     head = name.removeprefix(PREFIX)
+    if head in VOTES:
+        from tsml_eval._wip.shapelet_transform._probability_heads import VoteHead
+
+        members = [make_head(PREFIX + m, seed) for m in VOTES[head]]
+        model = VoteHead([m for m, _ in members])
+        info = {
+            "members": list(VOTES[head]),
+            "n_estimators": members[0][1].get("n_estimators"),
+            **{f"member_{i}": m_info for i, (_, m_info) in enumerate(members)},
+        }
+        model.n_jobs = 1
+        return model, {"head": head, "head_type": "VoteHead", **info}
     if head == EXTRA_TREES:
         model = ExtraTreesClassifier(
             n_estimators=500, criterion="entropy", max_features="sqrt"

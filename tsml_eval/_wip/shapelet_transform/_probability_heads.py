@@ -16,14 +16,14 @@ the uncentred targets. The aeon commit pinned on Hali (276368489) predates that
 fix.
 """
 
-__all__ = ["PrevalidatedRidge", "ProbabilityHead"]
+__all__ = ["PrevalidatedRidge", "ProbabilityHead", "VoteHead"]
 
 import warnings
 from numbers import Integral
 
 import numpy as np
 from scipy.optimize import minimize
-from sklearn.base import BaseEstimator, ClassifierMixin
+from sklearn.base import BaseEstimator, ClassifierMixin, clone
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.linear_model import RidgeClassifierCV
@@ -284,3 +284,61 @@ class ProbabilityHead(ClassifierMixin, BaseEstimator):
             head = ProbabilityHead(**params).fit(X[train], codes[train])
             out[np.ix_(test, head.classes_)] = head.predict_proba(X[test])
         return out
+
+
+class VoteHead(ClassifierMixin, BaseEstimator):
+    """Straight vote: the mean of the members' class probabilities.
+
+    Parameters
+    ----------
+    estimators : list of estimators
+        Members with fit, predict_proba and fit_predict_proba, each seeded
+        already. Each is cloned before fitting, keeping its seed.
+    """
+
+    def __init__(self, estimators=None):
+        self.estimators = estimators
+
+    @property
+    def train_estimate_kind(self):
+        """fit_predict_proba averages the members' own train estimates."""
+        return "MemberMean"
+
+    def _members(self, y):
+        if not self.estimators:
+            raise ValueError("estimators must hold at least one member")
+        self.classes_ = np.unique(np.asarray(y))
+        self.estimators_ = [clone(e) for e in self.estimators]
+        return self.estimators_
+
+    def _mean(self, probabilities):
+        out = np.zeros_like(probabilities[0], dtype=np.float64)
+        for p in probabilities:
+            out += p / p.sum(axis=1, keepdims=True)
+        return out / len(probabilities)
+
+    def fit(self, X, y):
+        """Fit every member on all cases."""
+        for member in self._members(y):
+            member.fit(X, y)
+        self._check_classes()
+        return self
+
+    def fit_predict_proba(self, X, y):
+        """Fit every member and return the mean of their train estimates."""
+        train = [m.fit_predict_proba(X, y) for m in self._members(y)]
+        self._check_classes()
+        return self._mean(train)
+
+    def _check_classes(self):
+        for member in self.estimators_:
+            if not np.array_equal(member.classes_, self.classes_):
+                raise ValueError("members disagree on the classes")
+
+    def predict_proba(self, X):
+        """Mean of the members' probabilities, each row normalised first."""
+        return self._mean([m.predict_proba(X) for m in self.estimators_])
+
+    def predict(self, X):
+        """The most probable class."""
+        return self.classes_[self.predict_proba(X).argmax(axis=1)]
