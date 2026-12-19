@@ -146,9 +146,12 @@ def paired_module(experiment):
     # representations at split 0. Both write train files for every output.
     c3 = experiment.name in ("stc-c3-ucr-r0-29", "stc-c3-mv-r0-29")
     c3_diff = experiment.name in ("stc-c3-diff-ucr-r0", "stc-c3-diff-mv-r0")
+    # C3 with multi-channel shapelets, Multiverse only (UCR has one channel).
+    c3_mc = experiment.name == "stc-c3-mc-mv-r0"
     resampled = checkpoint or slow or c2 or rotf_heads or c3
     if (
         c3_diff
+        or c3_mc
         or floor
         or fill
         or credit
@@ -167,6 +170,7 @@ def paired_module(experiment):
                 CHECKPOINT_ARMS,
                 CHECKPOINT_THREE,
                 CHECKPOINT_THREE_DIFF_ARMS,
+                CHECKPOINT_THREE_MULTICHANNEL_ARMS,
                 CHECKPOINT_TWO,
                 CLASS_FLOOR,
                 CREDIT_FLOOR,
@@ -184,6 +188,7 @@ def paired_module(experiment):
                 CHECKPOINT_ARMS,
                 CHECKPOINT_THREE,
                 CHECKPOINT_THREE_DIFF_ARMS,
+                CHECKPOINT_THREE_MULTICHANNEL_ARMS,
                 CHECKPOINT_TWO,
                 CLASS_FLOOR,
                 CREDIT_FLOOR,
@@ -203,6 +208,8 @@ def paired_module(experiment):
             expected = {CHECKPOINT_THREE}
         elif c3_diff:
             expected = set(CHECKPOINT_THREE_DIFF_ARMS)
+        elif c3_mc:
+            expected = set(CHECKPOINT_THREE_MULTICHANNEL_ARMS)
         elif alphas:
             expected = set(ALPHA_ARMS)
         elif diffs:
@@ -233,7 +240,7 @@ def paired_module(experiment):
                 else ("--simple-heads",) if rotf_heads else ()
             )
             or getattr(experiment, "train_files", False)
-            != (c2 or rotf_heads or c3 or c3_diff)
+            != (c2 or rotf_heads or c3 or c3_diff or c3_mc)
             or experiment.n_jobs != 1
             or {e.name for e in experiment.estimators} != expected
         ):
@@ -274,6 +281,7 @@ C3_EXPERIMENTS = (
     "stc-c3-mv-r0-29",
     "stc-c3-diff-ucr-r0",
     "stc-c3-diff-mv-r0",
+    "stc-c3-mc-mv-r0",
 )
 
 

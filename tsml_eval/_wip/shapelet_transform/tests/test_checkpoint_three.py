@@ -128,10 +128,13 @@ def test_only_c3_itself_runs_resamples():
                 compare.compare(".", ".", "Toy", 3, rank=rank, train=True)
 
 
-@pytest.mark.parametrize("study", ["c3", "c3_diff"])
-@pytest.mark.parametrize("collection", ["mv", "ucr"])
-def test_c3_hali(study, collection):
-    path = Path(hali.__file__).parent / f"hali_{study}_{collection}.toml"
+@pytest.mark.parametrize(
+    "config",
+    [f"{s}_{c}" for s in ("c3", "c3_diff") for c in ("mv", "ucr")] + ["c3_mc_mv"],
+)
+def test_c3_hali(config):
+    study = config.rsplit("_", 1)[0]
+    path = Path(hali.__file__).parent / f"hali_{config}.toml"
     config = tomllib.loads(path.read_text())
     e = config["experiment"]
     resamples = e["resamples"]
