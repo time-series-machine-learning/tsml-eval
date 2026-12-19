@@ -1,7 +1,8 @@
 # Next experiments after STRIDE 0.1
 
 19 Dec 2026, Claude. Tony's order: multiple channels first, then the sampling strategy.
-Hali is full with the C3-STRIDE-0.1 runs, so these run on Iridis 6 (Codex launches).
+Hali is full with the C3-STRIDE-0.1 runs, so these run on Iridis 6, launched from orc
+(Tony's other machine; Antigravity, formerly Codex). Analysis is on goblin (the desktop).
 Each study changes one thing in STC-C3 and is screened at split 0 on all 126 UCR and 42
 Multiverse problems before any resamples.
 

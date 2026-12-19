@@ -22,8 +22,8 @@ Everything is on GitHub, branch `ajb/stc`, folder `tsml_eval/_wip/shapelet_trans
 
 | Who | Machine | Runs |
 |---|---|---|
-| Desktop agent (Claude on 19 Dec) | Tony's desktop | Hali; all desktop analysis |
-| Iridis agent (Codex, then Antigravity from 19 Dec) | Tony's other machine | Iridis 6 and Iridis X; hydra setup |
+| Desktop agent (Claude on 19 Dec) | goblin (Tony's desktop) | Hali; all desktop analysis |
+| Iridis agent (Codex, then Antigravity from 19 Dec) | orc (Tony's other machine) | Iridis 6 and Iridis X; hydra setup |
 
 - **Shared folder.** `D:\STC-sync` on the desktop, shared as `\\DESKTOP-M03I6P3\STC-sync`
   (Codex maps it, writable). Files: `codex-notes.md` (Codex writes), `claude-notes.md`
