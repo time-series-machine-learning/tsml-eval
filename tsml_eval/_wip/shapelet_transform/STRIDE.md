@@ -1,10 +1,9 @@
-# STRIDE 0.1 (checkpoint C2-STRIDE-0.1)
+# STRIDE 0.1 (checkpoint C3-STRIDE-0.1)
 
 19 Dec 2026. STRIDE is the working title of the shapelet transform classifier
 developed here. Version 0.1 is the reference system until the 30-resample run
 finishes; later changes (multi-channel shapelets, then sampling) are measured
-against it. Plain "C2" already names STC-C2 (C1 with the Gini sqrt Rotation
-Forest), so this checkpoint is C2-STRIDE-0.1.
+against it. It is checkpoint 3 (STC-C3 in code), named C3-STRIDE-0.1.
 
 ## Definition
 
