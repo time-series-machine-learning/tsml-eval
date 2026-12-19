@@ -1,0 +1,194 @@
+"""Analyse what is ready on 19 Dec: C3 Diff, STRIDE interim, RotF heads UCR, Shapeleter.
+
+Reads the desktop result layout (D:/Results/STC pulled from Hali, references in
+D:/Results/Universe/UCR and D:/Results/Multiverse). Usage: ready_report.py
+diff|stride|rotf|shapeleter. Importing it with another argument runs nothing.
+"""
+import sys
+import warnings
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from scipy.stats import wilcoxon
+
+warnings.filterwarnings("ignore")
+S = Path("D:/Results/STC")
+REFS = pd.read_csv(Path(__file__).parent / "refs168.csv")
+DS = {t: REFS[REFS.collection == t].dataset.tolist() for t in ("UCR", "Multiverse")}
+st = lambda study, est: S / study / "ShapeletBased" / est
+MV = Path("D:/Results/Multiverse")
+UNI = Path("D:/Results/Universe/UCR")
+UCR112 = Path("D:/Results/UCR")
+
+
+@lru_cache(maxsize=None)
+def score(path):
+    """Accuracy, balanced accuracy, log loss, k, majority accuracy and fit ms."""
+    path = Path(path)
+    if not path.exists():
+        return None
+    lines = path.read_text().splitlines()
+    head = lines[2].split(",")
+    k = int(head[5])
+    rows = [ln.split(",") for ln in lines[3:] if ln]
+    try:
+        y = np.array([int(float(r[0])) for r in rows])
+        p = np.array([[float(v) for v in r[3 : 3 + k]] for r in rows])
+        assert y.min() >= 0 and y.max() < k
+    except (ValueError, AssertionError):
+        from tsml_eval.evaluation.storage import load_classifier_results
+
+        r = load_classifier_results(str(path))
+        r.calculate_statistics()
+        return (r.accuracy, r.balanced_accuracy, r.log_loss, k, np.nan, np.nan)
+    pred = p.argmax(1)
+    q = p / p.sum(1, keepdims=True)
+    bal = np.mean([np.mean(pred[y == c] == c) for c in np.unique(y)])
+    ll = -np.mean(np.log(np.clip(q[np.arange(len(y)), y], 1e-15, None)))
+    maj = np.bincount(y, minlength=k).max() / len(y)
+    return (np.mean(pred == y), bal, ll, k, maj, float(head[1]))
+
+
+def frame(arms, datasets, resamples, need_all=True):
+    """Long table of per-(dataset, resample) metrics on the common pairs."""
+    rows = []
+    first = next(iter(arms))
+    for ds in datasets:
+        for r in resamples:
+            got = {a: score(root / "Predictions" / ds / f"testResample{r}.csv") for a, root in arms.items()}
+            if need_all and any(v is None for v in got.values()):
+                continue
+            for a, v in got.items():
+                if v is not None:
+                    rows.append(dict(ds=ds, r=r, arm=a, acc=v[0], bal=v[1], ll=v[2], fit=v[5]))
+            v = got[first]
+            rows.append(dict(ds=ds, r=r, arm="Majority", acc=v[4], bal=1 / v[3], ll=np.log(v[3]), fit=np.nan))
+    return pd.DataFrame(rows)
+
+
+def table(df, title, pairs=()):
+    m = df.groupby(["ds", "arm"])[["acc", "bal", "ll"]].mean().unstack("arm")
+    n_res = df[df.arm != "Majority"].groupby("ds").r.nunique()
+    print(f"\n### {title}: {m.shape[0]} problems, resamples per problem {n_res.min()}-{n_res.max()} (mean {n_res.mean():.1f})")
+    arms = [a for a in df.arm.unique() if a != "Majority"]
+    rank_b = m["bal"][arms].rank(axis=1, ascending=False).mean()
+    rank_l = m["ll"][arms].rank(axis=1).mean()
+    out = pd.DataFrame({
+        "acc": m["acc"].mean() * 100, "balacc": m["bal"].mean() * 100,
+        "logloss": m["ll"].mean(), "rank balacc": rank_b, "rank logloss": rank_l,
+    }).loc[["Majority"] + arms]
+    print(out.round(3).to_string())
+    for a, b in pairs:
+        parts = []
+        for key, s, sign in (("bal", 100, 1), ("ll", 1, -1)):
+            x, z = m[key][a], m[key][b]
+            d = x - z
+            w, l = (sign * d > 1e-12).sum(), (sign * d < -1e-12).sum()
+            p = wilcoxon(x, z).pvalue if (d.abs() > 1e-12).any() else 1.0
+            parts.append(f"{'balacc' if key == 'bal' else 'logloss'} {d.mean() * s:+.3f} better/worse {w}/{l} p={p:.3f}")
+        print(f"  {a} vs {b}: " + " | ".join(parts))
+    return m
+
+
+section = sys.argv[1] if len(sys.argv) > 1 else "all"
+R30 = range(30)
+
+if section in ("all", "diff"):
+    for t in ("Multiverse", "UCR"):
+        ref = MV if t == "Multiverse" else UNI
+        arms = {
+            "STRIDE (C3)": st(f"C3-{t}-r0-29", "STC-C3"),
+            "C3-Diff": st(f"C3Diff-{t}-r0", "STC-C3-Diff"),
+            "C3-Diff-Hilbert": st(f"C3Diff-{t}-r0", "STC-C3-Diff-Hilbert"),
+            "C3-Class": st(f"C3-{t}-r0-29", "STC-C3-Class"),
+            "C3-Diff-Class": st(f"C3Diff-{t}-r0", "STC-C3-Diff-Class"),
+            "C3-Diff-Hilbert-Class": st(f"C3Diff-{t}-r0", "STC-C3-Diff-Hilbert-Class"),
+            "C3-PreVal": st(f"C3-{t}-r0-29", "STC-C3-PreVal"),
+            "C3-Diff-PreVal": st(f"C3Diff-{t}-r0", "STC-C3-Diff-PreVal"),
+            "C3-Diff-Hilbert-PreVal": st(f"C3Diff-{t}-r0", "STC-C3-Diff-Hilbert-PreVal"),
+            "RDST": ref / "ShapeletBased/RDST",
+            "MR-Hydra": ref / "ConvolutionBased/MRHydra",
+            "HC2": ref / "Hybrid/HC2",
+        }
+        pairs = [("C3-Diff", "STRIDE (C3)"), ("C3-Diff-Hilbert", "STRIDE (C3)"),
+                 ("C3-Diff-Hilbert", "C3-Diff"), ("C3-Diff-Class", "C3-Class"),
+                 ("C3-Diff-Hilbert-Class", "C3-Class")]
+        df = frame(arms, DS[t], [0])
+        table(df, f"{t} split 0, C3 representations", pairs)
+        if t == "UCR":
+            core = {k: v for k, v in arms.items() if "Hilbert" not in k}
+            df = frame(core, DS[t], [0])
+            table(df, f"{t} split 0, C3 vs C3-Diff on every problem",
+                  [("C3-Diff", "STRIDE (C3)"), ("C3-Diff-Class", "C3-Class"), ("C3-Diff-PreVal", "C3-PreVal")])
+
+if section in ("all", "stride"):
+    arms = {
+        "STRIDE (C3)": st("C3-Multiverse-r0-29", "STC-C3"),
+        "STRIDE-Class": st("C3-Multiverse-r0-29", "STC-C3-Class"),
+        "C3-PreVal": st("C3-Multiverse-r0-29", "STC-C3-PreVal"),
+        "C1+SimpleRotF": st("RotFHeads-Multiverse-r0-29", "STC-C1-SimpleRotF"),
+        "C2": st("RotFHeads-Multiverse-r0-29", "STC-C2"),
+        "RDST": MV / "ShapeletBased/RDST",
+        "MR-Hydra": MV / "ConvolutionBased/MRHydra",
+        "HC2": MV / "Hybrid/HC2",
+        "aeon STC": MV / "ShapeletBased/STC",
+    }
+    df = frame(arms, DS["Multiverse"], R30)
+    table(df, "Multiverse STRIDE interim, resamples completed so far",
+          [("STRIDE (C3)", "C1+SimpleRotF"), ("STRIDE (C3)", "C2"), ("STRIDE-Class", "STRIDE (C3)"),
+           ("STRIDE (C3)", "RDST"), ("STRIDE (C3)", "MR-Hydra"), ("STRIDE (C3)", "HC2")])
+    arms = {
+        "STRIDE (C3)": st("C3-UCR-r0-29", "STC-C3"),
+        "STRIDE-Class": st("C3-UCR-r0-29", "STC-C3-Class"),
+        "C3-PreVal": st("C3-UCR-r0-29", "STC-C3-PreVal"),
+        "C1+SimpleRotF": st("RotFHeads-UCR-r0-29-partial", "STC-C1-SimpleRotF"),
+        "C2": st("RotFHeads-UCR-r0-29-partial", "STC-C2"),
+        "RDST": UNI / "ShapeletBased/RDST",
+        "MR-Hydra": UNI / "ConvolutionBased/MRHydra",
+        "HC2": UNI / "Hybrid/HC2",
+        "aeon STC": UNI / "ShapeletBased/STC-aeon",
+    }
+    df = frame(arms, DS["UCR"], [0])
+    table(df, "UCR STRIDE split 0",
+          [("STRIDE (C3)", "C1+SimpleRotF"), ("STRIDE (C3)", "C2"), ("STRIDE-Class", "STRIDE (C3)"),
+           ("STRIDE (C3)", "RDST"), ("STRIDE (C3)", "MR-Hydra"), ("STRIDE (C3)", "HC2")])
+
+if section in ("all", "rotf"):
+    arms = {
+        "C2 (RotF Gini sqrt)": st("RotFHeads-UCR-r0-29-partial", "STC-C2"),
+        "C1+SimpleRotF": st("RotFHeads-UCR-r0-29-partial", "STC-C1-SimpleRotF"),
+        "C1+SimpleRotF-Class": st("RotFHeads-UCR-r0-29-partial", "STC-C1-SimpleRotF-Class"),
+    }
+    df = frame(arms, DS["UCR"], R30)
+    table(df, "UCR RotF heads, all problems, resamples completed so far",
+          [("C1+SimpleRotF", "C2 (RotF Gini sqrt)"), ("C1+SimpleRotF-Class", "C2 (RotF Gini sqrt)"),
+           ("C1+SimpleRotF-Class", "C1+SimpleRotF")])
+    arms.update({"MR-Hydra": UCR112 / "ConvolutionBased/MrHydra", "HC2": UCR112 / "Hybrid/HC2"})
+    df = frame(arms, DS["UCR"], R30)
+    table(df, "UCR RotF heads on the 112, with MR-Hydra and HC2 on the same resamples",
+          [("C1+SimpleRotF", "MR-Hydra"), ("C1+SimpleRotF", "HC2"), ("C2 (RotF Gini sqrt)", "HC2")])
+
+if section in ("all", "shapeleter"):
+    sh = Path("D:/Results/Shapeleter/UCR/ShapeletBased/Shapeleter")
+    arms = {
+        "Shapeleter": sh,
+        "STRIDE (C3)": st("C3-UCR-r0-29", "STC-C3"),
+        "C1+SimpleRotF": st("RotFHeads-UCR-r0-29-partial", "STC-C1-SimpleRotF"),
+        "RDST": UNI / "ShapeletBased/RDST",
+        "MR-Hydra": UNI / "ConvolutionBased/MRHydra",
+        "HC2": UNI / "Hybrid/HC2",
+        "aeon STC": UNI / "ShapeletBased/STC-aeon",
+    }
+    done = sorted(p.name for p in (sh / "Predictions").iterdir())
+    df = frame(arms, done, [0])
+    table(df, "UCR Shapeleter split 0 (smallest problems first)",
+          [("Shapeleter", "STRIDE (C3)"), ("Shapeleter", "RDST"), ("Shapeleter", "aeon STC"),
+           ("Shapeleter", "MR-Hydra")])
+    fit = df[df.arm.isin(["Shapeleter", "STRIDE (C3)", "RDST"])].pivot(index="ds", columns="arm", values="fit") / 1000
+    print("\nfit seconds (file line 3; Shapeleter and STRIDE both on Hali, RDST from the Universe run):")
+    print(fit.describe().loc[["mean", "50%", "max"]].round(1).to_string())
+    ratio = fit["Shapeleter"] / fit["STRIDE (C3)"]
+    print(f"Shapeleter / STRIDE fit time: median {ratio.median():.2f}, total {fit['Shapeleter'].sum() / fit['STRIDE (C3)'].sum():.2f}")
+    print(f"not in the STRIDE comparison: {sorted(set(done) - set(df.ds))}")
