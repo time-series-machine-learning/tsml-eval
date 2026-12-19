@@ -171,3 +171,18 @@ def test_c3_hali(study, collection):
         assert {f.parent.name for f in files} == set(
             checkpoint_three_outputs(estimator.name)
         )
+
+
+
+def test_c3_arms_are_command_line_choices(monkeypatch, tmp_path):
+    """argparse accepts each arm, so the run gets as far as loading data."""
+    import runpy
+    import sys
+    import warnings
+
+    for rank in CHECKPOINT_THREE_ARMS:
+        argv = ["compare.py", str(tmp_path), str(tmp_path / "out"), rank, "No", "0"]
+        monkeypatch.setattr(sys, "argv", [*argv, "-tr"])
+        with pytest.raises(Exception), warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            runpy.run_module(compare.__name__, run_name="__main__")

@@ -995,6 +995,7 @@ if __name__ == "__main__":
             *ALPHA_ARMS,
             *CHECKPOINT_ARMS,
             CHECKPOINT_TWO,
+            *CHECKPOINT_THREE_ARMS,
             *ROTF_ARMS,
         ],
     )
