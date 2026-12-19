@@ -121,24 +121,64 @@ the key on each host with small Git Bash scripts (`~/iridis.sh`, `~/hydra.sh`).
      alone;
    - run nothing on hydra until Tony says what it is for.
 
-7. **Shared D drive.** Tony's desktop shares its D drive as `\\DESKTOP-M03I6P3\D`
-   (`\\192.168.0.39\D` on the local network), read-only.
-   - **Desktop side.** It is reachable only if the desktop's network is set to Private,
-     because Windows allows file sharing only on Private networks. Tony does that on the
-     desktop.
-   - **Map it here.** File Explorer, This PC, Map network drive, folder
-     `\\DESKTOP-M03I6P3\D`. Tick "Reconnect at sign-in" and "Connect using different
-     credentials", then sign in as `DESKTOP-M03I6P3\tony` with the desktop's Windows
-     password. Use the Microsoft account email instead if that is how he signs in there.
-     Or from a command prompt:
-     ```
-     net use Z: \\192.168.0.39\D /user:DESKTOP-M03I6P3\tony /persistent:yes
-     ```
-   - **Paths.** In Git Bash a drive mapped as `Z:` is `/z/`. Results pulled from Hali are
-     under `Z:\Results` (for example `Z:\Results\Shapeleter\UCR`).
-   - **Writable folder.** For notes in both directions, Tony may share a writable folder,
-     for example `D:\STC-sync` as `\\DESKTOP-M03I6P3\STC-sync` with Change permission for
-     his account. Map it the same way.
+7. **Shared D drive.** Tony's desktop shares its D drive, read-only, as
+   `\\DESKTOP-M03I6P3\D` (the character after M is the digit zero, the one after 3 is a
+   capital I; case does not matter) or `\\192.168.0.39\D`.
+
+   State on the desktop (checked by Claude, 19 Dec):
+   - on the BT home network by Ethernet, address `192.168.0.39`;
+   - network set to Private, so the firewall allows file sharing;
+   - the share is up;
+   - the desktop's VPN (UEA, for Hali) is split tunnel: only UEA addresses go through it,
+     so home network traffic stays on the cable.
+
+   This machine is also on Ethernet but uses a different VPN (Southampton, for Iridis).
+   The open question is whether that VPN takes over home network traffic. Work through
+   these in PowerShell with the VPN connected, one at a time:
+
+   a. **Same network.**
+      ```
+      ipconfig
+      ```
+      The Ethernet adapter's IPv4 address must start with `192.168.0.`. If it does not,
+      the machine is on another network (a guest network or a different router), and it
+      cannot see the desktop.
+
+   b. **Does the VPN take local traffic?**
+      ```
+      Find-NetRoute -RemoteIPAddress 192.168.0.39 | Select-Object -Last 1 InterfaceAlias
+      Test-NetConnection 192.168.0.39 -Port 445
+      ```
+      - Ethernet and `TcpTestSucceeded : True`: the VPN is fine; go to c.
+      - The VPN adapter (names like PANGP, GlobalProtect, VPN): the Southampton VPN
+        tunnels everything. Disconnect it, repeat b, and map the drive while it is off.
+        The mapped drive then works only while the VPN is off; reconnect for Iridis.
+      - Ethernet but the test fails: repeat with the VPN disconnected. If it still fails
+        with no VPN, Tony asks Claude on the desktop to check its side.
+
+   c. **Map the drive.**
+      ```
+      net use Z: \\192.168.0.39\D /user:DESKTOP-M03I6P3\Tony /persistent:yes
+      ```
+      The password is the desktop's Windows password (a local account, not a Microsoft
+      account; the PIN does not work). Tony types it. "System error 53" (network path
+      not found) means b failed. "System error 5" or "86" means the user name or password
+      is wrong. File Explorer's Map network drive does the same (tick "Connect using
+      different credentials").
+
+   d. **Check.**
+      ```
+      dir Z:\Results
+      ```
+      In Git Bash the same folder is `/z/Results`. Results pulled from Hali are under
+      `Z:\Results` (for example `Z:\Results\Shapeleter\UCR`).
+
+   e. **If the VPN must stay on.** If the Southampton VPN blocks the drive and Tony wants
+      it connected all the time, suggest a folder synced by both machines (OneDrive)
+      instead. Do not change VPN settings.
+
+   For notes in both directions Tony may later share a writable folder, for example
+   `D:\STC-sync` as `\\DESKTOP-M03I6P3\STC-sync`, mapped the same way.
 
 ## Communicating with Claude
 
