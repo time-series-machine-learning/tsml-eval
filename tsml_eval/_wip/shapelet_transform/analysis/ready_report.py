@@ -156,19 +156,31 @@ if section in ("all", "stride"):
            ("STRIDE (C3)", "RDST"), ("STRIDE (C3)", "MR-Hydra"), ("STRIDE (C3)", "HC2")])
 
 if section in ("all", "rotf"):
+    # The complete pull (19 Dec, 16:30) replaces the partial one when it is there.
+    rh = "RotFHeads-UCR-r0-29" if (S / "RotFHeads-UCR-r0-29").exists() else "RotFHeads-UCR-r0-29-partial"
     arms = {
-        "C2 (RotF Gini sqrt)": st("RotFHeads-UCR-r0-29-partial", "STC-C2"),
-        "C1+SimpleRotF": st("RotFHeads-UCR-r0-29-partial", "STC-C1-SimpleRotF"),
-        "C1+SimpleRotF-Class": st("RotFHeads-UCR-r0-29-partial", "STC-C1-SimpleRotF-Class"),
+        "C2 (RotF Gini sqrt)": st(rh, "STC-C2"),
+        "C1+SimpleRotF": st(rh, "STC-C1-SimpleRotF"),
+        "C1+SimpleRotF-Class": st(rh, "STC-C1-SimpleRotF-Class"),
     }
+    heads = [("C1+SimpleRotF", "C2 (RotF Gini sqrt)"), ("C1+SimpleRotF-Class", "C2 (RotF Gini sqrt)"),
+             ("C1+SimpleRotF-Class", "C1+SimpleRotF")]
     df = frame(arms, DS["UCR"], R30)
-    table(df, "UCR RotF heads, all problems, resamples completed so far",
-          [("C1+SimpleRotF", "C2 (RotF Gini sqrt)"), ("C1+SimpleRotF-Class", "C2 (RotF Gini sqrt)"),
-           ("C1+SimpleRotF-Class", "C1+SimpleRotF")])
-    arms.update({"MR-Hydra": UCR112 / "ConvolutionBased/MrHydra", "HC2": UCR112 / "Hybrid/HC2"})
-    df = frame(arms, DS["UCR"], R30)
-    table(df, "UCR RotF heads on the 112, with MR-Hydra and HC2 on the same resamples",
-          [("C1+SimpleRotF", "MR-Hydra"), ("C1+SimpleRotF", "HC2"), ("C2 (RotF Gini sqrt)", "HC2")])
+    m = table(df, f"UCR RotF heads ({rh}), all problems", heads)
+    arms.update({"MR-Hydra": UCR112 / "ConvolutionBased/MrHydra", "HC2": UCR112 / "Hybrid/HC2",
+                 "aeon STC": UCR112 / "ShapeletBased/STC"})
+    df112 = frame(arms, DS["UCR"], R30)
+    table(df112, "UCR RotF heads on the 112, with MR-Hydra, HC2 and aeon STC on the same resamples",
+          heads + [("C1+SimpleRotF", "aeon STC"), ("C1+SimpleRotF", "MR-Hydra"), ("C1+SimpleRotF", "HC2")])
+    out30 = sorted(set(m.index) - set(df112.ds))
+    table(df[df.ds.isin(out30)], "UCR RotF heads on the 30 outside the 112", heads)
+    # How stable the head ordering is across resamples: per-resample mean over problems.
+    per_r = df[df.arm != "Majority"].groupby(["r", "arm"]).bal.mean().unstack("arm") * 100
+    d = per_r["C1+SimpleRotF"] - per_r["C2 (RotF Gini sqrt)"]
+    print(f"\nSimpleRotF minus C2 balacc by resample: SimpleRotF ahead on {(d > 0).sum()} of {len(d)}, "
+          f"range {d.min():+.2f} to {d.max():+.2f}")
+    fit = df[df.arm != "Majority"].groupby("arm").fit.sum() / 3.6e6
+    print("total fit hours (file line 3, all problems and resamples):", fit.round(1).to_dict())
 
 if section in ("all", "shapeleter"):
     sh = Path("D:/Results/Shapeleter/UCR/ShapeletBased/Shapeleter")
