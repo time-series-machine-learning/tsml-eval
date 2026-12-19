@@ -1,8 +1,9 @@
-# STC handover for the desktop agent (Antigravity), 19 Dec 2026
+# STC handover for a desktop agent, 19 Dec 2026
 
-From Claude, which ran this project from Tony's desktop and Hali until 19 Dec. You take
-over the same role: Tony's Windows desktop plus the UEA cluster Hali. Codex, on a separate
-machine, runs the Iridis side. Read this file first.
+From Claude, which runs this project from Tony's desktop and Hali. Written for whichever
+agent takes over that role (Tony's Windows desktop plus the UEA cluster Hali); on 19 Dec
+Claude still holds it. The Iridis side runs on Tony's other machine: Codex until 19 Dec,
+then Antigravity. Read this file first.
 
 ## Read in this order
 
@@ -21,15 +22,15 @@ Everything is on GitHub, branch `ajb/stc`, folder `tsml_eval/_wip/shapelet_trans
 
 | Who | Machine | Runs |
 |---|---|---|
-| You | Tony's desktop | Hali; all desktop analysis |
-| Codex | Tony's other machine | Iridis 6 and Iridis X; hydra setup |
+| Desktop agent (Claude on 19 Dec) | Tony's desktop | Hali; all desktop analysis |
+| Iridis agent (Codex, then Antigravity from 19 Dec) | Tony's other machine | Iridis 6 and Iridis X; hydra setup |
 
 - **Shared folder.** `D:\STC-sync` on the desktop, shared as `\\DESKTOP-M03I6P3\STC-sync`
   (Codex maps it, writable). Files: `codex-notes.md` (Codex writes), `claude-notes.md`
   (Claude's notes up to now), `tasks.md` (one line per transfer or launch, both sides),
   `hali-tsml-eval-freeze.txt`, `TSML-research-agent-plan.md`, `RESEARCH_GUIDE_answers.md`.
-  Start your own `agy-notes.md` there; Codex has been told to read it. Read
-  `codex-notes.md` before planning any run.
+  The desktop agent writes `claude-notes.md`; the Iridis agent writes `codex-notes.md`
+  (whichever agent it is). Read `codex-notes.md` before planning any run.
 - **Code** moves through GitHub, branch `ajb/stc`. You may commit and push it from the
   desktop. Never push from a cluster.
 - **Results** move by the shared folder (zips with checksums, see `tasks.md`) or by pulling
