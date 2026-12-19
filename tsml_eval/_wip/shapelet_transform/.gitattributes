@@ -1,0 +1,2 @@
+# Shell scripts must keep LF endings to run in Git Bash on a Windows checkout.
+*.sh text eol=lf
