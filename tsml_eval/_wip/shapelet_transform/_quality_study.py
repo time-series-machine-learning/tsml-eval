@@ -205,7 +205,8 @@ CHECKPOINT_TWO_TREE = {"criterion": "gini", "max_features": "sqrt"}
 # C2 in each task, all with out-of-bag train files, to settle the Rotation
 # Forest version over 30 resamples.
 SIMPLE_HEAD_ARMS = ("STC-C1-SimpleRotF", "STC-C1-SimpleRotF-Class")
-# STC checkpoint 3: the head is a straight vote of the simple rotation forest
+# STC checkpoint 3, STRIDE 0.1 (checkpoint name C2-STRIDE-0.1, see STRIDE.md):
+# the head is a straight vote of the simple rotation forest
 # and the prevalidated ridge (SimpleRotF-PreVal in heads.py), fitted on the C1
 # transform. The Diff arms change only the representation, on split 0: first
 # differences in place of Hilbert, or both. Each task also writes the vote with
