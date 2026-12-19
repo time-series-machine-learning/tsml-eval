@@ -184,6 +184,7 @@ def _additional(model, y, missing, rng, values, offsets, design=BASE):
         model._set_block,
         channel_sets,
         set_sizes,
+        width > 1 and model.channel_count == "uniform",
     )
     bank.record(0, slots, flags)
     bank.score(
@@ -222,6 +223,7 @@ class ClassFloorTransform(PoolingTransform):
         alpha=None,
         shapelet_channels=1,
         proba_multichannel=0.0,
+        channel_count="fixed",
     ):
         self.hilbert = hilbert
         self.diff = diff
@@ -236,6 +238,7 @@ class ClassFloorTransform(PoolingTransform):
             random_state=random_state,
             shapelet_channels=shapelet_channels,
             proba_multichannel=proba_multichannel,
+            channel_count=channel_count,
         )
 
     def _transform(self, X, y=None):
@@ -476,6 +479,7 @@ class ClassFloorTransform(PoolingTransform):
             meta.update(
                 shapelet_channels=self.shapelet_channels,
                 proba_multichannel=self.proba_multichannel,
+                channel_count=self.channel_count,
                 channel_block=self._set_block,
                 multichannel_candidates=int(np.count_nonzero(bank.set_sizes > 1)),
                 multichannel_retained=int(np.count_nonzero(sizes > 1)),

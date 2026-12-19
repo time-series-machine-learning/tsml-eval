@@ -1,0 +1,48 @@
+# Next studies after STRIDE 0.1 (NEXT_EXPERIMENTS.md), split 0 on Iridis 6:
+# more draws and random channel counts (1 to 3, 1 to 8), against STC-C3 run in the same environment.
+# STC-C3 here also checks reproducibility: compare it with Hali's split 0 in
+# C3-*-r0-29. Every arm writes the vote plus the -Class and -PreVal outputs, with
+# train files, as STC-C3 does.
+#
+# Before the first check (Codex, Iridis 6):
+#   git -C ~/Code/tsml-eval fetch origin ajb/stc
+#   git -C ~/Code/tsml-eval worktree add -b stc-next ~/Code/tsml-eval-stc-next origin/ajb/stc
+#   export TSML_SLURM_DIR=<runner checkout>/_tsml_research_resources/slurm
+#   cd ~/Code/tsml-eval-stc-next/tsml_eval/_wip/shapelet_transform
+#   python hali.py check iridis6_c3_next_mv.toml
+# hali.py is the STC adapter (not Hali-specific); it runs the runner in
+# TSML_SLURM_DIR with the paired compare.py entry point.
+[experiment]
+name = "stc-c3-next-mv-r0"
+cluster = "iridis6"
+resources = "cpu"
+task = "stc-comparison"
+repo_dir = "{home}/Code/tsml-eval-stc-next"
+branch = "stc-next"
+pin_commit = true
+data_dir = "{home}/Data/STC-Multiverse42"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/hilbert_mv.txt"
+extra_args = []
+results_dir = "{home}/Results/STC/C3Next-Multiverse-r0"
+resamples = [0]
+priority = "resample"
+n_jobs = 1
+train_files = true
+smallest_datasets_first = true
+email = ""
+
+[estimators]
+ShapeletBased = ["STC-C3", "STC-C3-D20K", "STC-C3-D40K", "STC-C3-MCR3", "STC-C3-MCR8"]
+
+[slurm]
+# Use the environment that matches Hali (scikit-learn 1.9.1); see claude-notes.md.
+env_name = "tsml-eval"
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'export STC_AEON_COMMIT=$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)',
+    'test "$STC_AEON_COMMIT" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+    'export STC_EVAL_COMMIT=$(git -C "$HOME/Code/tsml-eval-stc-next" rev-parse HEAD)',
+    'python -c "import aeon, pathlib; assert pathlib.Path(aeon.__file__).resolve().parent == pathlib.Path.home() / \"Code/aeon-head/aeon\""',
+]

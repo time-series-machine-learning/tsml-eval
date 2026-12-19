@@ -168,9 +168,11 @@ def evaluate(
         use_hilbert, use_diff, alpha = config["hilbert"], config["diff"], config["alpha"]
         channel_options = {
             k: config[k]
-            for k in ("shapelet_channels", "proba_multichannel")
+            for k in ("shapelet_channels", "proba_multichannel", "channel_count")
             if k in config
         }
+        # The draw arms change only the number of candidates.
+        draws = config.get("draws", draws)
         options.update(
             checkpoint=name, **{f"checkpoint_{k}": v for k, v in config.items()}
         )

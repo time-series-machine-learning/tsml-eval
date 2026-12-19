@@ -130,11 +130,12 @@ def test_only_c3_itself_runs_resamples():
 
 @pytest.mark.parametrize(
     "config",
-    [f"{s}_{c}" for s in ("c3", "c3_diff") for c in ("mv", "ucr")] + ["c3_mc_mv"],
+    [f"hali_{s}_{c}" for s in ("c3", "c3_diff") for c in ("mv", "ucr")]
+    + ["hali_c3_mc_mv", "iridis6_c3_next_ucr", "iridis6_c3_next_mv"],
 )
 def test_c3_hali(config):
-    study = config.rsplit("_", 1)[0]
-    path = Path(hali.__file__).parent / f"hali_{config}.toml"
+    study = config.split("_", 1)[1].rsplit("_", 1)[0]
+    path = Path(hali.__file__).parent / f"{config}.toml"
     config = tomllib.loads(path.read_text())
     e = config["experiment"]
     resamples = e["resamples"]
@@ -189,3 +190,47 @@ def test_c3_arms_are_command_line_choices(monkeypatch, tmp_path):
         with pytest.raises(Exception), warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
             runpy.run_module(compare.__name__, run_name="__main__")
+
+
+def test_next_arms_change_one_thing():
+    """The next-study arms differ from STC-C3 only in draws or channel count."""
+    base = CHECKPOINT_THREE_ARMS[CHECKPOINT_THREE]
+    for name in ("STC-C3-D20K", "STC-C3-D40K"):
+        config = dict(CHECKPOINT_THREE_ARMS[name])
+        assert config.pop("draws") == int(name[-3:-1]) * 1000
+        assert config == base
+    for name, k in (("STC-C3-MCR3", 3), ("STC-C3-MCR8", 8)):
+        config = dict(CHECKPOINT_THREE_ARMS[name])
+        assert config.pop("shapelet_channels") == k
+        assert config.pop("proba_multichannel") == 1.0
+        assert config.pop("channel_count") == "uniform"
+        assert config == base
+
+
+def test_draw_arms_use_more_draws(monkeypatch):
+    """compare.py builds the D20K transform with 20,000 draws."""
+    from tsml_eval._wip.shapelet_transform import _class_floor
+
+    X, y, Z, _ = _data()
+    seen = {}
+
+    class Stop(Exception):
+        pass
+
+    class Spy(_class_floor.ClassFloorTransform):
+        def __init__(self, *args, **kwargs):
+            seen.update(kwargs)
+            super().__init__(*args, **kwargs)
+
+        def fit_transform(self, *args, **kwargs):
+            raise Stop
+
+    monkeypatch.setattr(_class_floor, "ClassFloorTransform", Spy)
+    with pytest.raises(Stop):
+        compare.evaluate("STC-C3-D20K", X, y, Z, seed=0, draws=300, stc_steps=True)
+    assert seen["n_shapelet_samples"] == 20000
+    seen.clear()
+    with pytest.raises(Stop):
+        compare.evaluate("STC-C3-MCR3", X, y, Z, seed=0, draws=300, stc_steps=True)
+    assert seen["n_shapelet_samples"] == 300
+    assert seen["channel_count"] == "uniform" and seen["shapelet_channels"] == 3

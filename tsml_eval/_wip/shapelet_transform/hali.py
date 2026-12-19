@@ -5,12 +5,20 @@ process and its supervisor use the paired entry point. The controller and
 the classifier registry in the Universe checkout remain unchanged.
 """
 
+import os
 import sys
 from dataclasses import replace
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-FIRE = Path.home() / "Code" / "tsml-eval-fire" / "_tsml_research_resources" / "slurm"
+# The runner's folder. Hali uses a worktree of ajb/fire; elsewhere (Iridis) set
+# TSML_SLURM_DIR to the _tsml_research_resources/slurm folder of a runner checkout.
+FIRE = Path(
+    os.environ.get(
+        "TSML_SLURM_DIR",
+        Path.home() / "Code" / "tsml-eval-fire" / "_tsml_research_resources" / "slurm",
+    )
+)
 RESAMPLES = {
     "stc-ucr-r0": (0,),
     "stc-ucr-r1-29": tuple(range(1, 30)),
@@ -148,10 +156,15 @@ def paired_module(experiment):
     c3_diff = experiment.name in ("stc-c3-diff-ucr-r0", "stc-c3-diff-mv-r0")
     # C3 with multi-channel shapelets, Multiverse only (UCR has one channel).
     c3_mc = experiment.name == "stc-c3-mc-mv-r0"
+    # Next studies (NEXT_EXPERIMENTS.md), split 0 with a same-cluster STC-C3
+    # baseline: more draws on both collections, random channel counts on the
+    # Multiverse only.
+    c3_next = experiment.name in ("stc-c3-next-ucr-r0", "stc-c3-next-mv-r0")
     resampled = checkpoint or slow or c2 or rotf_heads or c3
     if (
         c3_diff
         or c3_mc
+        or c3_next
         or floor
         or fill
         or credit
@@ -170,7 +183,9 @@ def paired_module(experiment):
                 CHECKPOINT_ARMS,
                 CHECKPOINT_THREE,
                 CHECKPOINT_THREE_DIFF_ARMS,
+                CHECKPOINT_THREE_DRAW_ARMS,
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
+                CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS,
                 CHECKPOINT_TWO,
                 CLASS_FLOOR,
                 CREDIT_FLOOR,
@@ -188,7 +203,9 @@ def paired_module(experiment):
                 CHECKPOINT_ARMS,
                 CHECKPOINT_THREE,
                 CHECKPOINT_THREE_DIFF_ARMS,
+                CHECKPOINT_THREE_DRAW_ARMS,
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
+                CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS,
                 CHECKPOINT_TWO,
                 CLASS_FLOOR,
                 CREDIT_FLOOR,
@@ -210,6 +227,10 @@ def paired_module(experiment):
             expected = set(CHECKPOINT_THREE_DIFF_ARMS)
         elif c3_mc:
             expected = set(CHECKPOINT_THREE_MULTICHANNEL_ARMS)
+        elif c3_next:
+            expected = {CHECKPOINT_THREE, *CHECKPOINT_THREE_DRAW_ARMS}
+            if experiment.name.endswith("-mv-r0"):
+                expected |= set(CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS)
         elif alphas:
             expected = set(ALPHA_ARMS)
         elif diffs:
@@ -240,7 +261,7 @@ def paired_module(experiment):
                 else ("--simple-heads",) if rotf_heads else ()
             )
             or getattr(experiment, "train_files", False)
-            != (c2 or rotf_heads or c3 or c3_diff or c3_mc)
+            != (c2 or rotf_heads or c3 or c3_diff or c3_mc or c3_next)
             or experiment.n_jobs != 1
             or {e.name for e in experiment.estimators} != expected
         ):
@@ -282,6 +303,8 @@ C3_EXPERIMENTS = (
     "stc-c3-diff-ucr-r0",
     "stc-c3-diff-mv-r0",
     "stc-c3-mc-mv-r0",
+    "stc-c3-next-ucr-r0",
+    "stc-c3-next-mv-r0",
 )
 
 

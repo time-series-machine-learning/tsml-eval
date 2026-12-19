@@ -84,6 +84,14 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
     proba_multichannel : float, default=0.0
         Probability that a candidate is multi-channel. The draws come from a
         separate stream, so single-channel candidates are unchanged.
+    channel_count : {"fixed", "uniform"}, default="fixed"
+        "fixed" gives every multi-channel candidate ``shapelet_channels``
+        channels (fewer if the block is smaller). "uniform" draws each
+        candidate's channel count uniformly from 1 to that number, so some
+        candidates stay single-channel; it requires
+        ``proba_multichannel=1.0``. The count comes from the same draw that
+        otherwise decides whether a candidate is multi-channel, so no stream
+        changes.
     time_limit_in_minutes : float, default=0
         Positive values replace the sample budget with a time contract checked
         between batches. The first batch may include compilation time.
@@ -157,7 +165,9 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         proba_normalisation: float | str = 1.0,
         shapelet_channels: int = 1,
         proba_multichannel: float = 0.0,
+        channel_count: str = "fixed",
     ):
+        self.channel_count = channel_count
         self.shapelet_channels = shapelet_channels
         self.proba_multichannel = proba_multichannel
         self.proba_normalisation = proba_normalisation
@@ -198,6 +208,10 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         p = self.proba_multichannel
         if isinstance(p, bool) or not isinstance(p, Real) or not 0 <= p <= 1:
             raise ValueError("proba_multichannel must be between 0 and 1")
+        if self.channel_count not in ("fixed", "uniform"):
+            raise ValueError("channel_count must be 'fixed' or 'uniform'")
+        if self.channel_count == "uniform" and self.proba_multichannel != 1:
+            raise ValueError("channel_count='uniform' requires proba_multichannel=1")
 
     def _multichannel(self):
         """Whether any candidate can span more than one channel."""
@@ -336,6 +350,7 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
                     set_sizes,
                     channel_draws,
                     self.proba_multichannel if multi else 0.0,
+                    multi and self.channel_count == "uniform",
                     block,
                     normalise,
                     ties,
@@ -344,9 +359,14 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
                     np.column_stack((candidates[new_slots], strides[new_slots]))
                 )
                 if multi:
-                    # Single-channel fits keep their historical digest.
-                    proposals.update(set_sizes[new_slots])
-                    proposals.update(channel_sets[new_slots])
+                    # Single-channel fits keep their historical digest. Only
+                    # the used part of each set is hashed: columns past a
+                    # set's size hold whatever the slot held before.
+                    sizes = set_sizes[new_slots]
+                    sets = channel_sets[new_slots].copy()
+                    sets[np.arange(sets.shape[1]) >= sizes[:, None]] = -1
+                    proposals.update(sizes)
+                    proposals.update(sets)
                     self.n_multichannel_candidates_ += int(
                         np.count_nonzero(set_sizes[new_slots] > 1)
                     )
@@ -552,21 +572,37 @@ def _finalise(
 
 @njit(cache=True)
 def _draw_channel_sets(
-    candidates, ids, draws, proba, width, block, channel_sets, set_sizes
+    candidates,
+    ids,
+    draws,
+    proba,
+    width,
+    block,
+    channel_sets,
+    set_sizes,
+    uniform_count=False,
 ):
     """Give each candidate its anchor and, if multi-channel, its partners.
 
     ``draws[i, 0] < proba`` makes candidate ``i`` multi-channel, with
     ``width - 1`` partners from the anchor's block of ``block`` channels,
     picked without replacement by a partial Fisher-Yates shuffle driven by
-    ``draws[i, 1:]``. Sets are stored in ascending order.
+    ``draws[i, 1:]``. With ``uniform_count`` the candidate instead has
+    ``1 + floor(draws[i, 0] * width)`` channels, uniform on 1 to ``width``.
+    Sets are stored in ascending order.
     """
     pool = np.empty(max(block - 1, 1), dtype=np.int64)
     for i, slot in enumerate(ids):
         anchor = candidates[slot, 3]
         channel_sets[slot, 0] = anchor
         set_sizes[slot] = 1
-        if width < 2 or not draws[i, 0] < proba:
+        if uniform_count:
+            size = 1 + int(draws[i, 0] * width)
+        elif draws[i, 0] < proba:
+            size = width
+        else:
+            size = 1
+        if size < 2:
             continue
         first = (anchor // block) * block
         n = 0
@@ -574,19 +610,19 @@ def _draw_channel_sets(
             if c != anchor:
                 pool[n] = c
                 n += 1
-        for j in range(width - 1):
+        for j in range(size - 1):
             pick = j + int(draws[i, j + 1] * (n - j))
             pool[j], pool[pick] = pool[pick], pool[j]
             channel_sets[slot, j + 1] = pool[j]
         # Insertion sort keeps the stored order canonical.
-        for j in range(1, width):
+        for j in range(1, size):
             value = channel_sets[slot, j]
             k = j - 1
             while k >= 0 and channel_sets[slot, k] > value:
                 channel_sets[slot, k + 1] = channel_sets[slot, k]
                 k -= 1
             channel_sets[slot, k + 1] = value
-        set_sizes[slot] = width
+        set_sizes[slot] = size
 
 
 @njit(cache=True)
@@ -775,6 +811,7 @@ def _evaluate_batch(
     set_sizes,
     channel_draws,
     proba_multichannel,
+    uniform_count,
     block,
     normalise,
     ties,
@@ -806,6 +843,7 @@ def _evaluate_batch(
         block,
         channel_sets,
         set_sizes,
+        uniform_count,
     )
     if pool is not None:
         pool.record(first, ids, normalise)

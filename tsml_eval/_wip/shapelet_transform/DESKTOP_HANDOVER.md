@@ -119,19 +119,20 @@ STC by 0.59 at split 0 on both collections.
 
 ## Open with Tony
 
-- **Search-space runs on Iridis.** Tony proposed running the sampling studies on Iridis
-  because Hali is full. Proposed and not yet approved: implement (here, with tests and a
-  check that C3 is reproduced with the policy off) the more-draws arms (20,000 and 40,000)
-  and steps 2 to 4 of `BANDIT_SAMPLING.md`, write an Iridis 6 config, register the names
-  in `hali.py`'s `paired_module`, and leave the launch to Codex.
+- **Next experiments on Iridis.** Tony asked for the search-space runs on Iridis because
+  Hali is full. Study A (more draws, random channel counts) is implemented, tested and
+  configured for Iridis 6 (`NEXT_EXPERIMENTS.md`, `iridis6_c3_next_*.toml`); Codex
+  launches it. Analyse with `analysis/next_report.py` once the results are in
+  `D:\Results\STC\C3Next-*`. Study B (guided sampling) is specified there, not
+  implemented.
 - **Environment.** Tony is updating Iridis to scikit-learn 1.9 to match Hali; the Hali
   package list is in `D:\STC-sync\hali-tsml-eval-freeze.txt`. Advised a new env rather than
   an in-place update while Shapeleter (1.8.0) and EEG use `tsml-eval` on Iridis. After the
   update Codex reruns STC-C3 at resample 0 on a few problems and compares with Hali.
   Hali vs Iridis Shapeleter differed in 72 of 227 files (44 with flipped predictions).
-- **Next multivariate arm.** Three random channels gave nothing (MC3 −0.22, MC3-Half
-  −0.10, 1.8 to 2.7x cost). Tony's next idea is a random number of channels per shapelet;
-  alternatives are partners chosen by correlation or quality. Tony has not chosen.
+- **Multivariate.** Three random channels gave nothing (MC3 −0.22, MC3-Half −0.10, 1.8
+  to 2.7x cost). Random channel counts are in Study A; partners chosen by correlation or
+  quality come after, if Study A shows any multi-channel gain.
 - **Guided search.** Only step 1 of `BANDIT_SAMPLING.md` ran. Tony mentioned a sequence
   "towards transfer learning"; it is not in the notes. Ask him.
 - **RDST Multiverse train files.** 39 of 42 on Hali (`~/Results/RDST-Train/Multiverse`);

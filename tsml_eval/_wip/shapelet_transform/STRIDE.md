@@ -45,6 +45,6 @@ Balanced accuracy, paired on the same problems and resamples.
 
 ## Next
 
-1. Multi-channel shapelets: three channels (STC-C3-MC3, queued), then a random
-   number of channels per shapelet. See MULTICHANNEL.md.
-2. Sampling strategy: steps 2-4 of BANDIT_SAMPLING.md were never run.
+See NEXT_EXPERIMENTS.md. Three fixed channels (STC-C3-MC3) gave no gain. Study A (more
+draws, random channel counts) runs on Iridis 6; Study B (guided sampling, steps 2-4 of
+BANDIT_SAMPLING.md re-based on STC-C3) is specified.

@@ -528,6 +528,7 @@ class PoolingTransform(BatchShapeletTransform):
         random_state=0,
         shapelet_channels=1,
         proba_multichannel=0.0,
+        channel_count="fixed",
     ):
         self.design = design
         self.points = points
@@ -544,6 +545,7 @@ class PoolingTransform(BatchShapeletTransform):
             random_state=random_state,
             shapelet_channels=shapelet_channels,
             proba_multichannel=proba_multichannel,
+            channel_count=channel_count,
         )
 
     def _fit_shapelets(self, X, y, cache_distance_vectors):

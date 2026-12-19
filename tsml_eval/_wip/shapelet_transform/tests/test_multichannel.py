@@ -209,3 +209,61 @@ def test_multichannel_arms():
     for config in CHECKPOINT_THREE_MULTICHANNEL_ARMS.values():
         assert config["shapelet_channels"] == 3 and config["hilbert"]
         assert 0 < config["proba_multichannel"] <= 1
+
+
+def test_uniform_channel_counts():
+    """channel_count='uniform': sizes uniform on 1 to width, sets as before."""
+    rng = np.random.default_rng(5)
+    n, block, width = 6000, 8, 3
+    candidates = np.zeros((n, 4), dtype=np.int64)
+    candidates[:, 3] = rng.integers(0, 2 * block, n)
+    draws = rng.random((n, width))
+    sets = np.full((n, width), -1, dtype=np.int64)
+    sizes = np.zeros(n, dtype=np.int64)
+    _draw_channel_sets(
+        candidates, np.arange(n), draws, 1.0, width, block, sets, sizes, True
+    )
+    np.testing.assert_array_equal(sizes, 1 + (draws[:, 0] * width).astype(int))
+    np.testing.assert_allclose(
+        np.bincount(sizes, minlength=width + 1)[1:] / n, 1 / width, atol=0.03
+    )
+    for row, size, anchor in zip(sets, sizes, candidates[:, 3]):
+        used = row[:size]
+        assert anchor in used
+        assert np.all(np.diff(used) > 0)
+        assert len(set(used // block)) == 1
+    # The fixed rule on the same draws is unchanged by the new argument.
+    fixed = np.full((n, width), -1, dtype=np.int64)
+    fixed_sizes = np.zeros(n, dtype=np.int64)
+    _draw_channel_sets(
+        candidates, np.arange(n), draws, 0.5, width, block, fixed, fixed_sizes
+    )
+    np.testing.assert_array_equal(fixed_sizes, np.where(draws[:, 0] < 0.5, width, 1))
+
+
+def test_uniform_channel_count_transform():
+    X, y = _data(d=4)
+    model = _floor(shapelet_channels=3, proba_multichannel=1.0, channel_count="uniform")
+    model.fit(X, y)
+    sizes = {len(c) for c in model.shapelet_channels_}
+    assert sizes <= {1, 2, 3} and len(sizes) > 1
+    again = _floor(
+        shapelet_channels=3, proba_multichannel=1.0, channel_count="uniform"
+    ).fit(X, y)
+    assert dictionary_digest(again) == dictionary_digest(model)
+    # The proposal digest hashes only the used part of each channel set, so it
+    # repeats when set sizes vary.
+    assert again.proposal_sha256_ == model.proposal_sha256_
+    half = [
+        _floor(shapelet_channels=3, proba_multichannel=0.5).fit(X, y)
+        for _ in range(2)
+    ]
+    assert half[0].proposal_sha256_ == half[1].proposal_sha256_
+    with pytest.raises(ValueError, match="channel_count"):
+        _floor(shapelet_channels=3, proba_multichannel=1.0, channel_count="x").fit(
+            X, y
+        )
+    with pytest.raises(ValueError, match="proba_multichannel=1"):
+        _floor(
+            shapelet_channels=3, proba_multichannel=0.5, channel_count="uniform"
+        ).fit(X, y)

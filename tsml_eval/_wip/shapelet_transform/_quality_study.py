@@ -235,10 +235,31 @@ CHECKPOINT_THREE_MULTICHANNEL_ARMS = {
         "proba_multichannel": 0.5,
     },
 }
+# Next studies after STRIDE 0.1 (NEXT_EXPERIMENTS.md), split 0 against STC-C3.
+# MCR: every candidate's channel count is uniform on 1 to 3 or 1 to 8 (capped by
+# the channel count of its representation). Draws: 20,000 or 40,000 candidates
+# instead of 10,000, with the same retained dictionary size.
+_C3_BASE = {"hilbert": True, "diff": False, "alpha": None}
+CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS = {
+    CHECKPOINT_THREE
+    + f"-MCR{k}": {
+        **_C3_BASE,
+        "shapelet_channels": k,
+        "proba_multichannel": 1.0,
+        "channel_count": "uniform",
+    }
+    for k in (3, 8)
+}
+CHECKPOINT_THREE_DRAW_ARMS = {
+    CHECKPOINT_THREE + f"-D{n // 1000}K": {**_C3_BASE, "draws": n}
+    for n in (20000, 40000)
+}
 CHECKPOINT_THREE_ARMS = {
-    CHECKPOINT_THREE: {"hilbert": True, "diff": False, "alpha": None},
+    CHECKPOINT_THREE: dict(_C3_BASE),
     **CHECKPOINT_THREE_DIFF_ARMS,
     **CHECKPOINT_THREE_MULTICHANNEL_ARMS,
+    **CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS,
+    **CHECKPOINT_THREE_DRAW_ARMS,
 }
 CHECKPOINT_THREE_HEAD = "STC-C1-SimpleRotF-PreVal"
 CHECKPOINT_THREE_EXTRA = {
