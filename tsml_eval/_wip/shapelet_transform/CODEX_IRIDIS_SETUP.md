@@ -1,89 +1,92 @@
-# Prompt for Codex: set up Iridis access from this machine
+# Prompt for Codex: set up Iridis, hydra and the shared drive on this machine
 
-Tony will ask you to read this file. Your job is to talk him through giving this machine
-SSH access to Iridis, one step at a time, then run a few read-only checks. Hali is out of
-scope: Claude runs Hali from Tony's desktop, and this machine stays off it. After setup,
-read `CODEX_IRIDIS_HANDOVER.md` in this folder for the research work.
+Tony will ask you to read this file. Your job is to talk him through:
+- password-free SSH from this machine to Iridis and to hydra (his office workstation);
+- mapping his desktop's shared D drive;
+- a few read-only checks afterwards.
+
+Hali is out of scope: Claude runs Hali from Tony's desktop, and this machine stays off it.
+After setup, read `CODEX_IRIDIS_HANDOVER.md` in this folder for the research work.
 
 How to work with Tony:
 - Do one step at a time. Say what the step does, give the exact command, and wait for him
   to confirm or paste the output before moving on.
 - Run commands yourself when your sandbox allows it. Otherwise give them to Tony to type.
-- Never ask for, type, store or echo his password or MFA codes. He types those himself.
+  Password prompts are always his to answer.
+- Never ask for, type, store or echo a password or MFA code.
 - Never print or copy the private key. The `.pub` file is safe to show.
-- Downloads or installs on Iridis (pip, conda, curl) need Tony's permission each time.
-  A `git pull` of his own repositories is fine. Never push from Iridis.
+- Downloads or installs on Iridis or hydra (pip, conda, curl) need Tony's permission each
+  time. A `git pull` of his own repositories is fine. Never push from Iridis or hydra.
 - No em dashes in anything you write.
 
 ## What the desktop does (the model to copy)
 
 Tony's desktop uses OpenSSH from Git Bash with one ed25519 key without a passphrase, so
-non-interactive commands (`ssh -o BatchMode=yes ...`) work without prompts. The same key is
-registered on Iridis and Hali. Iridis accepts connections only from the Southampton network
-or VPN. The user name is `ajb2u23` and must always be given (directly or in
-`~/.ssh/config`). Without it, ssh sends the local Windows user name and hangs at a password
-prompt.
+non-interactive commands (`ssh -o BatchMode=yes ...`) work without prompts. He installed
+the key on each host with small Git Bash scripts (`~/iridis.sh`, `~/hydra.sh`).
+`ssh_setup.sh` in this folder combines them for this machine.
 
-Login hosts:
-- Iridis X: `loginx003.iridis.soton.ac.uk`.
-- Iridis 6: `login6001.iridis.soton.ac.uk` (also `login6002`, `login6003`).
+| Host | Address | User | Network |
+|---|---|---|---|
+| Iridis X | `loginx003.iridis.soton.ac.uk` (alias `iridisx`) | `ajb2u23` | Southampton network or VPN |
+| Iridis 6 | `login6001.iridis.soton.ac.uk` (alias `iridis6`) | `ajb2u23` | Southampton network or VPN |
+| hydra | `uos-3lwrrh4.ecs.soton.ac.uk` (alias `hydra`) | `ajb2u23` | Southampton network or VPN |
 
-Iridis 6 and Iridis X share one home directory, so a key registered once works on both.
-Our notes record both clusters as shut down on 14 Dec 2026 (a 365-day Slurm reservation).
-Tony says Iridis is usable again, so confirm which login nodes answer.
+- **Iridis home.** Iridis 6 and Iridis X share one home directory, so one key install
+  covers both.
+- **Cluster status.** Our notes record both Iridis clusters as shut down on 14 Dec 2026 (a
+  365-day Slurm reservation). Tony says Iridis is usable again, so confirm which login
+  nodes answer.
+- **User name.** Always give it, as the script's `~/.ssh/config` entries do. Without it ssh
+  sends the local Windows user name and hangs at a password prompt.
 
 ## Steps
 
-1. **Network.** Tony connects to the Southampton network or VPN. Check that the host
-   resolves:
+1. **Network and tools.** Tony connects to the Southampton network or VPN and opens Git
+   Bash (Git for Windows). Check with `ssh -V`. Windows' own OpenSSH in PowerShell reads
+   the same `C:\Users\<user>\.ssh` files, so both shells work afterwards.
+
+2. **Iridis.** From the repository root, on branch `ajb/stc`:
    ```bash
-   nslookup loginx003.iridis.soton.ac.uk
+   bash tsml_eval/_wip/shapelet_transform/ssh_setup.sh iridis
    ```
-   "Could not resolve hostname" later means this step is missing.
+   The script:
+   - creates `~/.ssh/id_ed25519` if there is none. Tony presses Enter at the passphrase
+     prompts, as on the desktop, so you can run commands without prompts. If he wants a
+     passphrase, set up `ssh-agent` afterwards;
+   - adds `iridisx` and `iridis6` entries to `~/.ssh/config`;
+   - asks for his Iridis password once to install the key, accepting the host key on
+     first contact;
+   - prints the host name from each cluster.
 
-2. **Tools.** Use Git Bash (Git for Windows), as on the desktop. Check with `ssh -V`.
-   Windows' own OpenSSH in PowerShell reads the same `C:\Users\<user>\.ssh` files, so both
-   shells work once this is set up.
+   "Cannot reach" means the network step is missing. If the password login is refused,
+   check the HPC Community wiki (SharePoint) or the "HPC Community" Teams group for the key
+   or MFA policy.
 
-3. **Key.** If `~/.ssh/id_ed25519` already exists, ask Tony before touching it. Otherwise:
+3. **hydra.** Same again:
    ```bash
-   ssh-keygen -t ed25519 -C "tony-<machine name>"
+   bash tsml_eval/_wip/shapelet_transform/ssh_setup.sh hydra
    ```
-   He presses Enter at the passphrase prompt (no passphrase), as on the desktop, so you can
-   run commands without prompts. If he prefers a passphrase, set up `ssh-agent` instead.
+   hydra is a separate machine, so it needs its own install and its own password prompt.
 
-4. **Config.** Append to `~/.ssh/config`, creating it if needed:
-   ```
-   Host iridisx
-       HostName loginx003.iridis.soton.ac.uk
-       User ajb2u23
-   Host iridis6
-       HostName login6001.iridis.soton.ac.uk
-       User ajb2u23
-   ```
-
-5. **Register the key.** Tony logs in once with his password (and any MFA prompt) and
-   appends the public key:
-   ```bash
-   cat ~/.ssh/id_ed25519.pub | ssh iridisx 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'
-   ```
-   He accepts the host key the first time ("yes"). If password login is refused, check the
-   Iridis HPC wiki (HPC Community on SharePoint, or the "HPC Community" Teams group) for
-   the key or MFA policy. Alternatively, Tony can bring the `.pub` line to his desktop, and
-   Claude adds it to `authorized_keys` when the desktop can reach Iridis.
-
-6. **Test without prompts.**
+4. **Test without prompts.**
    ```bash
    ssh -o BatchMode=yes iridisx hostname
-   ssh -o BatchMode=yes iridis6 hostname
+   ssh -o BatchMode=yes hydra hostname
    ```
-   - "Permission denied (publickey)" means the key is not registered, or the permissions on
-     `~/.ssh` or `authorized_keys` on Iridis are wrong.
+   - "Permission denied (publickey)" means the key is not installed, or the permissions on
+     `~/.ssh` or `authorized_keys` on the far side are wrong.
    - A hang means the user name is missing or the network is wrong.
    - If Iridis 6 does not answer, it may still be shut down; use Iridis X.
 
-7. **Read-only checks.** Run these and summarise them for Tony. Do not submit, start, stop or
-   check any experiment yet.
+   Manual fallback, if the script cannot be used: create the key, add the host entries
+   from the table above, then run, for each host:
+   ```bash
+   cat ~/.ssh/id_ed25519.pub | ssh <alias> 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'
+   ```
+
+5. **Read-only checks on Iridis.** Run these and summarise them for Tony. Do not submit,
+   start, stop or check any experiment yet.
    ```bash
    ssh -o BatchMode=yes iridisx 'bash -l -c "
    hostname; myquota 2>/dev/null | head -12
@@ -96,7 +99,7 @@ Tony says Iridis is usable again, so confirm which login nodes answer.
    ls ~/Data | head -30
    "'
    ```
-   Points to report:
+   Report:
    - the scratch file quota (512,000 files soft; past the grace period every new file fails);
    - which partitions are up and the per-user limits (4 nodes per user before the shutdown);
    - any jobs of Tony's already queued: EEG and Universe work there is not yours, so leave
@@ -105,10 +108,41 @@ Tony says Iridis is usable again, so confirm which login nodes answer.
      reproducing STRIDE (see the handover);
    - whether `~/Code/aeon-head` is at `276368489`.
 
+6. **Read-only checks on hydra.**
+   ```bash
+   ssh -o BatchMode=yes hydra 'hostname; uptime; df -h /home | tail -1; nvidia-smi -L; ls ~/Code; tmux ls 2>/dev/null'
+   ```
+   What to know about hydra:
+   - 64 cores, 187 GB RAM and 4 RTX 2000 Ada GPUs (16 GB each);
+   - `/home` is 80 GB and was 85% full, so keep big results off it;
+   - there is no Slurm: experiments use the runner's TOMLs with `cluster = "hydra"` and
+     `run_local.py` (see `UNIVERSE_HANDOVER.md` at the repository root);
+   - a separate Claude agent on hydra works on forecasting. Leave its sessions and files
+     alone;
+   - run nothing on hydra until Tony says what it is for.
+
+7. **Shared D drive.** Tony's desktop shares its D drive as `\\DESKTOP-M03I6P3\D`
+   (`\\192.168.0.39\D` on the local network), read-only.
+   - **Desktop side.** It is reachable only if the desktop's network is set to Private,
+     because Windows allows file sharing only on Private networks. Tony does that on the
+     desktop.
+   - **Map it here.** File Explorer, This PC, Map network drive, folder
+     `\\DESKTOP-M03I6P3\D`. Tick "Reconnect at sign-in" and "Connect using different
+     credentials", then sign in as `DESKTOP-M03I6P3\tony` with the desktop's Windows
+     password. Use the Microsoft account email instead if that is how he signs in there.
+     Or from a command prompt:
+     ```
+     net use Z: \\192.168.0.39\D /user:DESKTOP-M03I6P3\tony /persistent:yes
+     ```
+   - **Paths.** In Git Bash a drive mapped as `Z:` is `/z/`. Results pulled from Hali are
+     under `Z:\Results` (for example `Z:\Results\Shapeleter\UCR`).
+   - **Writable folder.** For notes in both directions, Tony may share a writable folder,
+     for example `D:\STC-sync` as `\\DESKTOP-M03I6P3\STC-sync` with Change permission for
+     his account. Map it the same way.
+
 ## Communicating with Claude
 
-The desktop and this machine stay separate. Tony hopes to pass messages through a shared
-disk. Ask him for the folder path, then keep a dated log there, for example
+The desktop and this machine stay separate. Keep a dated log in the writable shared folder,
 `codex-notes.md`: what was set up, what you start on Iridis (experiment names, commits,
 results folders), and results ready to copy. Claude writes `claude-notes.md` in the same
 folder. Code still moves through GitHub, branch `ajb/stc`: pull it on this machine, and

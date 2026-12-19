@@ -2,7 +2,7 @@
 
 Prepared 19 Dec 2026 by Claude (Tony's desktop). Tony will also run STC work on Iridis
 from another machine, with Codex. Claude keeps running Hali from the desktop. If this
-machine cannot reach Iridis yet, start with `CODEX_IRIDIS_SETUP.md`. Then read this,
+machine cannot reach Iridis or hydra yet, start with `CODEX_IRIDIS_SETUP.md`. Then read this,
 then `STRIDE.md`, `MULTICHANNEL.md` and `BANDIT_SAMPLING.md`. `STC_HANDOVER.md` (17 Dec)
 is the earlier Codex to Claude handover and still holds useful history.
 `UNIVERSE_HANDOVER.md` at the repository root explains the Slurm runner and the clusters.
@@ -193,11 +193,13 @@ partition.
 7. **Record it** in `codex-notes.md` on the shared disk: experiment name, both commits,
    results folder and progress.
 
-## Direct access to Iridis
+## Access from this machine
 
-Setting up SSH from this machine is a separate walkthrough: `CODEX_IRIDIS_SETUP.md`.
-This machine uses Iridis only. Hali stays with the desktop. Messages between the two
-machines go through a shared folder Tony chooses (see the end of that file).
+Setting up SSH to Iridis and hydra, and mapping the desktop's shared D drive, is a separate
+walkthrough: `CODEX_IRIDIS_SETUP.md` (with `ssh_setup.sh`). This machine runs experiments
+on Iridis. It can reach hydra, but nothing runs there until Tony says what hydra is for.
+Hali stays with the desktop. Messages between the two machines go through a shared folder
+(see the end of that file).
 
 ## Analysis
 
