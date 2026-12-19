@@ -7,12 +7,12 @@ from scipy.signal import hilbert as _analytic
 
 from ._batch_shapelet_transform import (
     BatchShapeletTransform,
+    _channel_template,
     _dilate,
     _draw_candidates,
-    _template,
+    _draw_channel_sets,
 )
 from .occurrence import dictionary_digest
-from ._shapelet_distance import _channel
 from .pooling import (
     PoolingTransform,
     _calibration,
@@ -73,6 +73,9 @@ class _Reserve(_PoolState):
         self.ppv_won = np.empty(self.draws, dtype=bool)
         self.variable = np.empty(capacity, dtype=bool)
         self.eligible = np.empty(self.draws, dtype=bool)
+        # Sized by the first scored batch, which knows the set width.
+        self.channel_sets = None
+        self.set_sizes = np.ones(self.draws, dtype=np.int64)
         if self.credit is not None:
             self.credited = np.zeros(self.draws, dtype=np.int64)
 
@@ -82,6 +85,8 @@ class _Reserve(_PoolState):
         offsets,
         channels,
         candidates,
+        channel_sets,
+        set_sizes,
         slots,
         y,
         counts,
@@ -96,6 +101,8 @@ class _Reserve(_PoolState):
             offsets,
             channels,
             candidates,
+            channel_sets,
+            set_sizes,
             slots,
             y,
             counts,
@@ -106,6 +113,12 @@ class _Reserve(_PoolState):
             flags,
         )
         ids = self.ids[slots]
+        if self.channel_sets is None:
+            self.channel_sets = np.zeros(
+                (self.draws, channel_sets.shape[1]), dtype=np.int64
+            )
+        self.channel_sets[ids] = channel_sets[slots]
+        self.set_sizes[ids] = set_sizes[slots]
         self.candidates[ids] = candidates[slots]
         self.scores[ids] = scores[slots]
         self.strides[ids] = strides[slots]
@@ -153,12 +166,33 @@ def _additional(model, y, missing, rng, values, offsets, design=BASE):
         slots,
         bank.strides,
     )
+    # A stream keyed on the bank seed leaves rng, and so every later bank,
+    # unchanged when multi-channel candidates are switched on.
+    width = model._set_width
+    channel_sets = np.empty((n, width), dtype=np.int64)
+    set_sizes = np.ones(n, dtype=np.int64)
+    _draw_channel_sets(
+        bank.candidates,
+        slots,
+        (
+            np.random.default_rng([seed, 8]).random((n, width))
+            if width > 1
+            else np.zeros((n, 1))
+        ),
+        model.proba_multichannel if width > 1 else 0.0,
+        width,
+        model._set_block,
+        channel_sets,
+        set_sizes,
+    )
     bank.record(0, slots, flags)
     bank.score(
         values,
         offsets,
         model.n_channels_,
         bank.candidates,
+        channel_sets,
+        set_sizes,
         slots,
         y,
         model._class_counts,
@@ -186,6 +220,8 @@ class ClassFloorTransform(PoolingTransform):
         hilbert=False,
         diff=False,
         alpha=None,
+        shapelet_channels=1,
+        proba_multichannel=0.0,
     ):
         self.hilbert = hilbert
         self.diff = diff
@@ -198,6 +234,8 @@ class ClassFloorTransform(PoolingTransform):
             points=points,
             n_shapelet_samples=n_shapelet_samples,
             random_state=random_state,
+            shapelet_channels=shapelet_channels,
+            proba_multichannel=proba_multichannel,
         )
 
     def _transform(self, X, y=None):
@@ -205,8 +243,10 @@ class ClassFloorTransform(PoolingTransform):
 
     def _fit_shapelets(self, X, y, cache_distance_vectors):
         # Candidates draw a channel uniformly, so the proposals split evenly
-        # across the raw series and each added representation.
+        # across the raw series and each added representation. A
+        # multi-channel shapelet takes its channels from one representation.
         X = add_representations(X, self.diff, self.hilbert)
+        self._channel_block = X[0].shape[0] // (1 + self.diff + self.hilbert)
         bank = _Reserve(self.design, self.n_shapelet_samples, self.random_state)
         maxima = BatchShapeletTransform._fit_shapelets(
             self, X, y, cache_distance_vectors, pool=bank
@@ -221,8 +261,13 @@ class ClassFloorTransform(PoolingTransform):
             original_thresholds_sha256=meta["thresholds_sha256"],
         )
         seen = {
-            (s[3], stride, norm, s[-1].tobytes())
-            for s, stride, norm in zip(self.shapelets, self.dilations_, self.normalise_)
+            (dims, stride, norm, s[-1].tobytes())
+            for s, dims, stride, norm in zip(
+                self.shapelets,
+                self.shapelet_channels_,
+                self.dilations_,
+                self.normalise_,
+            )
         }
         additions = []
 
@@ -244,10 +289,10 @@ class ClassFloorTransform(PoolingTransform):
             alpha_size = self.points - int(max(1, (1 - self.alpha) * self.points))
         rejected = [0]
 
-        def similar(case, channel, stride, norm, pos):
+        def similar(case, dims, stride, norm, pos):
             if alpha_size <= 0:
                 return False
-            for other in accepted.get((case, channel, stride, norm), ()):
+            for other in accepted.get((case, dims, stride, norm), ()):
                 gap = abs(pos - other)
                 if gap % stride == 0 and gap // stride < alpha_size:
                     return True
@@ -270,17 +315,23 @@ class ClassFloorTransform(PoolingTransform):
                 if not (reserve.eligible[j] if self.random_fill else score > 0):
                     continue
                 stride, norm = reserve.strides[j], reserve.normalised[j]
-                if similar(case, channel, int(stride), bool(norm), pos):
+                dims = reserve.channel_sets[j, : reserve.set_sizes[j]]
+                key_dims = tuple(int(c) for c in dims)
+                if similar(case, key_dims, int(stride), bool(norm), pos):
                     rejected[0] += 1
                     continue
-                template, order = _template(
-                    _channel(values, offsets, self.n_channels_, case, channel),
+                template, order = _channel_template(
+                    values,
+                    offsets,
+                    self.n_channels_,
+                    case,
+                    dims,
                     pos,
                     length,
                     stride,
                     norm,
                 )
-                key = (channel, stride, norm, template.tobytes())
+                key = (key_dims, stride, norm, template.tobytes())
                 if key in seen:
                     # The batch selection counted duplicates against the quota
                     # before removing them. Stage one replays that exactly.
@@ -288,12 +339,13 @@ class ClassFloorTransform(PoolingTransform):
                         counts[label] += 1
                     continue
                 seen.add(key)
-                accepted.setdefault((case, channel, int(stride), bool(norm)), []).append(
+                accepted.setdefault((case, key_dims, int(stride), bool(norm)), []).append(
                     pos
                 )
                 self.shapelets.append(
                     (score, length, pos, channel, case, label, -1, template)
                 )
+                self.shapelet_channels_.append(key_dims)
                 self._sorted_indices.append(order)
                 additions.append(
                     (offset + j, stride, norm, reserve.threshold[j], reserve.ppv_won[j])
@@ -307,6 +359,7 @@ class ClassFloorTransform(PoolingTransform):
             # Rebuild the baseline from the stored ranking under the alpha
             # rule: global score order, quota per source class, then the floor.
             self.shapelets, self._sorted_indices = [], []
+            self.shapelet_channels_ = []
             self.draw_ids_ = self.draw_ids_[:0]
             self.dilations_ = self.dilations_[:0]
             self.normalise_ = self.normalise_[:0]
@@ -417,6 +470,19 @@ class ClassFloorTransform(PoolingTransform):
                         labels[on_h], minlength=self.n_classes_
                     ).tolist(),
                 )
+        if self._set_width > 1:
+            sizes = np.array([len(c) for c in self.shapelet_channels_], dtype=np.int64)
+            labels = np.array([s[5] for s in self.shapelets], dtype=np.int64)
+            meta.update(
+                shapelet_channels=self.shapelet_channels,
+                proba_multichannel=self.proba_multichannel,
+                channel_block=self._set_block,
+                multichannel_candidates=int(np.count_nonzero(bank.set_sizes > 1)),
+                multichannel_retained=int(np.count_nonzero(sizes > 1)),
+                multichannel_per_class=np.bincount(
+                    labels[sizes > 1], minlength=self.n_classes_
+                ).tolist(),
+            )
         if bank.credit is not None:
             meta.update(
                 credit_stats(
@@ -432,7 +498,8 @@ class ClassFloorTransform(PoolingTransform):
                 values,
                 offsets,
                 self.n_channels_,
-                self._transform_channels[start:],
+                self._transform_set_bounds[start:],
+                self._transform_set_channels,
                 self._transform_values,
                 self._transform_offsets[start:],
                 self.dilations_[start:],

@@ -72,6 +72,18 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         windows. "best_ig" scores both versions on the same training cases
         and enters only the higher IG version into selection. Ties favour
         normalisation. The sample budget counts distinct draws, not scores.
+    shapelet_channels : int, default=1
+        Channels in a multi-channel shapelet. A multi-channel candidate keeps
+        its uniformly drawn anchor channel and adds ``shapelet_channels - 1``
+        others, drawn without replacement from the anchor's channel block
+        (all channels unless a subclass sets ``_channel_block``). Fewer are
+        used when the block is smaller. All channels share the start, length,
+        dilation and normalisation flag; each is z-normalised separately and
+        the response at a start is the sum of the per-channel responses.
+        Supported only by the dot-product pooling designs.
+    proba_multichannel : float, default=0.0
+        Probability that a candidate is multi-channel. The draws come from a
+        separate stream, so single-channel candidates are unchanged.
     time_limit_in_minutes : float, default=0
         Positive values replace the sample budget with a time contract checked
         between batches. The first batch may include compilation time.
@@ -89,6 +101,12 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
     shapelets : list of tuple
         Retained (quality, length, position, channel, case, class, -1, values)
         records in output column order. Class indices refer to classes_.
+        For a multi-channel shapelet, channel is the anchor channel and values
+        holds one template per channel of ``shapelet_channels_``, channel-major
+        (``values.reshape(n_channels, length)``).
+    shapelet_channels_ : list of tuple of int
+        The channels of each retained shapelet in ascending order, aligned
+        with ``shapelets``. Single-channel shapelets have one entry.
     classes_ : np.ndarray
         Training labels in encoded order.
     n_shapelet_samples_ : int
@@ -137,7 +155,11 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         execution_batch_size: int | None = None,
         use_dilation: bool = False,
         proba_normalisation: float | str = 1.0,
+        shapelet_channels: int = 1,
+        proba_multichannel: float = 0.0,
     ):
+        self.shapelet_channels = shapelet_channels
+        self.proba_multichannel = proba_multichannel
         self.proba_normalisation = proba_normalisation
         self.use_dilation = use_dilation
         self.execution_batch_size = execution_batch_size
@@ -170,6 +192,16 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
             isinstance(size, bool) or not isinstance(size, Integral) or size < 1
         ):
             raise ValueError("execution_batch_size must be a positive integer or None")
+        c = self.shapelet_channels
+        if isinstance(c, bool) or not isinstance(c, Integral) or c < 1:
+            raise ValueError("shapelet_channels must be a positive integer")
+        p = self.proba_multichannel
+        if isinstance(p, bool) or not isinstance(p, Real) or not 0 <= p <= 1:
+            raise ValueError("proba_multichannel must be between 0 and 1")
+
+    def _multichannel(self):
+        """Whether any candidate can span more than one channel."""
+        return self.shapelet_channels > 1 and self.proba_multichannel > 0
 
     def _fit_shapelets(self, X, y, cache_distance_vectors, *, pool=None):
         random = self.quality_measure == "random"
@@ -180,12 +212,29 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         if random and self.exclude_source:
             raise ValueError("exclude_source applies only to supervised scores")
         y = self._set_fit_attributes(X, y)
+        multi = self._multichannel()
+        block = getattr(self, "_channel_block", None) or self.n_channels_
+        if self.n_channels_ % block:
+            raise ValueError("The channel block must divide the number of channels")
+        if multi and (pool is None or pool.distance or pool.rule != "single"):
+            raise ValueError(
+                "Multi-channel shapelets need a dot-product pooling design with "
+                "the single-reference PPV rule"
+            )
+        if multi and self.remove_self_similar:
+            raise ValueError("Multi-channel shapelets do not support overlap removal")
+        # Channels per multi-channel candidate. A block of one leaves every
+        # candidate single-channel, so the draws are skipped.
+        set_width = min(self.shapelet_channels, block) if multi else 1
+        multi = set_width > 1
+        # Subclasses that draw more candidates after the batches reuse these.
+        self._set_width, self._set_block = set_width, block
         values, offsets = self._pack_collection(X)
         rng = check_random_state(self.random_state)
         shortest = min(case.shape[1] for case in X)
         adaptive = self.proba_normalisation == "best_ig"
         mixed = not adaptive and self.proba_normalisation < 1
-        if self.use_dilation or mixed:
+        if self.use_dilation or mixed or multi:
             # A separate stream preserves the exact source, channel, point
             # count and relative start draws of the contiguous baseline.
             if isinstance(self.random_state, Integral):
@@ -195,6 +244,7 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
                 entropy = [*state[1], state[2]]
             stride_rng = np.random.default_rng([*entropy, 1])
             norm_rng = np.random.default_rng([*entropy, 2])
+            channel_rng = np.random.default_rng([*entropy, 8])
         measure = _RANDOM if random else QUALITY_MEASURES[self.quality_measure]
         # Do not consume any of the three draws that define each candidate.
         if random:
@@ -215,6 +265,9 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         # retained training vectors need neither copying nor renumbering.
         slots = np.arange(capacity, dtype=np.int64)
         candidates = np.empty((capacity, 4), dtype=np.int64)
+        # Ascending channels of each slot's candidate, the first set_sizes used.
+        channel_sets = np.empty((capacity, set_width), dtype=np.int64)
+        set_sizes = np.ones(capacity, dtype=np.int64)
         strides = np.ones(capacity, dtype=np.int64)
         normalise = np.ones(capacity, dtype=np.bool_)
         ties = np.zeros(capacity, dtype=np.bool_) if adaptive else None
@@ -222,6 +275,7 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         self.n_normalisation_ties_ = 0
         self.n_raw_candidates_ = 0
         self.n_dilated_candidates_ = 0
+        self.n_multichannel_candidates_ = 0
         scores = np.empty(capacity)
         cache_rows = capacity if cache_distance_vectors and not random else 0
         cache = np.empty((cache_rows, len(y)))
@@ -247,6 +301,12 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
                     )
                 elif adaptive:
                     normalise[new_slots] = True  # Reused slots start normalised.
+                # Column 0 decides multi-channel, the rest pick the partners.
+                channel_draws = (
+                    channel_rng.random((size, set_width))
+                    if multi
+                    else np.zeros((size, 1))
+                )
                 kept = _evaluate_batch(
                     values,
                     offsets,
@@ -272,12 +332,24 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
                     shortest,
                     self.use_dilation,
                     pool,
+                    channel_sets,
+                    set_sizes,
+                    channel_draws,
+                    self.proba_multichannel if multi else 0.0,
+                    block,
                     normalise,
                     ties,
                 )
                 proposals.update(
                     np.column_stack((candidates[new_slots], strides[new_slots]))
                 )
+                if multi:
+                    # Single-channel fits keep their historical digest.
+                    proposals.update(set_sizes[new_slots])
+                    proposals.update(channel_sets[new_slots])
+                    self.n_multichannel_candidates_ += int(
+                        np.count_nonzero(set_sizes[new_slots] > 1)
+                    )
                 if adaptive:
                     self.n_normalisation_ties_ += int(np.count_nonzero(ties[new_slots]))
                 if adaptive or mixed:
@@ -301,19 +373,30 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         # Extract the survivors from the same packed float64 data used in fit.
         selected = slots[:kept]
         templates = _finalise(
-            values, offsets, self.n_channels_, candidates, selected, strides, normalise
+            values,
+            offsets,
+            self.n_channels_,
+            candidates,
+            channel_sets,
+            set_sizes,
+            selected,
+            strides,
+            normalise,
         )
         self.shapelets = []
+        self.shapelet_channels_ = []
         self._sorted_indices = []
         columns = []
         seen = set()
         credit = None if pool is None else getattr(pool, "credit", None)
         for slot, (template, order) in zip(selected, templates):
             case, length, position, channel = map(int, candidates[slot])
-            key = (channel, strides[slot], normalise[slot], template.tobytes())
+            dims = tuple(int(c) for c in channel_sets[slot, : set_sizes[slot]])
+            key = (dims, strides[slot], normalise[slot], template.tobytes())
             if key in seen:
                 continue
             seen.add(key)
+            self.shapelet_channels_.append(dims)
             self.shapelets.append(
                 (
                     scores[slot],
@@ -350,6 +433,8 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
     def _transform(self, X, y=None):
         if not self.shapelets:
             return np.empty((len(X), 0))
+        if np.any(np.diff(self._transform_set_bounds) > 1):
+            raise ValueError("Distance matching supports single-channel shapelets only")
         values, offsets = self._pack_collection(X)
         width = len(self.shapelets)
         dilated = self.dilations_ > 1
@@ -403,15 +488,105 @@ def _template(series, position, length, stride=1, normalise=True):
 
 
 @njit(cache=True)
-def _finalise(values, offsets, n_channels, candidates, selected, strides, normalise):
+def _channel_template(
+    values, offsets, n_channels, case, dims, position, length, stride, normalise
+):
+    """Concatenate one template per channel in ``dims``, each normalised alone.
+
+    Tap orders index within each channel's block. A single channel returns
+    exactly the ``_template`` arrays.
+    """
+    if len(dims) == 1:
+        return _template(
+            _channel(values, offsets, n_channels, case, dims[0]),
+            position,
+            length,
+            stride,
+            normalise,
+        )
+    template = np.empty(len(dims) * length)
+    order = np.empty(len(dims) * length, dtype=np.int32)
+    for c in range(len(dims)):
+        t, o = _template(
+            _channel(values, offsets, n_channels, case, dims[c]),
+            position,
+            length,
+            stride,
+            normalise,
+        )
+        template[c * length : (c + 1) * length] = t
+        order[c * length : (c + 1) * length] = o
+    return template, order
+
+
+@njit(cache=True)
+def _finalise(
+    values,
+    offsets,
+    n_channels,
+    candidates,
+    channel_sets,
+    set_sizes,
+    selected,
+    strides,
+    normalise,
+):
     templates = []
     for slot in selected:
-        case, length, position, channel = candidates[slot]
-        series = _channel(values, offsets, n_channels, case, channel)
+        case, length, position, _ = candidates[slot]
         templates.append(
-            _template(series, position, length, strides[slot], normalise[slot])
+            _channel_template(
+                values,
+                offsets,
+                n_channels,
+                case,
+                channel_sets[slot, : set_sizes[slot]],
+                position,
+                length,
+                strides[slot],
+                normalise[slot],
+            )
         )
     return templates
+
+
+@njit(cache=True)
+def _draw_channel_sets(
+    candidates, ids, draws, proba, width, block, channel_sets, set_sizes
+):
+    """Give each candidate its anchor and, if multi-channel, its partners.
+
+    ``draws[i, 0] < proba`` makes candidate ``i`` multi-channel, with
+    ``width - 1`` partners from the anchor's block of ``block`` channels,
+    picked without replacement by a partial Fisher-Yates shuffle driven by
+    ``draws[i, 1:]``. Sets are stored in ascending order.
+    """
+    pool = np.empty(max(block - 1, 1), dtype=np.int64)
+    for i, slot in enumerate(ids):
+        anchor = candidates[slot, 3]
+        channel_sets[slot, 0] = anchor
+        set_sizes[slot] = 1
+        if width < 2 or not draws[i, 0] < proba:
+            continue
+        first = (anchor // block) * block
+        n = 0
+        for c in range(first, first + block):
+            if c != anchor:
+                pool[n] = c
+                n += 1
+        for j in range(width - 1):
+            pick = j + int(draws[i, j + 1] * (n - j))
+            pool[j], pool[pick] = pool[pick], pool[j]
+            channel_sets[slot, j + 1] = pool[j]
+        # Insertion sort keeps the stored order canonical.
+        for j in range(1, width):
+            value = channel_sets[slot, j]
+            k = j - 1
+            while k >= 0 and channel_sets[slot, k] > value:
+                channel_sets[slot, k + 1] = channel_sets[slot, k]
+                k -= 1
+            channel_sets[slot, k + 1] = value
+        set_sizes[slot] = width
 
 
 @njit(cache=True)
@@ -596,10 +771,18 @@ def _evaluate_batch(
     shortest,
     use_dilation,
     pool,
+    channel_sets,
+    set_sizes,
+    channel_draws,
+    proba_multichannel,
+    block,
     normalise,
     ties,
 ):
-    """Keep one stable selection boundary regardless of execution batch size."""
+    """Keep one stable selection boundary regardless of execution batch size.
+
+    ``normalise`` and ``ties`` stay the last two arguments, which tests rely on.
+    """
     ids = slots[kept : kept + len(draws)]
     _draw_candidates(
         offsets,
@@ -614,6 +797,16 @@ def _evaluate_batch(
     )
     if use_dilation:
         _dilate(offsets, n_channels, shortest, draws, candidates, ids, strides)
+    _draw_channel_sets(
+        candidates,
+        ids,
+        channel_draws,
+        proba_multichannel,
+        channel_sets.shape[1],
+        block,
+        channel_sets,
+        set_sizes,
+    )
     if pool is not None:
         pool.record(first, ids, normalise)
     if pool is not None and not pool.distance:
@@ -622,6 +815,8 @@ def _evaluate_batch(
             offsets,
             n_channels,
             candidates,
+            channel_sets,
+            set_sizes,
             ids,
             y,
             counts,

@@ -162,9 +162,15 @@ def evaluate(
             **{f"checkpoint_{k}": v for k, v in CHECKPOINT_CONFIG.items()},
         )
     three = name in CHECKPOINT_THREE_ARMS
+    channel_options = {}
     if three:
         config = CHECKPOINT_THREE_ARMS[name]
         use_hilbert, use_diff, alpha = config["hilbert"], config["diff"], config["alpha"]
+        channel_options = {
+            k: config[k]
+            for k in ("shapelet_channels", "proba_multichannel")
+            if k in config
+        }
         options.update(
             checkpoint=name, **{f"checkpoint_{k}": v for k, v in config.items()}
         )
@@ -258,6 +264,7 @@ def evaluate(
             hilbert=use_hilbert,
             diff=use_diff,
             alpha=alpha,
+            **channel_options,
         )
     elif pooling:
         from tsml_eval._wip.shapelet_transform.pooling import PoolingTransform

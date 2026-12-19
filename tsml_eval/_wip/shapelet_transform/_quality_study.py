@@ -211,11 +211,33 @@ SIMPLE_HEAD_ARMS = ("STC-C1-SimpleRotF", "STC-C1-SimpleRotF-Class")
 # differences in place of Hilbert, or both. Each task also writes the vote with
 # the class-subset forest (-Class) and the ridge alone (-PreVal), all with
 # train files: the forest's out-of-bag and the ridge's leave-one-out estimates.
+# The MC3 arms add multi-channel shapelets on three random channels of one
+# representation (raw or Hilbert): every candidate, or half of them.
 CHECKPOINT_THREE = "STC-C3"
-CHECKPOINT_THREE_ARMS = {
-    CHECKPOINT_THREE: {"hilbert": True, "diff": False, "alpha": None},
+CHECKPOINT_THREE_DIFF_ARMS = {
     CHECKPOINT_THREE + "-Diff": {"hilbert": False, "diff": True, "alpha": None},
     CHECKPOINT_THREE + "-Diff-Hilbert": {"hilbert": True, "diff": True, "alpha": None},
+}
+CHECKPOINT_THREE_MULTICHANNEL_ARMS = {
+    CHECKPOINT_THREE + "-MC3": {
+        "hilbert": True,
+        "diff": False,
+        "alpha": None,
+        "shapelet_channels": 3,
+        "proba_multichannel": 1.0,
+    },
+    CHECKPOINT_THREE + "-MC3-Half": {
+        "hilbert": True,
+        "diff": False,
+        "alpha": None,
+        "shapelet_channels": 3,
+        "proba_multichannel": 0.5,
+    },
+}
+CHECKPOINT_THREE_ARMS = {
+    CHECKPOINT_THREE: {"hilbert": True, "diff": False, "alpha": None},
+    **CHECKPOINT_THREE_DIFF_ARMS,
+    **CHECKPOINT_THREE_MULTICHANNEL_ARMS,
 }
 CHECKPOINT_THREE_HEAD = "STC-C1-SimpleRotF-PreVal"
 CHECKPOINT_THREE_EXTRA = {

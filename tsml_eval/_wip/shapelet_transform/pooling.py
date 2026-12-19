@@ -6,7 +6,7 @@ import numpy as np
 from aeon.utils.numba.general import AEON_NUMBA_STD_THRESHOLD
 from numba import njit
 
-from ._batch_shapelet_transform import BatchShapeletTransform, _template
+from ._batch_shapelet_transform import BatchShapeletTransform, _channel_template
 from ._fixed_shapelet_transform import _window_moments
 from ._quality_study import (
     CALIB_DESIGNS,
@@ -59,6 +59,48 @@ def _pool(x, t, stride, norm, corrected, cutoff):
     hits = 0
     for start in range(n):
         value = _response(x, start, t, stride, norm, corrected)
+        best = max(best, value)
+        hits += value > cutoff
+    return best, hits / n
+
+
+@njit(cache=True)
+def _set_responses(values, base, size, dims, t, stride, norm, corrected, out):
+    """Write the summed response at every start into out and return the count.
+
+    The case starts at ``base`` in the channel-major buffer and each channel
+    holds ``size`` values. ``t`` holds one template per channel in ``dims``.
+    Each channel's windows are normalised on their own. The channel loop sits
+    outside the start loop, so each pass reads one contiguous channel, and a
+    single channel reproduces ``_pool`` and ``_cutoff`` exactly.
+    """
+    k = len(t) // len(dims)
+    n = size - (k - 1) * stride
+    if n <= 0:
+        raise ValueError("Query shorter than the dilated shapelet span")
+    for start in range(n):
+        out[start] = 0.0
+    for c in range(len(dims)):
+        lo = base + dims[c] * size
+        x = values[lo : lo + size]
+        tc = t[c * k : (c + 1) * k]
+        for start in range(n):
+            out[start] += _response(x, start, tc, stride, norm, corrected)
+    return n
+
+
+@njit(cache=True)
+def _set_pool(values, base, size, dims, t, stride, norm, corrected, cutoff, out):
+    """Both pooled features of a (multi-channel) template, as ``_pool``."""
+    if len(dims) == 1:
+        # The fused loop skips the buffer pass, a few percent faster.
+        lo = base + dims[0] * size
+        return _pool(values[lo : lo + size], t, stride, norm, corrected, cutoff)
+    n = _set_responses(values, base, size, dims, t, stride, norm, corrected, out)
+    best = -np.inf
+    hits = 0
+    for start in range(n):
+        value = out[start]
         best = max(best, value)
         hits += value > cutoff
     return best, hits / n
@@ -133,6 +175,8 @@ def _score(
     offsets,
     channels,
     candidates,
+    channel_sets,
+    set_sizes,
     ids,
     y,
     counts,
@@ -158,27 +202,55 @@ def _score(
 ):
     maxima = np.empty(len(y))
     ppv = np.empty(len(y))
+    # One response buffer, reused by every case and candidate.
+    scratch = np.empty(np.max(np.diff(offsets)) // channels)
     for i, slot in enumerate(ids):
         case, length, pos, ch = candidates[slot]
         stride = strides[slot]
         norm = flags[slot]
-        t, _ = _template(
-            _channel(values, offsets, channels, case, ch), pos, length, stride, norm
+        dims = channel_sets[slot, : set_sizes[slot]]
+        t, _ = _channel_template(
+            values, offsets, channels, case, dims, pos, length, stride, norm
         )
+        # The global and energy PPV rules exist for single channels only. The
+        # transform refuses multi-channel candidates under those rules.
         if global_raw and not norm:
             cutoff = _global_raw(
                 values, offsets, channels, ch, t, stride, fractions[i], maxima, ppv
             )
-        else:
-            energy = energy_raw and not norm
+        elif energy_raw and not norm:
             ref = _channel(values, offsets, channels, refs[i], ch)
-            cutoff = _cutoff(ref, t, stride, norm, corrected or energy, fractions[i])
+            cutoff = _cutoff(ref, t, stride, norm, True, fractions[i])
             for r in range(len(y)):
                 x = _channel(values, offsets, channels, r, ch)
-                if energy:
-                    maxima[r], ppv[r] = _energy_pool(x, t, stride, cutoff)
-                else:
-                    maxima[r], ppv[r] = _pool(x, t, stride, norm, corrected, cutoff)
+                maxima[r], ppv[r] = _energy_pool(x, t, stride, cutoff)
+        else:
+            ref = refs[i]
+            n = _set_responses(
+                values,
+                offsets[ref],
+                (offsets[ref + 1] - offsets[ref]) // channels,
+                dims,
+                t,
+                stride,
+                norm,
+                corrected,
+                scratch,
+            )
+            cutoff = _upper_cutoff(scratch[:n], fractions[i])
+            for r in range(len(y)):
+                maxima[r], ppv[r] = _set_pool(
+                    values,
+                    offsets[r],
+                    (offsets[r + 1] - offsets[r]) // channels,
+                    dims,
+                    t,
+                    stride,
+                    norm,
+                    corrected,
+                    cutoff,
+                    scratch,
+                )
         cutoffs[slot] = cutoff
         if variable is not None:
             variable[slot] = maxima.max() > maxima.min() or ppv.max() > ppv.min()
@@ -216,7 +288,8 @@ def _predict(
     values,
     offsets,
     channels,
-    dims,
+    set_bounds,
+    set_channels,
     templates,
     bounds,
     strides,
@@ -225,19 +298,38 @@ def _predict(
     cutoffs,
     energy_raw=False,
 ):
-    width = len(dims)
+    """MAX then PPV columns for every template, in dictionary order.
+
+    Template ``j`` spans ``templates[bounds[j]:bounds[j + 1]]`` and its
+    channels are ``set_channels[set_bounds[j]:set_bounds[j + 1]]``. Both
+    bounds arrays may be slices that start above zero.
+    """
+    width = len(set_bounds) - 1
     out = np.empty((len(offsets) - 1, 2 * width))
+    scratch = np.empty(np.max(np.diff(offsets)) // channels)
     for r in range(len(out)):
+        base = offsets[r]
+        size = (offsets[r + 1] - base) // channels
         for j in range(width):
             t = templates[bounds[j] : bounds[j + 1]]
-            x = _channel(values, offsets, channels, r, dims[j])
+            dims = set_channels[set_bounds[j] : set_bounds[j + 1]]
             if energy_raw and not flags[j]:
+                x = _channel(values, offsets, channels, r, dims[0])
                 out[r, j], out[r, width + j] = _energy_pool(
                     x, t, strides[j], cutoffs[j]
                 )
             else:
-                out[r, j], out[r, width + j] = _pool(
-                    x, t, strides[j], flags[j], corrected, cutoffs[j]
+                out[r, j], out[r, width + j] = _set_pool(
+                    values,
+                    base,
+                    size,
+                    dims,
+                    t,
+                    strides[j],
+                    flags[j],
+                    corrected,
+                    cutoffs[j],
+                    scratch,
                 )
     return out
 
@@ -325,6 +417,8 @@ class _PoolState:
         offsets,
         channels,
         candidates,
+        channel_sets,
+        set_sizes,
         slots,
         y,
         counts,
@@ -340,6 +434,8 @@ class _PoolState:
             offsets,
             channels,
             candidates,
+            channel_sets,
+            set_sizes,
             slots,
             y,
             counts,
@@ -430,6 +526,8 @@ class PoolingTransform(BatchShapeletTransform):
         n_shapelet_samples=10000,
         max_shapelets=None,
         random_state=0,
+        shapelet_channels=1,
+        proba_multichannel=0.0,
     ):
         self.design = design
         self.points = points
@@ -444,6 +542,8 @@ class PoolingTransform(BatchShapeletTransform):
             use_dilation=True,
             proba_normalisation=0.8,
             random_state=random_state,
+            shapelet_channels=shapelet_channels,
+            proba_multichannel=proba_multichannel,
         )
 
     def _fit_shapelets(self, X, y, cache_distance_vectors):
@@ -468,7 +568,8 @@ class PoolingTransform(BatchShapeletTransform):
             values,
             offsets,
             self.n_channels_,
-            self._transform_channels,
+            self._transform_set_bounds,
+            self._transform_set_channels,
             self._transform_values,
             self._transform_offsets,
             self.dilations_,

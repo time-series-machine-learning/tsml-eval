@@ -34,6 +34,8 @@ def match_columns(model, target):
     # slicing columns would hide the actual change in prediction time.
     subset = copy(model)
     subset.shapelets = [model.shapelets[i] for i in keep]
+    if getattr(model, "shapelet_channels_", None) is not None:
+        subset.shapelet_channels_ = [model.shapelet_channels_[i] for i in keep]
     subset.dilations_ = model.dilations_[keep]
     subset._sorted_indices = [model._sorted_indices[i] for i in keep]
     subset._build_transform_inputs()

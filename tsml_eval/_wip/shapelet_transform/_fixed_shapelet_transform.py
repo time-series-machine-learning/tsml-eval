@@ -716,10 +716,25 @@ class FixedRandomShapeletTransform(BaseCollectionTransformer):
         self._transform_channels = np.array(
             [s[_CHANNEL] for s in self.shapelets], dtype=np.int32
         )
-        # A shapelet's values and its sorted indices share the same length, so
-        # one offsets array is used to index into both flat buffers.
+        # Channel sets in CSR form: shapelet n uses the channels
+        # set_channels[set_bounds[n]:set_bounds[n + 1]]. Transforms without
+        # multi-channel shapelets use each record's channel alone.
+        sets = getattr(self, "shapelet_channels_", None)
+        if sets is None:
+            sets = [(s[_CHANNEL],) for s in self.shapelets]
+        if len(sets) != len(self.shapelets):
+            raise ValueError("shapelet_channels_ is out of step with shapelets")
+        self._transform_set_bounds = np.zeros(len(sets) + 1, dtype=np.int64)
+        self._transform_set_bounds[1:] = np.cumsum([len(c) for c in sets])
+        self._transform_set_channels = np.array(
+            [c for dims in sets for c in dims], dtype=np.int64
+        )
+        # A shapelet's values and its sorted indices share the same length
+        # (channels times points), so one offsets array indexes both buffers.
         self._transform_offsets = np.zeros(len(self.shapelets) + 1, dtype=np.int64)
-        self._transform_offsets[1:] = np.cumsum(self._transform_lengths)
+        self._transform_offsets[1:] = np.cumsum(
+            [len(s[_VALUES]) for s in self.shapelets], dtype=np.int64
+        )
         if len(self.shapelets) == 0:
             self._transform_values = np.empty(0, dtype=np.float64)
             self._transform_sorted_indices = np.empty(0, dtype=np.int32)

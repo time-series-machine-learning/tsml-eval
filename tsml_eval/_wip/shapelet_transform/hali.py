@@ -166,7 +166,7 @@ def paired_module(experiment):
                 ALPHA_ARMS,
                 CHECKPOINT_ARMS,
                 CHECKPOINT_THREE,
-                CHECKPOINT_THREE_ARMS,
+                CHECKPOINT_THREE_DIFF_ARMS,
                 CHECKPOINT_TWO,
                 CLASS_FLOOR,
                 CREDIT_FLOOR,
@@ -183,7 +183,7 @@ def paired_module(experiment):
                 ALPHA_ARMS,
                 CHECKPOINT_ARMS,
                 CHECKPOINT_THREE,
-                CHECKPOINT_THREE_ARMS,
+                CHECKPOINT_THREE_DIFF_ARMS,
                 CHECKPOINT_TWO,
                 CLASS_FLOOR,
                 CREDIT_FLOOR,
@@ -202,7 +202,7 @@ def paired_module(experiment):
         elif c3:
             expected = {CHECKPOINT_THREE}
         elif c3_diff:
-            expected = set(CHECKPOINT_THREE_ARMS) - {CHECKPOINT_THREE}
+            expected = set(CHECKPOINT_THREE_DIFF_ARMS)
         elif alphas:
             expected = set(ALPHA_ARMS)
         elif diffs:

@@ -114,4 +114,9 @@ def dictionary_digest(model):
         model.normalise_,
     ):
         digest.update(array.tobytes())
+    sets = getattr(model, "shapelet_channels_", None) or ()
+    if any(len(dims) > 1 for dims in sets):
+        # Single-channel dictionaries keep their historical digest.
+        digest.update(model._transform_set_bounds.tobytes())
+        digest.update(model._transform_set_channels.tobytes())
     return digest.hexdigest()
