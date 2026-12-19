@@ -2,7 +2,7 @@
 
 Reads the desktop result layout (D:/Results/STC pulled from Hali, references in
 D:/Results/Universe/UCR and D:/Results/Multiverse). Usage: ready_report.py
-diff|stride|rotf|shapeleter. Importing it with another argument runs nothing.
+diff|stride|rotf|shapeleter|four. Importing it with another argument runs nothing.
 """
 import sys
 import warnings
@@ -204,3 +204,23 @@ if section in ("all", "shapeleter"):
     ratio = fit["Shapeleter"] / fit["STRIDE (C3)"]
     print(f"Shapeleter / STRIDE fit time: median {ratio.median():.2f}, total {fit['Shapeleter'].sum() / fit['STRIDE (C3)'].sum():.2f}")
     print(f"not in the STRIDE comparison: {sorted(set(done) - set(df.ds))}")
+
+if section in ("all", "four"):
+    # RDST, C2, C3 (STRIDE) and Shapeleter on UCR. Shapeleter from the Iridis 6 rerun
+    # (snapshot from Codex, 19 Dec); RDST from the Universe run, which has resamples 0-2.
+    shi = Path("D:/Results/Shapeleter/Iridis6-20261219/UCR/ShapeletBased/Shapeleter")
+    rh = "RotFHeads-UCR-r0-29" if (S / "RotFHeads-UCR-r0-29").exists() else "RotFHeads-UCR-r0-29-partial"
+    arms = {
+        "RDST": UNI / "ShapeletBased/RDST",
+        "C2": st(rh, "STC-C2"),
+        "C3 (STRIDE)": st("C3-UCR-r0-29", "STC-C3"),
+        "Shapeleter": shi,
+    }
+    pairs = [("C3 (STRIDE)", "RDST"), ("C3 (STRIDE)", "C2"), ("C3 (STRIDE)", "Shapeleter"),
+             ("Shapeleter", "RDST"), ("Shapeleter", "C2"), ("C2", "RDST")]
+    table(frame(arms, DS["UCR"], range(3)), "UCR resamples 0-2, all four", pairs)
+    no_rdst = {k: v for k, v in arms.items() if k != "RDST"}
+    table(frame(no_rdst, DS["UCR"], R30), "UCR every resample C3 has so far, without RDST",
+          [("C3 (STRIDE)", "C2"), ("C3 (STRIDE)", "Shapeleter"), ("Shapeleter", "C2")])
+    two = {k: arms[k] for k in ("C2", "Shapeleter")}
+    table(frame(two, DS["UCR"], R30), "UCR C2 and Shapeleter on every common resample", [("Shapeleter", "C2")])
