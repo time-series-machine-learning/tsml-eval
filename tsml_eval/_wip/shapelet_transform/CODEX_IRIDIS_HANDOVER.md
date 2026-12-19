@@ -68,15 +68,8 @@ results can be merged for analysis.
    where Shapeleter wins (UWaveGestureLibrary X/Y/Z, EOGHorizontalSignal, ShapesAll).
 4. Outstanding controls: RDST's transform with the STRIDE head (is the gain the shapelets
    or the head?), HC2.1 over more resamples.
-5. **Shapeleter on Iridis (Tony, 19 Dec).** The Hali run (`hali_shapeleter_ucr.toml`,
-   142 UCR problems, 30 resamples, no train files) was stopped with 245 of 4,260 results:
-   split 0 for 139 problems plus some of resample 1, in Hali's
-   `~/Results/Shapeleter/UCR` (copy on the desktop in `D:/Results/Shapeleter/UCR`). It
-   runs aeon `53e2da1dc` (origin/main with Shapeleter merged, PR #3890) from its own
-   checkout `~/Code/aeon-shapeleter`, so the STC runs keep aeon `276368489`. On Iridis,
-   ask Tony whether to copy the Hali results in (the runner then skips them) or rerun
-   everything there. Fit times from the two clusters are not comparable, so time
-   comparisons with STRIDE use split 0 from Hali.
+5. **Shapeleter UCR moves to Iridis** (Tony, 19 Dec). It is the first Iridis job: see
+   "Running Shapeleter on Iridis" below.
 6. EEG (Neuroverse) on Iridis, but only after the design is finished.
 7. The deep shapelet ports (`tsml_eval/_wip/deep_shapelets`) must not run on Hali; where
    they run is undecided, so ask Tony.
@@ -142,6 +135,63 @@ Multiverse copy.
 - Downloads on a cluster (pip, conda, curl) need Tony's permission. `git pull` of Tony's own
   repositories and of `~/Code/aeon` is fine. Never push from a cluster.
 - Leave EEG, Universe and other people's jobs alone.
+
+## Running Shapeleter on Iridis
+
+Shapeleter (aeon's `ShapeleterClassifier`, PR #3890, merged after aeon 1.7.0) is the
+first Iridis job: the 142 UCR problems, 30 resamples, test files only (it has no
+internal train estimate). It is a standard tsml-eval classification task, so it runs
+with `tsml_slurm.py` directly and does not need the STC adapter `hali.py`. The config
+is `iridisx_shapeleter_ucr.toml` in this folder: a CPU farm on the Iridis X amd
+partition.
+
+1. **Code.** Two worktrees, leaving `~/Code/tsml-eval` and `~/Code/aeon` on their
+   current branches (the commands are in the config's header):
+   - `~/Code/tsml-eval-shapeleter` on `ajb/stc` (`Shapeleter` is registered in
+     `tsml_eval/experiments/_get_classifier.py`);
+   - `~/Code/aeon-shapeleter` detached at `53e2da1dc`, so other runs keep their aeon.
+     The job setup checks this commit and that the checkout is clean.
+   Fetching Tony's own repositories is fine. If `ajb/stc` is already checked out in
+   another worktree, create a new local branch and set `branch` to match.
+2. **Environment.** Check that the import works in `tsml-eval`:
+   ```bash
+   PYTHONPATH=~/Code/aeon-shapeleter:~/Code/tsml-eval-shapeleter ~/.conda/envs/tsml-eval/bin/python -c "from aeon.classification.shapelet_based import ShapeleterClassifier"
+   ```
+   If a dependency is missing, ask Tony before installing anything.
+3. **Smoke test.** Run one small problem on the login node (Coffee takes about 35 s):
+   ```bash
+   cd ~/Code/tsml-eval-shapeleter
+   PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1 PYTHONPATH=~/Code/aeon-shapeleter:$PWD ~/.conda/envs/tsml-eval/bin/python tsml_eval/experiments/classification_experiments.py ~/Data/UCR /tmp/shapeleter-smoke Shapeleter ItalyPowerDemand 0
+   ```
+   Hali's resample 0 accuracies:
+
+   | Problem | Accuracy |
+   |---|---|
+   | Coffee | 1.0 |
+   | GunPoint | 1.0 |
+   | ItalyPowerDemand | 0.9659863945578231 |
+   | ECG200 | 0.91 |
+   | BeetleFly | 0.95 |
+
+   Matching values mean the environments agree. If they differ, tell Tony: then Iridis
+   and Hali Shapeleter results should not be mixed.
+4. **Hali's results.** Hali finished 245 of the 4,260 tasks: split 0 for 139 problems
+   and part of resample 1. Tony has them on his desktop (`D:/Results/Shapeleter/UCR`).
+   Ask him whether to copy them into `~/Results/Shapeleter/UCR` on Iridis before
+   `start` (the runner then skips them), which is sensible only if step 3 matched, or to
+   rerun everything on Iridis.
+5. **Launch.** Run `check`, read the printed job script (amd partition, farm mode, memory
+   tiers, the aeon setup lines), then `start`. On Iridis X the supervisor is a detached
+   login-node loop. After editing the TOML, kill the loop and `start` again. Run
+   `status` only on Iridis X.
+6. **Expected cost.** Times from Hali at split 0 on the 126 problems shared with STRIDE:
+   - fit totals 6.9 CPU-hours, median 111 s, slowest 2,608 s;
+   - fit memory up to 5 GB;
+   - the largest problems are slower still: Crop ran for over 1.5 hours on Hali.
+
+   Expect a few hundred CPU-hours for all 30 resamples.
+7. **Record it** in `codex-notes.md` on the shared disk: experiment name, both commits,
+   results folder and progress.
 
 ## Direct access to Iridis
 
