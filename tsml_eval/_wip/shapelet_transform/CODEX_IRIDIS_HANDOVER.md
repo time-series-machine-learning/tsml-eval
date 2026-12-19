@@ -44,7 +44,7 @@ any `hali_*.toml` command. State at 19 Dec 14:30 UTC:
 | C3 Diff UCR and Multiverse, split 0 | complete |
 | Multi-channel STC-C3-MC3 and -MC3-Half, Multiverse split 0 | complete, not yet analysed |
 | RotF heads (C2, SimpleRotF, SimpleRotF-Class) UCR, 30 resamples | 96% |
-| Shapeleter UCR, 30 resamples | 6% (split 0 nearly done) |
+| Shapeleter UCR, 30 resamples | stopped 19 Dec: moves to Iridis (below) |
 
 **Iridis is for new work that Tony assigns.** Do not duplicate a Hali run. Give every
 Iridis experiment its own name and results folder, and tell Tony what ran where so the
@@ -67,8 +67,17 @@ results can be merged for analysis.
    where Shapeleter wins (UWaveGestureLibrary X/Y/Z, EOGHorizontalSignal, ShapesAll).
 4. Outstanding controls: RDST's transform with the STRIDE head (is the gain the shapelets
    or the head?), HC2.1 over more resamples.
-5. EEG (Neuroverse) on Iridis, but only after the design is finished.
-6. The deep shapelet ports (`tsml_eval/_wip/deep_shapelets`) must not run on Hali; where
+5. **Shapeleter on Iridis (Tony, 19 Dec).** The Hali run (`hali_shapeleter_ucr.toml`,
+   142 UCR problems, 30 resamples, no train files) was stopped with 245 of 4,260 results:
+   split 0 for 139 problems plus some of resample 1, in Hali's
+   `~/Results/Shapeleter/UCR` (copy on the desktop in `D:/Results/Shapeleter/UCR`). It
+   runs aeon `53e2da1dc` (origin/main with Shapeleter merged, PR #3890) from its own
+   checkout `~/Code/aeon-shapeleter`, so the STC runs keep aeon `276368489`. On Iridis,
+   ask Tony whether to copy the Hali results in (the runner then skips them) or rerun
+   everything there. Fit times from the two clusters are not comparable, so time
+   comparisons with STRIDE use split 0 from Hali.
+6. EEG (Neuroverse) on Iridis, but only after the design is finished.
+7. The deep shapelet ports (`tsml_eval/_wip/deep_shapelets`) must not run on Hali; where
    they run is undecided, so ask Tony.
 
 ## Running STC studies on Iridis
