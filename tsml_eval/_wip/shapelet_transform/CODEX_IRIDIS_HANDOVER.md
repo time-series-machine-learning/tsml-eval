@@ -1,7 +1,8 @@
 # STC handover for Codex on Iridis
 
 Prepared 19 Dec 2026 by Claude (Tony's desktop). Tony will also run STC work on Iridis
-from another machine, with Codex. Claude keeps running Hali from the desktop. Read this,
+from another machine, with Codex. Claude keeps running Hali from the desktop. If this
+machine cannot reach Iridis yet, start with `CODEX_IRIDIS_SETUP.md`. Then read this,
 then `STRIDE.md`, `MULTICHANNEL.md` and `BANDIT_SAMPLING.md`. `STC_HANDOVER.md` (17 Dec)
 is the earlier Codex to Claude handover and still holds useful history.
 `UNIVERSE_HANDOVER.md` at the repository root explains the Slurm runner and the clusters.
@@ -144,32 +145,9 @@ Multiverse copy.
 
 ## Direct access to Iridis
 
-What the notes say:
-
-- `_tsml_research_resources/soton/iridis/iridis_python.md`:
-  - you must be on the Southampton network or the VPN;
-  - the group uses PuTTY for SSH and WinSCP for files;
-  - the address is `iridis6.soton.ac.uk`;
-  - the HPC Community wiki and the "HPC Community" Teams group are the help channels.
-- `UNIVERSE_HANDOVER.md` section 3 gives the login hosts:
-  - Iridis 6: `ajb2u23@login6001.iridis.soton.ac.uk` (also `login6002`, `login6003`, or
-    `iridis6.soton.ac.uk`);
-  - Iridis X: `ajb2u23@loginx003.iridis.soton.ac.uk`.
-  Iridis 6 and Iridis X share one home directory.
-- Always give the user name `ajb2u23` explicitly, or set it in `~/.ssh/config`. A bare host
-  sends the local Windows user name and hangs at a password prompt.
-
-What is not written down anywhere: how the desktop's key was registered on Iridis, which
-VPN client is used, and any MFA requirement. The desktop uses key-based SSH with an ed25519
-key and has no Iridis entry in `~/.ssh/config`. For a new machine, the standard route is:
-1. Connect to the Southampton network or VPN.
-2. Create a key with `ssh-keygen -t ed25519`.
-3. Log in once with the password and append the public key to `~/.ssh/authorized_keys` on
-   Iridis.
-4. Test with `ssh -o BatchMode=yes ajb2u23@<host> hostname`.
-
-Check the HPC wiki for any key or MFA policy first. Codex should not see or handle the
-password.
+Setting up SSH from this machine is a separate walkthrough: `CODEX_IRIDIS_SETUP.md`.
+This machine uses Iridis only. Hali stays with the desktop. Messages between the two
+machines go through a shared folder Tony chooses (see the end of that file).
 
 ## Analysis
 
