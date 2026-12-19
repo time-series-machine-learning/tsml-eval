@@ -36,35 +36,49 @@ Configs `iridis6_c3_next_ucr.toml` (experiment `stc-c3-next-ucr-r0`) and
   problems with at least 8 channels. Roughly 12 CPU hours for UCR and 17 for the
   Multiverse: one night on a single Iridis 6 node.
 
-### Launch on Iridis 6 (Codex)
+### Launch on Iridis 6 (from orc)
 
-1. **Environment.** Use the environment that matches Hali (scikit-learn 1.9.1, package
-   list `D:\STC-sync\hali-tsml-eval-freeze.txt`); set `env_name` in both configs to it.
-   aeon must be `~/Code/aeon-head` at `276368489`; the job setup asserts it.
-2. **Code.** A new worktree on a local branch named in the configs:
+The configs pass the runner's `check` at the runner version orc uses (ajb/fire
+`87a1b852`), tested on goblin with local paths: the only problems it reports there are
+the expected ones below.
+
+1. **Code.** A new worktree on the local branch the configs name. Never edit files in
+   it: the runner refuses to submit from a worktree with uncommitted changes.
    ```bash
    git -C ~/Code/tsml-eval fetch origin ajb/stc
    git -C ~/Code/tsml-eval worktree add -b stc-next ~/Code/tsml-eval-stc-next origin/ajb/stc
    ```
-3. **Data.** The configs read `~/Data/UCR` and `~/Data/STC-Multiverse42`. Verify both
+2. **Configs.** Copy both configs to a study folder outside the repo (as for Shapeleter,
+   e.g. `/iridisfs/scratch/ajb2u23/stc-c3-next/`) and edit only the copies. `{repo}` in
+   them still means the worktree.
+3. **Environment.** Set `env_name` in the copies to the env that matches Hali
+   (scikit-learn 1.9.1, package list `D:\STC-sync\hali-tsml-eval-freeze.txt`). If Tony
+   has not finished it, keep `tsml-eval` (scikit-learn 1.8.0) and say so in
+   `codex-notes.md`: every arm is compared with the same-run STC-C3, so the study stands;
+   only the check against Hali is lost. aeon must be `~/Code/aeon-head` at `276368489`;
+   the job setup asserts it.
+4. **Data.** The configs read `~/Data/UCR` and `~/Data/STC-Multiverse42`. Verify both
    against `D:\STC-sync\stc-data-md5.txt` (md5 of the exact files STRIDE used on Hali;
    paths `UCR/<problem>/...` and `Multiverse/<problem>/...`). The 42 Multiverse problems
-   on the desktop (`Z:\Data\Multiverse`) match Hali's, so copy those 42 folders to
-   `~/Data/STC-Multiverse42` if Iridis has no verified copy. Desktop UCR matches for the
-   108 problems it has; 18 are missing there, so use Iridis's UCR if its md5 match.
-4. **Runner.** `hali.py` is the STC adapter, not Hali-specific. Point it at a runner
-   checkout and run from the worktree:
+   on goblin (`Z:\Data\Multiverse`) match Hali's, so copy those 42 folders to
+   `~/Data/STC-Multiverse42` if Iridis has no verified copy. Goblin's UCR lacks 18 of the
+   126 (the `_eq` and `_nmv` variants among them), so use Iridis's UCR if its md5 match.
+5. **Runner.** `hali.py` is the STC adapter, not Hali-specific. `TSML_SLURM_DIR` must be
+   a runner's `_tsml_research_resources/slurm` folder with its `clusters/` subfolder (the
+   Shapeleter `refill/` copy has only the script). Run from the worktree:
    ```bash
    export TSML_SLURM_DIR=<runner checkout>/_tsml_research_resources/slurm
    cd ~/Code/tsml-eval-stc-next/tsml_eval/_wip/shapelet_transform
-   python hali.py check iridis6_c3_next_mv.toml     # read the job script
-   python hali.py start iridis6_c3_next_mv.toml
+   python hali.py check <study folder>/iridis6_c3_next_mv.toml   # read the job script
+   python hali.py start <study folder>/iridis6_c3_next_mv.toml
    ```
-   Same for `iridis6_c3_next_ucr.toml`. `check` reports "estimator(s) could not be
-   constructed" for STC arms: expected, they run through `compare.py`. The farm uses the
-   batch partition; Shapeleter holds three of the four node jobs a user may run, so these
-   may queue behind it.
-5. **Record** the launch in `D:\STC-sync\tasks.md` and `codex-notes.md`. In the morning
+   Same for `iridis6_c3_next_ucr.toml`. `check` lists "estimator(s) could not be
+   constructed" (FAIL ... UNKNOWN CLASSIFIER) for every STC arm and exits 1: expected,
+   STC arms run through `compare.py` and `start` does not test construction. Any other
+   problem is real. Each job runs `compare.py <data> <results> <arm> <problem> 0 -tr`.
+   Shapeleter holds most of the four node jobs a user may run, so these may queue
+   behind it.
+6. **Record** the launch in `D:\STC-sync\tasks.md` and `codex-notes.md`. In the morning
    zip `~/Results/STC/C3Next-*` with checksums into STC-sync, as for Shapeleter.
 
 ### Analysis (desktop)
