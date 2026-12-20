@@ -29,18 +29,36 @@ against it. It is checkpoint 3 (STC-C3 in code), named C3-STRIDE-0.1.
 - **HC2.1** is HIVE-COTE 2 with STRIDE in place of STC (Arsenal, DrCIF-500,
   TDE, prior correction 0.5), built from results files.
 
-## Results so far (to be replaced when the 30 resamples finish)
+## Results (complete, 20 Dec 2026)
 
-Balanced accuracy, paired on the same problems and resamples.
+Balanced accuracy, means over problems of per-problem means, paired on the same
+problems and resamples; p from Wilcoxon signed-rank. `analysis/ready_report.py final`
+and `hc21`. Majority (1/k): 29.76 UCR, 31.04 Multiverse.
 
-- UCR, split 0, 126 problems: STRIDE 83.54, RDST 82.14 (p=0.008), MR-Hydra
-  83.42, HC2 84.27 (p=0.001 better than STRIDE).
-- Multiverse, 42 problems, about 8 resamples each: STRIDE 79.14, RDST 76.96
-  (p=0.14), level with prior-corrected HC2 (-0.26, n.s.).
-- HC2.1 vs HC2 rebuilt from the same components, split 0: +0.59 on UCR
-  (p=0.014) and on Multiverse (p=0.039), with better log loss.
-- Cost on UCR (Hali, single thread): fit 1.7 h over 126 problems against 0.15 h
-  for RDST and 6.9 h for Shapeleter; median fit memory 36 MB against 193 MB and
+| | UCR (126, 30 resamples) | Multiverse (42, 30 resamples) |
+|---|---|---|
+| STRIDE | 84.63, log loss 0.405 | 79.67, log loss 0.463 |
+| STRIDE-Class | +0.02 (p=0.09) | +0.04 (p=0.60) |
+| PreVal ridge alone | -0.37 (p=0.001) | +0.11 (p=0.30), log loss 0.92 |
+| C2 | -1.53 (p<0.001) | -2.19 (p<0.001) |
+| Shapeleter | -0.42 (p=0.13; Shapeleter wins 75/47) | univariate only |
+| RDST | -1.33 (p=0.004; resamples 0-2) | -2.48 (p=0.066) |
+| MR-Hydra | -0.12 (p=0.52; resamples 0-3) | -0.88 (p=0.22) |
+| HC2 (stored) | | -1.98 (p=0.097) |
+| aeon STC | -4.08 (p<0.001; 23 resamples) | -5.67 (p<0.001) |
+
+Reference rows give the reference minus STRIDE. STRIDE's log loss is far lower than
+RDST's, MR-Hydra's and Shapeleter's (all p<0.001).
+
+- On UCR, STRIDE's lead over Shapeleter comes from FloodModeling1-3; without them
+  Shapeleter leads by 0.28 (p=0.032). Problem size does not explain where Shapeleter
+  wins (Spearman -0.07).
+- HC2.1 (HC2 with STRIDE in place of aeon STC, prior correction 0.5) against HC2
+  rebuilt the same way: UCR +0.53 over resamples 0-22 (77/42, p<0.001), Multiverse
+  +0.59 at resample 0 (25/8, p=0.039), better log loss on both. HC2.1 is 85.98 on UCR,
+  +1.59 over MR-Hydra and +2.80 over RDST at resamples 0-2.
+- Cost on UCR (Hali, single thread, resample 0): fit 1.7 h over 126 problems against
+  0.15 h for RDST and 6.9 h for Shapeleter; median fit memory 36 MB against 193 MB and
   302 MB.
 
 ## Next

@@ -274,3 +274,67 @@ if section in ("all", "full"):
     table(frame(refs, all142, range(3)), "UCR all 142, resamples 0-2, Shapeleter vs Universe references",
           [("Shapeleter", "RDST"), ("Shapeleter", "MR-Hydra"), ("Shapeleter", "aeon STC")])
     print(f"  not in STRIDE's 126: {', '.join(sorted(set(all142) - set(DS['UCR'])))}")
+
+if section in ("all", "final"):
+    # C3-STRIDE-0.1 complete (20 Dec): 30 resamples on both collections. References use
+    # every resample they share with STRIDE; the resample counts are in each title.
+    shi = Path("D:/Results/Shapeleter/Iridis6-20261219-2140/UCR/ShapeletBased/Shapeleter")
+    for t, ref in (("UCR", UNI), ("Multiverse", MV)):
+        own = {
+            "STRIDE": st(f"C3-{t}-r0-29", "STC-C3"),
+            "STRIDE-Class": st(f"C3-{t}-r0-29", "STC-C3-Class"),
+            "PreVal ridge alone": st(f"C3-{t}-r0-29", "STC-C3-PreVal"),
+            "C1+SimpleRotF": st(f"RotFHeads-{t}-r0-29", "STC-C1-SimpleRotF"),
+            "C2": st(f"RotFHeads-{t}-r0-29", "STC-C2"),
+        }
+        if t == "UCR":
+            own["Shapeleter"] = shi
+        table(frame(own, DS[t], R30), f"{t} final, STRIDE and its parts, 30 resamples",
+              [("STRIDE", a) for a in list(own)[1:]] + [("STRIDE-Class", "STRIDE")])
+        stc = "ShapeletBased/STC-aeon" if t == "UCR" else "ShapeletBased/STC"
+        refs = {"STRIDE": own["STRIDE"], "RDST": ref / "ShapeletBased/RDST",
+                "MR-Hydra": ref / "ConvolutionBased/MRHydra", "aeon STC": ref / stc,
+                "Arsenal": ref / "ConvolutionBased/Arsenal", "DrCIF-500": ref / "IntervalBased/DrCIF-500",
+                "TDE": ref / "DictionaryBased/TDE"}
+        if t == "Multiverse":
+            refs["HC2"] = ref / "Hybrid/HC2"
+        # Each reference on its own common resamples with STRIDE.
+        print(f"\n### {t} final, STRIDE against each reference on their common resamples")
+        print(f"  {'reference':10} {'problems':>8} {'resamples':>9} {'STRIDE':>7} {'ref':>7} "
+              f"{'diff':>6} {'better/worse':>12} {'p':>6} | {'logloss diff':>12} {'p':>6}")
+        for name, root in list(refs.items())[1:]:
+            df = frame({"STRIDE": refs["STRIDE"], name: root}, DS[t], R30)
+            if df.empty:
+                print(f"  {name:10} no common results")
+                continue
+            m = df.groupby(["ds", "arm"])[["bal", "ll"]].mean().unstack("arm")
+            nres = df[df.arm == name].groupby("ds").r.nunique()
+            d = (m["bal"]["STRIDE"] - m["bal"][name]) * 100
+            dl = m["ll"]["STRIDE"] - m["ll"][name]
+            p = wilcoxon(d).pvalue if (d.abs() > 1e-9).any() else 1.0
+            pl = wilcoxon(dl).pvalue if (dl.abs() > 1e-9).any() else 1.0
+            print(f"  {name:10} {len(d):8} {nres.min():>4}-{nres.max():<4} {m['bal']['STRIDE'].mean() * 100:7.2f} "
+                  f"{m['bal'][name].mean() * 100:7.2f} {d.mean():+6.2f} {(d > 1e-9).sum():>5}/{(d < -1e-9).sum():<6} "
+                  f"{p:6.3f} | {dl.mean():+12.3f} {pl:6.3f}")
+
+if section in ("all", "hc21"):
+    # HC2.1 = HC2 with STRIDE in place of STC, rebuilt from results files with prior
+    # correction 0.5 (aeon 1.7 HIVECOTEV2); baseline HC2 rebuilt the same way with aeon STC.
+    # UCR resamples 0-22 (where Arsenal, DrCIF-500 and TDE have train files); the
+    # Multiverse components only have resample 0 train files (analysis/hc21.py).
+    h = S / "HC2-UCR-r0-22"
+    arms = {"HC2.1": h / "HC2.1", "HC2 (aeon STC)": h / "HC2-aeonSTC-PC50",
+            "STRIDE": st("C3-UCR-r0-29", "STC-C3"),
+            "Shapeleter": Path("D:/Results/Shapeleter/Iridis6-20261219-2140/UCR/ShapeletBased/Shapeleter")}
+    table(frame(arms, DS["UCR"], range(23)), "UCR HC2.1, resamples 0-22",
+          [("HC2.1", "HC2 (aeon STC)"), ("HC2.1", "STRIDE"), ("HC2.1", "Shapeleter"),
+           ("STRIDE", "HC2 (aeon STC)")])
+    refs = {"HC2.1": h / "HC2.1", "HC2 (aeon STC)": h / "HC2-aeonSTC-PC50",
+            "MR-Hydra": UNI / "ConvolutionBased/MRHydra", "RDST": UNI / "ShapeletBased/RDST"}
+    table(frame(refs, DS["UCR"], range(3)), "UCR HC2.1 against Universe references, resamples 0-2",
+          [("HC2.1", "HC2 (aeon STC)"), ("HC2.1", "MR-Hydra"), ("HC2.1", "RDST")])
+    m = S / "HC2-Multiverse-r0"
+    mv = {"HC2.1": m / "HC2.1", "HC2 (aeon STC)": m / "HC2-aeonSTC-PC50", "HC2 stored": MV / "Hybrid/HC2",
+          "STRIDE": st("C3-Multiverse-r0-29", "STC-C3"), "MR-Hydra": MV / "ConvolutionBased/MRHydra"}
+    table(frame(mv, DS["Multiverse"], [0]), "Multiverse HC2.1, resample 0 only",
+          [("HC2.1", "HC2 (aeon STC)"), ("HC2.1", "STRIDE"), ("HC2.1", "MR-Hydra")])

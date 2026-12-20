@@ -6,7 +6,7 @@ Hali is full with the C3-STRIDE-0.1 runs, so these run on Iridis 6, launched fro
 Each study changes one thing in STC-C3 and is screened at split 0 on all 126 UCR and 42
 Multiverse problems before any resamples.
 
-## Study A: more draws and random channel counts (ready, queue overnight)
+## Study A: more draws and random channel counts (done 20 Dec)
 
 Configs `iridis6_c3_next_ucr.toml` (experiment `stc-c3-next-ucr-r0`) and
 `iridis6_c3_next_mv.toml` (`stc-c3-next-mv-r0`). Every arm writes the vote plus its
@@ -35,6 +35,29 @@ Configs `iridis6_c3_next_ucr.toml` (experiment `stc-c3-next-ucr-r0`) and
   Multiverse in total): draw arms about 2x and 4x, MCR3 about 2x, MCR8 3 to 5x on the 22
   problems with at least 8 channels. Roughly 12 CPU hours for UCR and 17 for the
   Multiverse: one night on a single Iridis 6 node.
+
+### Results (split 0, 20 Dec)
+
+Ran on Iridis 6 overnight in a Hali-matching env. The Iridis STC-C3 reproduced Hali's
+split 0 bit for bit (all 252 UCR and 84 Multiverse test and train files), so Iridis and
+Hali STC results can be pooled. Balanced accuracy against the same-run STC-C3:
+
+| Arm | UCR (126) | Multiverse (42) | Fit time |
+|---|---|---|---|
+| D20K | -0.22 (p=0.28) | +1.62 (22/14, p=0.071) | 1.8x |
+| D40K | -0.40 (p=0.024) | +0.78 (p=0.36) | 3.5x UCR, 3.3x Multiverse |
+| MCR3 | | +1.49 (25/11, p=0.023), log loss p=0.028 | 1.8x |
+| MCR8 | | +0.93 (p=0.47) | 2.8x |
+
+- More draws hurt on UCR, including on the 19 problems where Shapeleter beats STRIDE by
+  more than 2 points (D20K -0.45, D40K -0.60). Extra search does not close the gap to
+  Shapeleter on UCR.
+- On the Multiverse, more draws and random channel counts both help at split 0.
+  MCR3 passes the decision rule; D20K gains about as much at the same cost, so part of
+  MCR3's gain may be search rather than channel structure. 10,000 draws spread over many
+  channels may simply be too few.
+- Next (Tony to decide): Multiverse resamples 1-9 for D20K and MCR3 (STC-C3 resamples
+  1-29 already exist from Hali), about 40 CPU hours.
 
 ### Launch on Iridis 6 (from orc)
 
