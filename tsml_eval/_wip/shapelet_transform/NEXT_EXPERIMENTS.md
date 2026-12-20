@@ -59,6 +59,25 @@ Hali STC results can be pooled. Balanced accuracy against the same-run STC-C3:
 - Next (Tony to decide): Multiverse resamples 1-9 for D20K and MCR3 (STC-C3 resamples
   1-29 already exist from Hali), about 40 CPU hours.
 
+### Follow-up: MCR3 with 20,000 draws (Tony, 20 Dec)
+
+MCR3 is the first change that clearly helps STRIDE on the Multiverse (at split 0; not yet
+confirmed on resamples), and MCR3 combined with 20,000 draws has not been run. Add one arm:
+
+| Arm | Change from STC-C3 | Collection | Question |
+|---|---|---|---|
+| STC-C3-MCR3-D20K | 1 to 3 channels per candidate and 20,000 draws | Multiverse | Do channel structure and search add up, or is MCR3's gain mostly search? |
+
+Read it against STC-C3, MCR3 and D20K from Study A (same environment, so the Iridis split
+0 files can be reused). If MCR3-D20K beats both MCR3 and D20K, both effects are real and
+the combination becomes the Multiverse candidate for resamples 1 to 9. If it matches D20K,
+the gain was search. Expected cost about 3.5x STC-C3 (1.8x for channels times about 2x for
+draws), roughly 5 CPU hours on the Multiverse at split 0.
+
+Order after this (Tony): sampling strategies (Study B) first, then dynamic caps (Study C).
+STRIDE should have as few parameters as possible, so every new mechanism must replace a
+fixed number rather than add tuning knobs.
+
 ### Launch on Iridis 6 (from orc)
 
 The configs pass the runner's `check` at the runner version orc uses (ajb/fire
@@ -138,8 +157,20 @@ problems without losing elsewhere, at a cost Tony accepts. Drop it if there is n
 
 Steps 2 to 4 of `BANDIT_SAMPLING.md`, re-based on STC-C3. That file was written for the
 earlier Binary F transform (1,000-shapelet budget, no class floor); its step 1 (uniform
-vs round-robin case choice) is the only one ever run, and only at that stage. Start after
-Study A: if more draws do not help, guided search has less to gain.
+vs round-robin case choice) is the only one ever run, and only at that stage. Runs after
+the MCR3-D20K follow-up. Study A says more uniform draws hurt on UCR and help on the
+Multiverse, so the question for Study B is whether better-placed draws help where more
+draws did not.
+
+**Priority and parameters.** Run the coverage arms first. CovHard needs no new free
+parameter if the mask grain is tied to the shapelet span (for example centre bins of half
+the dilated span), and it gives sampling without replacement, which Study C's coverage
+cap builds on. The suppression arms carry several parameters (20% pilot, Beta(2, 2)
+prior, 0.9 damping, updates every 100 draws); adopt one only if the gain is clear, and
+then fix those values rather than tune them.
+
+On the Multiverse, compare each arm with STC-C3 and, if MCR3 is adopted, also run the
+arm on top of MCR3, so the baseline reflects the current best system.
 
 Proposed arms, each against STC-C3 at split 0:
 
@@ -164,6 +195,114 @@ Implementation notes:
   q = Pr(p_bad > 0.5), updated every 100 draws.
 - Report accuracy, runtime, memory, distinct cases and regions sampled, duplicate
   templates and dictionary diversity, by collection.
+
+## Study C: dynamic caps (after Study B)
+
+Tony (20 Dec): 10,000 draws is arbitrary, wasteful on tiny problems and possibly short on
+problems with many channels. Three separate issues, each tested as its own arm.
+
+### Why not just match Shapeleter's search
+
+aeon's Shapeleter draws 20,000 RDST candidates per transform and keeps 2,500 after
+hypergraph pruning (purity, then removal of candidates whose neighbourhoods overlap a kept
+one at Jaccard 0.9 or more). The classifier appears to use four representations (raw,
+first difference, Hilbert, difference of Hilbert): about 80,000 candidates and 10,000
+retained, against STRIDE's 10,000 and about 1,000. It differs in draws, dictionary size
+and diversity pruning at once. Study A held the dictionary fixed and found more draws hurt
+on UCR, plausibly because harder selection on training scores overfits (winner's curse)
+and concentrates the dictionary on one region (STRIDE removes only exact duplicates). If a
+later study revisits search size, pair it with a diversity rule (for example admit a
+candidate only if its training MAX feature correlates below 0.95 with every retained one)
+or a larger dictionary, or it will repeat Study A.
+
+How 10,000 compares with the candidate space (11 points, raw plus Hilbert, both
+normalisations: n x 2d x sum over strides s of (m - 10s) x 2):
+
+| Problem | n, m | Distinct candidates | 10,000 draws cover |
+|---|---|---|---|
+| ItalyPowerDemand | 67, 24 | about 4,800 | each about twice |
+| SonyAIBORobotSurface1 | 20, 70 | about 16,800 | 60% |
+| BeetleFly | 20, 512 | about 1,030,000 | 1% |
+
+Neighbouring positions give near-identical shapelets, so the effective space is far
+smaller. Exact duplicates are removed, so on tiny problems the waste is compute, not
+accuracy.
+
+### C1. Stopping on the batched ridge
+
+The prevalidated ridge (`_probability_heads.py`) works in the dual when n < p: it
+eigendecomposes the Gram matrix G = XX^T and gets leave-one-out predictions for every
+lambda from that one decomposition.
+
+- **Batched update.** Each batch of new shapelets adds columns B, so G += BB^T; shapelets
+  displaced from the dictionary are subtracted the same way. O(n^2 b) per batch,
+  independent of dictionary size; the training features come from the scoring cache.
+  Recompute G from scratch now and then to stop rounding drift. Use the primal form when
+  n > p, as the code already does (Crop has 7,200 training cases).
+- **Checkpoints** at 1k, 2k, 4k, 8k, ... draws up to the maximum: one eigendecomposition
+  (O(n^3)) each, giving leave-one-out for all lambda exactly as now.
+- **Rule.** Stop when leave-one-out log loss fails to improve by a tolerance at two
+  checkpoints in a row; never before 2k draws; keep drawing until the class floor is met.
+  Log loss rather than balanced accuracy because it is smoother on small problems.
+- **Not stopping on entry rate.** Under random sampling the chance that a new draw enters
+  the top K is about K/n whatever the problem, so "few new entries" is a fixed n in
+  disguise. Stopping on training-score plateaus favours more search, which hurt in Study A.
+- **Constant time per shapelet** is possible for a fixed lambda grid: keep
+  A = (G + lambda I)^-1, update it by Sherman-Morrison/Woodbury for each shapelet (rank 2:
+  MAX and PPV), O(n^2), with leave-one-out residual_i = (AY)_i / A_ii. Downdates are
+  numerically weaker. Needed only for true forward selection (admit a shapelet only if it
+  improves leave-one-out), which overfits the leave-one-out estimate itself when applied to
+  thousands of candidates; if tried, make it a separate arm and judge it on test results
+  only. For stopping, the batched form is enough.
+
+### C2. Univariate maximum: 10,000 for now
+
+With a 10,000 maximum, stopping can only reduce draws on UCR, so on UCR C1 is a cost
+saving judged as "no harm": paired accuracy unchanged, fit time down, mostly on small
+problems.
+
+### C3. Data-driven channels and draws for multivariate problems
+
+Maximum draws and channels per shapelet as functions of the channel count d, so no new
+free parameter. Both draw formulas give 10,000 at d = 1, consistent with C2. Round channel
+counts up (rounding the square root of 2 to the nearest integer gives 1, so two-channel
+problems would never get pairs); the count per candidate stays uniform from 1 to K, as in
+MCR.
+
+| d | 10k x sqrt(d) | 10k x cbrt(d) | K = min(3, ceil(sqrt(d))) | K = ceil(sqrt(d)) |
+|---|---|---|---|---|
+| 1 | 10k | 10k | 1 | 1 |
+| 2 | 14k | 13k | 2 | 2 |
+| 3 | 17k | 14k | 2 | 2 |
+| 6 | 24k | 18k | 3 | 3 |
+| 10 | 32k | 22k | 3 | 4 |
+| 24 | 49k | 29k | 3 | 5 |
+| 61 | 78k | 39k | 3 | 8 |
+| 963 | 310k | 99k | 3 | 32 |
+
+- Study A: on the Multiverse D20K (+1.62) beat D40K (+0.78), so returns flatten or reverse
+  beyond about 2x; for a few channels both formulas give 1.5 to 2.5x. With stopping in
+  place the maximum matters less: sqrt(d) is a safe ceiling. Without stopping, cbrt(d) is
+  safer.
+- MCR8 (+0.93) did worse than MCR3 (+1.49), which favours a small cap, but the two differ
+  only on problems with more than 3 channels.
+- **Free analysis first** (desktop, existing Study A files): per-problem gain against
+  log d for MCR8 vs MCR3 and for D20K vs STC-C3. A gain rising with d argues against a
+  fixed cap of 3, or for a channel-dependent maximum, and shows which root fits.
+- **Per-problem version.** Track how often candidates of each channel count survive into
+  the dictionary over the early batches, and shift the sampling probabilities with the
+  Beta-posterior scheme from `BANDIT_SAMPLING.md`. It uses Binary F survival, so it costs
+  nothing extra, but it adds the suppression parameters; prefer the formula unless this
+  clearly wins.
+
+### Arms (split 0, one change each against the current baseline from the same run)
+
+| Arm | Change | Collections |
+|---|---|---|
+| Stop | Leave-one-out stopping (C1), maximum 10,000 everywhere | both |
+| MaxD | Maximum 10,000 x sqrt(d), no stopping | Multiverse |
+| ChanD | Channels per candidate uniform from 1 to K(d), fixed draws | Multiverse; only if the free analysis does not settle the cap |
+| Combined | Stop + MaxD (+ ChanD if adopted) | both |
 
 ## Later
 
