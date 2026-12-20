@@ -301,6 +301,11 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
             start = perf_counter()
             while self.n_shapelet_samples_ < limit:
                 size = min(self.batch_size, limit - self.n_shapelet_samples_)
+                if getattr(pool, "sampler", None) is not None:
+                    # Keep the selection batches intact for the two controls.
+                    sampler = pool.sampler
+                    if sampler.policy.startswith("Sup") and self.n_shapelet_samples_ < sampler.pilot:
+                        size = min(size, sampler.pilot - self.n_shapelet_samples_)
                 # The random stream is independent of thread scheduling and
                 # batch boundaries. No worker shares mutable RNG state.
                 draws = rng.random_sample((size, 3))
@@ -834,6 +839,8 @@ def _evaluate_batch(
     )
     if use_dilation:
         _dilate(offsets, n_channels, shortest, draws, candidates, ids, strides)
+    if getattr(pool, "sampler", None) is not None:
+        pool.sampler.propose(first, draws, candidates, ids, strides)
     _draw_channel_sets(
         candidates,
         ids,

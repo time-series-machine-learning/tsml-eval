@@ -108,6 +108,13 @@ def test_c3_arms_write_train_and_test_files(tmp_path, monkeypatch, rank):
     monkeypatch.setattr(confirmation, "run_step", _fast_step)
     compare.compare(".", tmp_path, "Toy", 0, rank=rank, train=True)
     config = CHECKPOINT_THREE_ARMS[rank]
+    if "policy" in config:
+        path = tmp_path / rank / "Predictions" / "Toy" / "proposals0.npz"
+        with np.load(path) as trace:
+            np.testing.assert_array_equal(y[trace["reference"]], y[trace["case"]])
+            assert trace["retained"].any()
+            assert np.isfinite(trace["max_score"]).all()
+            assert np.isfinite(trace["ppv_score"]).all()
     for name in checkpoint_three_outputs(rank):
         folder = tmp_path / name / "Predictions" / "Toy"
         train = load_classifier_results(str(folder / "trainResample0.csv"))
@@ -131,7 +138,7 @@ def test_only_c3_itself_runs_resamples():
 @pytest.mark.parametrize(
     "config",
     [f"hali_{s}_{c}" for s in ("c3", "c3_diff") for c in ("mv", "ucr")]
-    + ["hali_c3_mc_mv", "iridis6_c3_next_ucr", "iridis6_c3_next_mv"],
+    + ["hali_c3_guided_ucr", "hali_c3_guided_mv", "hali_c3_mc_mv", "iridis6_c3_next_ucr", "iridis6_c3_next_mv"],
 )
 def test_c3_hali(config):
     study = config.split("_", 1)[1].rsplit("_", 1)[0]

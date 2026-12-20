@@ -199,6 +199,7 @@ def _score(
     priorities,
     variable=None,
     credit=None,
+    pair_scores=None,
 ):
     maxima = np.empty(len(y))
     ppv = np.empty(len(y))
@@ -276,6 +277,9 @@ def _score(
                 if both
                 else 0.0
             )
+        if pair_scores is not None:
+            pair_scores[i, 0] = gain
+            pair_scores[i, 1] = ppv_gain
         ppv_wins[slot] = ppv_gain > gain
         scores[slot] = max(gain, ppv_gain)
         if len(cache):
@@ -429,6 +433,7 @@ class _PoolState:
         flags,
     ):
         indices = self.ids[slots]
+        sampler = getattr(self, "sampler", None)
         _score(
             values,
             offsets,
@@ -458,6 +463,7 @@ class _PoolState:
             self.priorities[indices],
             getattr(self, "variable", None),
             self.credit,
+            None if sampler is None else sampler.pair_scores[indices[0] : indices[-1]+1],
         )
         self.thresholds.update(self.cutoffs[slots])
         self.norm_thresholds.update(self.cutoffs[slots[flags[slots]]])

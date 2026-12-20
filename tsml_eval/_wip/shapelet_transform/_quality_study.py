@@ -254,7 +254,12 @@ CHECKPOINT_THREE_DRAW_ARMS = {
     CHECKPOINT_THREE + f"-D{n // 1000}K": {**_C3_BASE, "draws": n}
     for n in (20000, 40000)
 }
+GUIDED = {
+    CHECKPOINT_THREE + "-" + policy: {**_C3_BASE, "policy": policy}
+    for policy in ("Uniform", "CovHard", "CovSoft", "SupLoc", "SupChan", "SupBoth")
+}
 CHECKPOINT_THREE_ARMS = {
+    **GUIDED,
     CHECKPOINT_THREE: dict(_C3_BASE),
     **CHECKPOINT_THREE_DIFF_ARMS,
     **CHECKPOINT_THREE_MULTICHANNEL_ARMS,

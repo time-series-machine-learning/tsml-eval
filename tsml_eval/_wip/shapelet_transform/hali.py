@@ -160,11 +160,13 @@ def paired_module(experiment):
     # baseline: more draws on both collections, random channel counts on the
     # Multiverse only.
     c3_next = experiment.name in ("stc-c3-next-ucr-r0", "stc-c3-next-mv-r0")
+    guided = experiment.name in ("stc-c3-guided-ucr-r0", "stc-c3-guided-mv-r0")
     resampled = checkpoint or slow or c2 or rotf_heads or c3
     if (
         c3_diff
         or c3_mc
         or c3_next
+        or guided
         or floor
         or fill
         or credit
@@ -190,6 +192,7 @@ def paired_module(experiment):
                 CLASS_FLOOR,
                 CREDIT_FLOOR,
                 EXTRA_TREES,
+                GUIDED,
                 HILBERT_FLOOR,
                 RANDOM_FILL,
                 RANKS,
@@ -210,6 +213,7 @@ def paired_module(experiment):
                 CLASS_FLOOR,
                 CREDIT_FLOOR,
                 EXTRA_TREES,
+                GUIDED,
                 HILBERT_FLOOR,
                 RANDOM_FILL,
                 RANKS,
@@ -227,6 +231,10 @@ def paired_module(experiment):
             expected = set(CHECKPOINT_THREE_DIFF_ARMS)
         elif c3_mc:
             expected = set(CHECKPOINT_THREE_MULTICHANNEL_ARMS)
+        elif guided:
+            expected = {CHECKPOINT_THREE, *GUIDED}
+            if experiment.name.endswith("-ucr-r0"):
+                expected -= {"STC-C3-SupChan", "STC-C3-SupBoth"}
         elif c3_next:
             expected = {CHECKPOINT_THREE, *CHECKPOINT_THREE_DRAW_ARMS}
             if experiment.name.endswith("-mv-r0"):
@@ -261,7 +269,7 @@ def paired_module(experiment):
                 else ("--simple-heads",) if rotf_heads else ()
             )
             or getattr(experiment, "train_files", False)
-            != (c2 or rotf_heads or c3 or c3_diff or c3_mc or c3_next)
+            != (c2 or rotf_heads or c3 or c3_diff or c3_mc or c3_next or guided)
             or experiment.n_jobs != 1
             or {e.name for e in experiment.estimators} != expected
         ):
@@ -298,6 +306,8 @@ def paired_module(experiment):
 
 
 C3_EXPERIMENTS = (
+    "stc-c3-guided-ucr-r0",
+    "stc-c3-guided-mv-r0",
     "stc-c3-ucr-r0-29",
     "stc-c3-mv-r0-29",
     "stc-c3-diff-ucr-r0",

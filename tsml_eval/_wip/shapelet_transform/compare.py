@@ -168,7 +168,7 @@ def evaluate(
         use_hilbert, use_diff, alpha = config["hilbert"], config["diff"], config["alpha"]
         channel_options = {
             k: config[k]
-            for k in ("shapelet_channels", "proba_multichannel", "channel_count")
+            for k in ("shapelet_channels", "proba_multichannel", "channel_count", "policy")
             if k in config
         }
         # The draw arms change only the number of candidates.
@@ -455,6 +455,8 @@ def evaluate(
             head_predict_s=predict - transform_time,
             extra_heads=extra_outputs,
         )
+    if hasattr(transform, "sampling_trace_"):
+        options["sampling_trace"] = transform.sampling_trace_
     if export is not None:
         from tsml_eval._wip.shapelet_transform._transform_export import (
             save_transform,
@@ -851,6 +853,10 @@ def compare(
                         extra_heads=tuple(CHECKPOINT_THREE_EXTRA.values()),
                         **extra,
                     )
+                    trace = stats.pop("sampling_trace", None)
+                    if trace is not None:
+                        files[0].parent.mkdir(parents=True, exist_ok=True)
+                        np.savez_compressed(files[0].parent / f"proposals{resample}.npz", **trace)
                     extras = stats.pop("extra_heads")
                     outputs = {
                         rank: (probs, stats),

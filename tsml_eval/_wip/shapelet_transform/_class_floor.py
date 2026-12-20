@@ -126,6 +126,8 @@ class _Reserve(_PoolState):
         self.threshold[ids] = self.cutoffs[slots]
         self.ppv_won[ids] = self.wins[slots]
         self.eligible[ids] = self.variable[slots]
+        if getattr(self, "sampler", None) is not None:
+            self.sampler.update(self, y, ids[-1] + 1)
         if self.credit is not None:
             self.credited[ids] = self.credit[slots]
 
@@ -224,7 +226,9 @@ class ClassFloorTransform(PoolingTransform):
         shapelet_channels=1,
         proba_multichannel=0.0,
         channel_count="fixed",
+        policy=None,
     ):
+        self.policy = policy
         self.hilbert = hilbert
         self.diff = diff
         self.alpha = alpha
@@ -251,6 +255,15 @@ class ClassFloorTransform(PoolingTransform):
         X = add_representations(X, self.diff, self.hilbert)
         self._channel_block = X[0].shape[0] // (1 + self.diff + self.hilbert)
         bank = _Reserve(self.design, self.n_shapelet_samples, self.random_state)
+        if self.policy is not None:
+            from ._guided import Sampler
+
+            if self.points != 11 or self.shapelet_channels != 1 or self.batch_size != 100:
+                raise ValueError("Guidance requires the standard C3 sampling settings")
+            bank.uniform = bank.sampling_study = True
+            bank.sampler = Sampler(
+                self.policy, [x.shape[1] for x in X], X[0].shape[0], bank.draws
+            )
         maxima = BatchShapeletTransform._fit_shapelets(
             self, X, y, cache_distance_vectors, pool=bank
         )
@@ -487,6 +500,8 @@ class ClassFloorTransform(PoolingTransform):
                     labels[sizes > 1], minlength=self.n_classes_
                 ).tolist(),
             )
+        if self.policy is not None:
+            bank.sampler.finish(self, bank, encoded, original, values, offsets)
         if bank.credit is not None:
             meta.update(
                 credit_stats(
