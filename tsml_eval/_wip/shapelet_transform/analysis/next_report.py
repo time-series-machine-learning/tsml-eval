@@ -17,7 +17,7 @@ sys.path[:0] = [str(HERE.parent), str(HERE.parents[3])]
 sys.argv = [sys.argv[0], "none"]
 from analysis.ready_report import DS, S, frame, st, table  # noqa: E402
 
-SHAPELETER = Path("D:/Results/Shapeleter/Iridis6-20261219/UCR/ShapeletBased/Shapeleter")
+SHAPELETER = Path("D:/Results/Shapeleter/Iridis6-20261219-2140/UCR/ShapeletBased/Shapeleter")
 ARMS = {
     "UCR": ["STC-C3", "STC-C3-D20K", "STC-C3-D40K"],
     "Multiverse": ["STC-C3", "STC-C3-D20K", "STC-C3-D40K", "STC-C3-MCR3", "STC-C3-MCR8"],

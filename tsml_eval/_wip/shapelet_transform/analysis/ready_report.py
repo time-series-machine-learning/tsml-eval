@@ -2,8 +2,9 @@
 
 Reads the desktop result layout (D:/Results/STC pulled from Hali, references in
 D:/Results/Universe/UCR and D:/Results/Multiverse). Usage: ready_report.py
-diff|stride|rotf|shapeleter|four. Importing it with another argument runs nothing.
+diff|stride|rotf|shapeleter|four|full. Importing it with another argument runs nothing.
 """
+import json
 import sys
 import warnings
 from functools import lru_cache
@@ -207,8 +208,8 @@ if section in ("all", "shapeleter"):
 
 if section in ("all", "four"):
     # RDST, C2, C3 (STRIDE) and Shapeleter on UCR. Shapeleter from the Iridis 6 rerun
-    # (snapshot from Codex, 19 Dec); RDST from the Universe run, which has resamples 0-2.
-    shi = Path("D:/Results/Shapeleter/Iridis6-20261219/UCR/ShapeletBased/Shapeleter")
+    # (final snapshot, 142 x 30, 19 Dec 21:40); RDST from the Universe run, resamples 0-2.
+    shi = Path("D:/Results/Shapeleter/Iridis6-20261219-2140/UCR/ShapeletBased/Shapeleter")
     rh = "RotFHeads-UCR-r0-29" if (S / "RotFHeads-UCR-r0-29").exists() else "RotFHeads-UCR-r0-29-partial"
     arms = {
         "RDST": UNI / "ShapeletBased/RDST",
@@ -224,3 +225,52 @@ if section in ("all", "four"):
           [("C3 (STRIDE)", "C2"), ("C3 (STRIDE)", "Shapeleter"), ("Shapeleter", "C2")])
     two = {k: arms[k] for k in ("C2", "Shapeleter")}
     table(frame(two, DS["UCR"], R30), "UCR C2 and Shapeleter on every common resample", [("Shapeleter", "C2")])
+
+if section in ("all", "full"):
+    # Final Shapeleter (Iridis 6, 142 problems x 30 resamples, 19 Dec 21:40) against STRIDE
+    # and C2 on every common (problem, resample), then against references at resamples 0-2.
+    shi = Path("D:/Results/Shapeleter/Iridis6-20261219-2140/UCR/ShapeletBased/Shapeleter")
+    stride = st("C3-UCR-r0-29", "STC-C3")
+    arms = {"STRIDE (C3)": stride, "Shapeleter": shi, "C2": st("RotFHeads-UCR-r0-29", "STC-C2")}
+    pairs = [("STRIDE (C3)", "Shapeleter"), ("STRIDE (C3)", "C2"), ("Shapeleter", "C2")]
+    df = frame(arms, DS["UCR"], R30)
+    m = table(df, "UCR every common resample: STRIDE, Shapeleter, C2", pairs)
+    n = df[df.arm == "STRIDE (C3)"].groupby("ds").r.nunique()
+    k = int(n.min())
+    print(f"\nSTRIDE resamples per problem so far: {n.min()}-{n.max()} (Hali runs resample by resample)")
+    table(df[df.r < k], f"UCR balanced set, resamples 0-{k - 1} on every problem", pairs)
+    flood = [d for d in m.index if d.startswith("FloodModeling")]
+    table(df[~df.ds.isin(flood)], "UCR every common resample, without FloodModeling1-3", pairs[:1])
+
+    # By problem size: train cases x series length, quartiles.
+    def size(ds):
+        f = stride / "Predictions" / ds
+        meta = json.loads((f / "testResample0.csv").read_text().splitlines()[1])
+        n_train = len((f / "trainResample0.csv").read_text().splitlines()) - 3
+        return n_train * meta["series_length"], n_train, meta["series_length"]
+
+    sz = pd.DataFrame({d: size(d) for d in m.index}, index=["size", "n_train", "length"]).T
+    d = (m["bal"]["STRIDE (C3)"] - m["bal"]["Shapeleter"]) * 100
+    sz["q"] = pd.qcut(sz["size"], 4, labels=["Q1 smallest", "Q2", "Q3", "Q4 largest"])
+    print("\n### STRIDE minus Shapeleter balanced accuracy by problem size (train cases x length)")
+    for q, g in sz.groupby("q", observed=True):
+        x = d[g.index]
+        p = wilcoxon(x).pvalue if (x.abs() > 1e-12).any() else 1.0
+        print(f"  {q}: {len(x)} problems, size {g['size'].min():.0f}-{g['size'].max():.0f}, "
+              f"mean {x.mean():+.2f}, median {x.median():+.2f}, STRIDE better/worse "
+              f"{(x > 1e-9).sum()}/{(x < -1e-9).sum()}, p={p:.3f}")
+    print(f"  Spearman(size, difference) = {d.corr(sz['size'], method='spearman'):+.2f}; "
+          f"with train cases {d.corr(sz['n_train'], method='spearman'):+.2f}, "
+          f"length {d.corr(sz['length'], method='spearman'):+.2f}")
+    big = d.sort_values()
+    print("  Shapeleter's largest wins: " + ", ".join(f"{k} {v:+.1f}" for k, v in big.head(10).items()))
+    print("  STRIDE's largest wins: " + ", ".join(f"{k} {v:+.1f}" for k, v in big.tail(10)[::-1].items()))
+    print(f"  Shapeleter ahead by more than 2 points on {(d < -2).sum()} problems, STRIDE on {(d > 2).sum()}")
+
+    # All 142 UCR problems at resamples 0-2, Shapeleter against the Universe references.
+    all142 = sorted(p.name for p in (shi / "Predictions").iterdir())
+    refs = {"Shapeleter": shi, "RDST": UNI / "ShapeletBased/RDST",
+            "MR-Hydra": UNI / "ConvolutionBased/MRHydra", "aeon STC": UNI / "ShapeletBased/STC-aeon"}
+    table(frame(refs, all142, range(3)), "UCR all 142, resamples 0-2, Shapeleter vs Universe references",
+          [("Shapeleter", "RDST"), ("Shapeleter", "MR-Hydra"), ("Shapeleter", "aeon STC")])
+    print(f"  not in STRIDE's 126: {', '.join(sorted(set(all142) - set(DS['UCR'])))}")

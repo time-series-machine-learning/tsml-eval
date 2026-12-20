@@ -14,7 +14,7 @@ REFS = pd.read_csv(Path(__file__).parent / "refs168.csv")
 UCR = REFS[REFS.collection == "UCR"].dataset.tolist()
 S = Path("D:/Results/STC")
 SH_HALI = Path("D:/Results/Shapeleter/UCR/ShapeletBased/Shapeleter")
-SH_IRIDIS = Path("D:/Results/Shapeleter/Iridis6-20261219/UCR/ShapeletBased/Shapeleter")
+SH_IRIDIS = Path("D:/Results/Shapeleter/Iridis6-20261219-2140/UCR/ShapeletBased/Shapeleter")
 
 
 def cost(root, ds, r):
