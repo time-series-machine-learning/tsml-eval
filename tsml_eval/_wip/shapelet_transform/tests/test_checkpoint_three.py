@@ -187,6 +187,7 @@ def test_stopping_arms_resample_with_vote_only(tmp_path, monkeypatch, rank):
         "iridis6_c3_cov_mv",
         "iridis6_c3_mcr3ts_eeg_core90",
         "iridis6_c3_mcr3ts_mv66",
+        "iridis6_c3_mcr3_d20k_mv",
     ],
 )
 def test_c3_hali(config):
@@ -295,4 +296,11 @@ def test_draw_arms_use_more_draws(monkeypatch):
     with pytest.raises(Stop):
         compare.evaluate("STC-C3-MCR3", X, y, Z, seed=0, draws=300, stc_steps=True)
     assert seen["n_shapelet_samples"] == 300
+    assert seen["channel_count"] == "uniform" and seen["shapelet_channels"] == 3
+    seen.clear()
+    with pytest.raises(Stop):
+        compare.evaluate(
+            "STC-C3-MCR3-D20K", X, y, Z, seed=0, draws=300, stc_steps=True
+        )
+    assert seen["n_shapelet_samples"] == 20000
     assert seen["channel_count"] == "uniform" and seen["shapelet_channels"] == 3

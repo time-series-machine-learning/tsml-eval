@@ -173,6 +173,7 @@ def paired_module(experiment):
         "stc-c3-mcr3ts-eeg-core90-r0",
         "stc-c3-mcr3ts-mv66-r0",
     )
+    c3_mcr3_d20k = experiment.name == "stc-c3-mcr3-d20k-mv-r0"
     resampled = checkpoint or slow or c2 or rotf_heads or c3
     if (
         c3_eeg
@@ -183,6 +184,7 @@ def paired_module(experiment):
         or c3_stop_r
         or c3_cov
         or c3_mcr3ts
+        or c3_mcr3_d20k
         or floor
         or fill
         or credit
@@ -202,6 +204,7 @@ def paired_module(experiment):
                 CHECKPOINT_THREE,
                 CHECKPOINT_THREE_DIFF_ARMS,
                 CHECKPOINT_THREE_DRAW_ARMS,
+                CHECKPOINT_THREE_MCR3_D20K,
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
                 CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS,
                 CHECKPOINT_THREE_RESAMPLED_STOP,
@@ -224,6 +227,7 @@ def paired_module(experiment):
                 CHECKPOINT_THREE,
                 CHECKPOINT_THREE_DIFF_ARMS,
                 CHECKPOINT_THREE_DRAW_ARMS,
+                CHECKPOINT_THREE_MCR3_D20K,
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
                 CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS,
                 CHECKPOINT_THREE_RESAMPLED_STOP,
@@ -261,6 +265,8 @@ def paired_module(experiment):
                 CHECKPOINT_THREE + "-TS",
                 CHECKPOINT_THREE + "-MCR3-TS",
             }
+        elif c3_mcr3_d20k:
+            expected = {CHECKPOINT_THREE_MCR3_D20K}
         elif c3_next:
             expected = {CHECKPOINT_THREE, *CHECKPOINT_THREE_DRAW_ARMS}
             if experiment.name.endswith("-mv-r0"):
@@ -322,6 +328,7 @@ def paired_module(experiment):
                 or c3_stop_r
                 or c3_cov
                 or c3_mcr3ts
+                or c3_mcr3_d20k
             )
             or experiment.n_jobs != 1
             or {e.name for e in experiment.estimators} != expected
@@ -372,6 +379,7 @@ C3_EXPERIMENTS = (
     "stc-c3-mcr3ts-eeg-core90-r0",
     "stc-c3-mcr3ts-mv66-r0",
     "stc-c3-eeg-core90-r0",
+    "stc-c3-mcr3-d20k-mv-r0",
 )
 
 

@@ -299,6 +299,7 @@ CHECKPOINT_THREE_COVARIANCE_ARMS = {
         "tangent_space": True,
     },
 }
+CHECKPOINT_THREE_MCR3_D20K = CHECKPOINT_THREE + "-MCR3-D20K"
 CHECKPOINT_THREE_ARMS = {
     CHECKPOINT_THREE: dict(_C3_BASE),
     **CHECKPOINT_THREE_DIFF_ARMS,
@@ -307,6 +308,13 @@ CHECKPOINT_THREE_ARMS = {
     **CHECKPOINT_THREE_DRAW_ARMS,
     **CHECKPOINT_THREE_STOP_ARMS,
     **CHECKPOINT_THREE_COVARIANCE_ARMS,
+    CHECKPOINT_THREE_MCR3_D20K: {
+        **_C3_BASE,
+        "shapelet_channels": 3,
+        "proba_multichannel": 1.0,
+        "channel_count": "uniform",
+        "draws": 20000,
+    },
 }
 CHECKPOINT_THREE_HEAD = "STC-C1-SimpleRotF-PreVal"
 CHECKPOINT_THREE_EXTRA = {

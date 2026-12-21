@@ -1,0 +1,38 @@
+# Follow-up to Study A (NEXT_EXPERIMENTS.md, 20 Dec 2026):
+# STC-C3-MCR3-D20K (1 to 3 channels uniformly per candidate, 20,000 draws) on the
+# 42 Multiverse problems, split 0, with train files, in the exact same Iridis 6
+# environment (tsml-eval-torch, sklearn 1.9.1) as Study A so it compares directly
+# against C3Next-Multiverse-r0's STC-C3, STC-C3-MCR3, and STC-C3-D20K.
+[experiment]
+name = "stc-c3-mcr3-d20k-mv-r0"
+cluster = "iridis6"
+resources = "cpu"
+task = "stc-comparison"
+repo_dir = "{home}/Code/tsml-eval-stc-mcr3-d20k"
+branch = "stc-mcr3-d20k"
+pin_commit = true
+data_dir = "{home}/Data/STC-Multiverse42"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/hilbert_mv.txt"
+extra_args = []
+results_dir = "{home}/Results/STC/C3MCR3D20K-Multiverse-r0"
+resamples = [0]
+priority = "resample"
+n_jobs = 1
+train_files = true
+smallest_datasets_first = true
+email = ""
+
+[estimators]
+ShapeletBased = ["STC-C3-MCR3-D20K"]
+
+[slurm]
+env_name = "tsml-eval-torch"
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'export STC_AEON_COMMIT=$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)',
+    'test "$STC_AEON_COMMIT" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+    'export STC_EVAL_COMMIT=$(git -C "$HOME/Code/tsml-eval-stc-mcr3-d20k" rev-parse HEAD)',
+    'python -c "import aeon, pathlib; assert pathlib.Path(aeon.__file__).resolve().parent == pathlib.Path.home().resolve() / \"Code/aeon-head/aeon\""',
+]
