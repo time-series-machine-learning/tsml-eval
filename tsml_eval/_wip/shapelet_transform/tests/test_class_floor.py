@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from tsml_eval._wip.shapelet_transform import compare
+from tsml_eval._wip.shapelet_transform import compare, pooling
 from tsml_eval._wip.shapelet_transform._class_floor import BASE, ClassFloorTransform
 from tsml_eval._wip.shapelet_transform._quality_study import CLASS_FLOOR
 from tsml_eval._wip.shapelet_transform.occurrence import dictionary_digest
@@ -11,7 +11,10 @@ from tsml_eval._wip.shapelet_transform.pooling import PoolingTransform
 
 
 @pytest.mark.parametrize("minimum", [1, 20])
-def test_paired_floor(minimum):
+def test_paired_floor(monkeypatch, minimum):
+    # Put the reference transform on the class floor's kernel, so equality is exact.
+    monkeypatch.setattr(pooling._PoolState, "fast", True)
+    monkeypatch.setattr(PoolingTransform, "_fast_kernel", True)
     X = np.random.default_rng(8).normal(size=(30, 2, 70))
     y = np.repeat(["a", "c", "z"], [22, 7, 1])
     ref = PoolingTransform(BASE, n_shapelet_samples=180)

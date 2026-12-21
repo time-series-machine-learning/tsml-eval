@@ -42,11 +42,24 @@ RESAMPLES = {
 }
 
 
+# Fast kernels against the original code and RDST, timed on one node per task.
+SPEED_EXPERIMENTS = ("stc-speed-ucr-r0-29", "stc-speed-mv-r0-29")
 TRAIN_EXPERIMENTS = ("stc-binaryf-train-ucr-r0", "stc-binaryf-train-mv-r0")
 
 
 def paired_module(experiment):
     """Use the controller's STC job arguments for the three-way comparison."""
+    if experiment.name in SPEED_EXPERIMENTS:
+        if (
+            experiment.task != "stc-comparison"
+            or experiment.resamples != tuple(range(30))
+            or experiment.extra_args
+            or experiment.n_jobs != 1
+            or not experiment.train_files
+            or [e.name for e in experiment.estimators] != ["STC-C3"]
+        ):
+            raise ValueError("Unexpected speed experiment")
+        return "tsml_eval._wip.shapelet_transform.speed"
     train = experiment.name in TRAIN_EXPERIMENTS
     if experiment.name in ("stc-rdst-8", "stc-rdst-12"):
         start = int(experiment.name.split("-")[-1])
@@ -424,6 +437,9 @@ def configure(runner):
             "stc-rotf-heads-mv-r0-29": (study.CHECKPOINT_TWO, *study.SIMPLE_HEAD_ARMS),
             "stc-c3-t500-ucr-r0-29": (study.CHECKPOINT_THREE_TREES,),
         }
+        if experiment.name in SPEED_EXPERIMENTS:
+            # speed.py writes this arm last.
+            names[experiment.name] = ("STC-C3-Fast",)
         if experiment.name in C3_EXPERIMENTS:
             names[experiment.name] = study.checkpoint_three_outputs(task.estimator)
         if experiment.name not in names:

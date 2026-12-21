@@ -6,7 +6,11 @@ import numpy as np
 from aeon.utils.numba.general import AEON_NUMBA_STD_THRESHOLD
 from numba import njit
 
-from ._batch_shapelet_transform import BatchShapeletTransform, _channel_template
+from ._batch_shapelet_transform import (
+    BatchShapeletTransform,
+    _channel_template,
+    _template,
+)
 from ._fixed_shapelet_transform import _window_moments
 from ._quality_study import (
     CALIB_DESIGNS,
@@ -334,6 +338,297 @@ def _predict(
     return out
 
 
+# Fast single-channel kernels. They compute what _score and _predict compute,
+# which stay as the reference, up to rounding. A normalised template sums to
+# zero, so a window's mean cancels in the dot product and only 1 / std is
+# needed. That depends on the case, channel and stride but not the template, so
+# templates are grouped by channel and stride to share it. Responses are built
+# for many starts at once, which the compiler can vectorise.
+_TILE = 512
+_FASTMATH = {"nnan", "nsz", "contract"}
+
+
+@njit(cache=True, fastmath=_FASTMATH, error_model="numpy")
+def _dots(x, t, stride, first, n, out):
+    """Dot product of t with the n dilated windows of x from start first."""
+    out = out[:n]
+    k = len(t)
+    for i in range(n):
+        out[i] = 0.0
+    j = 0
+    while j + 4 <= k:
+        lo = first + j * stride
+        a = x[lo : lo + n]
+        b = x[lo + stride : lo + stride + n]
+        c = x[lo + 2 * stride : lo + 2 * stride + n]
+        d = x[lo + 3 * stride : lo + 3 * stride + n]
+        ta, tb, tc, td = t[j], t[j + 1], t[j + 2], t[j + 3]
+        for i in range(n):
+            out[i] += ta * a[i] + tb * b[i] + tc * c[i] + td * d[i]
+        j += 4
+    while j < k:
+        lo = first + j * stride
+        a = x[lo : lo + n]
+        ta = t[j]
+        for i in range(n):
+            out[i] += ta * a[i]
+        j += 1
+
+
+@njit(cache=True, fastmath=_FASTMATH, error_model="numpy")
+def _inverse_std(x, k, stride, n, sums, squares, out):
+    """1 / std of the n dilated windows of the centred series x, 0 if flat.
+
+    Direct sums, not rolling ones, so a spike leaves no error in later windows.
+    The variance of a nearly flat window loses precision to cancellation, so
+    those are recomputed about a local origin by _window_moments.
+    """
+    sums, squares, out = sums[:n], squares[:n], out[:n]
+    for i in range(n):
+        sums[i] = 0.0
+        squares[i] = 0.0
+    for j in range(k):
+        a = x[j * stride : j * stride + n]
+        for i in range(n):
+            sums[i] += a[i]
+            squares[i] += a[i] * a[i]
+    scale = 1.0 / k
+    suspect = 0
+    for i in range(n):
+        mean = sums[i] * scale
+        square = squares[i] * scale
+        variance = square - mean * mean
+        flat = variance <= 1e-9 * square + 1e-15
+        suspect += flat
+        out[i] = 1.0 / np.sqrt(1.0 if flat else variance)
+        sums[i] = 1.0 if flat else 0.0
+    if suspect:
+        for i in range(n):
+            if sums[i] == 1.0:
+                std = _window_moments(x[i::stride], 0, k)[4]
+                out[i] = 1.0 / std if std > AEON_NUMBA_STD_THRESHOLD else 0.0
+
+
+@njit(cache=True, fastmath=_FASTMATH)
+def _reduce(responses, n, cutoff, best):
+    """Running maximum and the number of responses above the cutoff."""
+    hits = 0
+    for i in range(n):
+        value = responses[i]
+        best = value if value > best else best
+        hits += value > cutoff
+    return best, hits
+
+
+@njit(cache=True, fastmath=_FASTMATH)
+def _reduce_scaled(responses, scales, n, cutoff, best):
+    hits = 0
+    for i in range(n):
+        value = responses[i] * scales[i]
+        best = value if value > best else best
+        hits += value > cutoff
+    return best, hits
+
+
+@njit(cache=True)
+def _fast_pool(x, t, stride, norm, scales, cutoff, out):
+    """MAX and PPV as _pool, in tiles that stay in the first-level cache."""
+    n = len(x) - (len(t) - 1) * stride
+    best = -np.inf
+    hits = 0
+    for lo in range(0, n, _TILE):
+        size = min(_TILE, n - lo)
+        _dots(x, t, stride, lo, size, out)
+        if norm:
+            best, h = _reduce_scaled(out, scales[lo : lo + size], size, cutoff, best)
+        else:
+            best, h = _reduce(out, size, cutoff, best)
+        hits += h
+    return best, hits / n
+
+
+@njit(cache=True)
+def _starts(size, k, stride):
+    n = size - (k - 1) * stride
+    if n <= 0:
+        raise ValueError("Query shorter than the dilated shapelet span")
+    return n
+
+
+@njit(cache=True)
+def _centre(x, out):
+    """Copy x less its mean into out and return the filled part."""
+    out = out[: len(x)]
+    mean = x.mean()
+    for i in range(len(x)):
+        out[i] = x[i] - mean
+    return out
+
+
+@njit(cache=True)
+def _fast_score(
+    values,
+    offsets,
+    channels,
+    candidates,
+    ids,
+    y,
+    counts,
+    klog,
+    scores,
+    cache,
+    strides,
+    flags,
+    refs,
+    fractions,
+    both,
+    cutoffs,
+    proportions,
+    ppv_wins,
+    measure,
+    exclude_source,
+    variable=None,
+):
+    """_score for single-channel dot products with the single-reference rule."""
+    size = len(ids)
+    k = candidates[ids[0], 1]
+    longest = np.max(np.diff(offsets)) // channels
+    out, scales = np.empty(longest), np.empty(longest)
+    sums, squares, centred = np.empty(longest), np.empty(longest), np.empty(longest)
+    templates = np.empty((size, k))
+    maxima, ppv = np.empty((size, len(y))), np.empty((size, len(y)))
+    keys = np.empty(size, dtype=np.int64)
+    for i, slot in enumerate(ids):
+        case, length, pos, ch = candidates[slot]
+        stride, norm = strides[slot], flags[slot]
+        source = _channel(values, offsets, channels, case, ch)
+        templates[i] = _template(source, pos, length, stride, norm)[0]
+        x = _channel(values, offsets, channels, refs[i], ch)
+        n = _starts(len(x), k, stride)
+        if norm:
+            c = _centre(x, centred)
+            _dots(c, templates[i], stride, 0, n, out)
+            _inverse_std(c, k, stride, n, sums, squares, scales)
+            for q in range(n):
+                out[q] *= scales[q]
+        else:
+            _dots(x, templates[i], stride, 0, n, out)
+        cutoffs[slot] = _upper_cutoff(out[:n], fractions[i])
+        keys[i] = (int(norm) * channels + ch) * (longest + 1) + stride
+    order = np.argsort(keys, kind="mergesort")
+    start = 0
+    while start < size:
+        stop = start + 1
+        while stop < size and keys[order[stop]] == keys[order[start]]:
+            stop += 1
+        slot = ids[order[start]]
+        ch, stride, norm = candidates[slot, 3], strides[slot], flags[slot]
+        for r in range(len(y)):
+            x = _channel(values, offsets, channels, r, ch)
+            n = _starts(len(x), k, stride)
+            if norm:
+                x = _centre(x, centred)
+                _inverse_std(x, k, stride, n, sums, squares, scales)
+            for g in range(start, stop):
+                i = order[g]
+                maxima[i, r], ppv[i, r] = _fast_pool(
+                    x, templates[i], stride, norm, scales, cutoffs[ids[i]], out
+                )
+        start = stop
+    for i, slot in enumerate(ids):
+        case = candidates[slot, 0]
+        if variable is not None:
+            variable[slot] = (
+                maxima[i].max() > maxima[i].min() or ppv[i].max() > ppv[i].min()
+            )
+        exclude = case if exclude_source else -1
+        # Scan high responses first, as _score does.
+        gain = _shapelet_quality(
+            -maxima[i], y, y[case], counts, klog, measure, exclude
+        )
+        ppv_gain = (
+            _shapelet_quality(-ppv[i], y, y[case], counts, klog, measure, exclude)
+            if both
+            else 0.0
+        )
+        ppv_wins[slot] = ppv_gain > gain
+        scores[slot] = max(gain, ppv_gain)
+        if len(cache):
+            cache[slot] = maxima[i]
+            proportions[slot] = ppv[i]
+
+
+@njit(cache=True)
+def _fast_predict(
+    values, offsets, channels, dims, templates, bounds, strides, flags, cutoffs
+):
+    """_predict for single-channel templates of one length."""
+    width = len(dims)
+    k = bounds[1] - bounds[0]
+    longest = np.max(np.diff(offsets)) // channels
+    buffer, scales = np.empty(longest), np.empty(longest)
+    sums, squares, centred = np.empty(longest), np.empty(longest), np.empty(longest)
+    out = np.empty((len(offsets) - 1, 2 * width))
+    keys = np.empty(width, dtype=np.int64)
+    for j in range(width):
+        keys[j] = (int(flags[j]) * channels + dims[j]) * (longest + 1) + strides[j]
+    order = np.argsort(keys, kind="mergesort")
+    for r in range(len(out)):
+        last = -1
+        x = centred
+        for j in order:
+            if keys[j] != last:
+                last = keys[j]
+                x = _channel(values, offsets, channels, r, dims[j])
+                n = _starts(len(x), k, strides[j])
+                if flags[j]:
+                    x = _centre(x, centred)
+                    _inverse_std(x, k, strides[j], n, sums, squares, scales)
+            t = templates[bounds[j] : bounds[j + 1]]
+            out[r, j], out[r, width + j] = _fast_pool(
+                x, t, strides[j], flags[j], scales, cutoffs[j], buffer
+            )
+    return out
+
+
+def _features(
+    values,
+    offsets,
+    channels,
+    set_bounds,
+    set_channels,
+    templates,
+    bounds,
+    strides,
+    flags,
+    corrected,
+    cutoffs,
+    energy_raw=False,
+):
+    """MAX and PPV columns, from the fast kernel where it applies."""
+    single = np.all(np.diff(set_bounds) == 1)
+    one_length = len(set_bounds) > 1 and len(np.unique(np.diff(bounds))) == 1
+    if single and one_length and not corrected and not energy_raw:
+        dims = set_channels[set_bounds[0] : set_bounds[-1]]
+        return _fast_predict(
+            values, offsets, channels, dims, templates, bounds, strides, flags, cutoffs
+        )
+    return _predict(
+        values,
+        offsets,
+        channels,
+        set_bounds,
+        set_channels,
+        templates,
+        bounds,
+        strides,
+        flags,
+        corrected,
+        cutoffs,
+        energy_raw,
+    )
+
+
 def _calibration(y, draws, seed, source=None):
     """Pair by draw ID even if a change to ranking reorders the survivors."""
     rng = np.random.default_rng([seed, 3])
@@ -366,6 +661,10 @@ def credit_stats(credit, source, n_classes):
 
 class _PoolState:
     """Per-fit storage indexed by the batch transform's reusable slots."""
+
+    # The closed pooling and ranking studies compare arms bit for bit, so they
+    # stay on the reference kernel. The class floor transform turns this on.
+    fast = False
 
     def __init__(self, name, draws, seed):
         self.sampling_study = name in SAMPLING_ARMS
@@ -429,6 +728,41 @@ class _PoolState:
         flags,
     ):
         indices = self.ids[slots]
+        measure = QUALITY_MEASURES.get(self.measure, -1)
+        lengths = candidates[slots, 1]
+        if (
+            self.fast
+            and channel_sets.shape[1] == 1
+            and not self.corrected
+            and self.rule == "single"
+            and measure not in (-1, _BEST_CLASS_F)
+            and np.all(lengths == lengths[0])
+        ):
+            _fast_score(
+                values,
+                offsets,
+                channels,
+                candidates,
+                slots,
+                y,
+                counts,
+                klog,
+                scores,
+                cache,
+                strides,
+                flags,
+                self.refs[indices],
+                self.u[indices],
+                self.ranking in ("best_ig", "best_score"),
+                self.cutoffs,
+                self.ppv,
+                self.wins,
+                measure,
+                self.exclude,
+                getattr(self, "variable", None),
+            )
+            self._digest(slots, flags)
+            return
         _score(
             values,
             offsets,
@@ -453,12 +787,15 @@ class _PoolState:
             self.wins,
             self.rule == "global",
             self.rule == "energy",
-            QUALITY_MEASURES.get(self.measure, -1),
+            measure,
             self.exclude,
             self.priorities[indices],
             getattr(self, "variable", None),
             self.credit,
         )
+        self._digest(slots, flags)
+
+    def _digest(self, slots, flags):
         self.thresholds.update(self.cutoffs[slots])
         self.norm_thresholds.update(self.cutoffs[slots[flags[slots]]])
         self.n_wins += int(self.wins[slots].sum())
@@ -519,6 +856,8 @@ class _PoolState:
 class PoolingTransform(BatchShapeletTransform):
     """Single-worker pooling study with paired candidate streams."""
 
+    _fast_kernel = False
+
     def __init__(
         self,
         design,
@@ -566,7 +905,8 @@ class PoolingTransform(BatchShapeletTransform):
                 self, X, super()._transform(X), self.cutoffs_, ppv=feature == "ppv"
             )
         values, offsets = self._pack_collection(X)
-        return _predict(
+        predict = _features if self._fast_kernel else _predict
+        return predict(
             values,
             offsets,
             self.n_channels_,

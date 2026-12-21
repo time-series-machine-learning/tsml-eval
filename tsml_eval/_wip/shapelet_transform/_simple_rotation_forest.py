@@ -7,7 +7,9 @@ subsample of the cases. By default there are no class subsets, unlike
 Rotation Forest, and every group in a tree uses the same subsample. Each tree
 is then grown in full on all training cases, Gini on ``max_features`` features
 per node, so the fitted forest does not depend on whether a train estimate is
-asked for.
+asked for. A rotated feature is computed only at the nodes that try it, not for
+the whole collection; _rotate and _grow are the direct version, kept as the
+reference for the tests.
 
 ``fit_predict_proba`` also grows, for each tree's rotation, a tree on a
 bootstrap sample, scores the cases it did not see and discards it. The
@@ -29,6 +31,8 @@ from sklearn.utils import check_random_state
 
 # scikit-learn's tree treats feature values this close as equal.
 FEATURE_THRESHOLD = 1e-7
+# Nodes with at least this many cases sort with _radix_sort_pairs.
+RADIX_CASES = 400
 
 
 @njit(cache=True, nogil=True)
@@ -153,6 +157,278 @@ def _add_proba(X, feature, threshold, children, counts, out):
             out[i, c] += counts[node, c] / total
 
 
+@njit(cache=True, nogil=True)
+def _sort_pairs(values, labels, n):
+    """Sort the first n values in place, carrying their labels."""
+    stack = np.empty((64, 2), np.int64)
+    stack[0, 0], stack[0, 1] = 0, n - 1
+    top = 1
+    while top > 0:
+        top -= 1
+        lo, hi = stack[top, 0], stack[top, 1]
+        while hi - lo > 20:
+            a, b, c = values[lo], values[(lo + hi) // 2], values[hi]
+            pivot = max(min(a, b), min(max(a, b), c))
+            i, j = lo, hi
+            while i <= j:
+                while values[i] < pivot:
+                    i += 1
+                while values[j] > pivot:
+                    j -= 1
+                if i <= j:
+                    values[i], values[j] = values[j], values[i]
+                    labels[i], labels[j] = labels[j], labels[i]
+                    i += 1
+                    j -= 1
+            # Stack the longer side, so the depth is at most log2(n).
+            if j - lo < hi - i:
+                stack[top, 0], stack[top, 1] = i, hi
+                hi = j
+            else:
+                stack[top, 0], stack[top, 1] = lo, j
+                lo = i
+            top += 1
+        for i in range(lo + 1, hi + 1):
+            v, c = values[i], labels[i]
+            j = i - 1
+            while j >= lo and values[j] > v:
+                values[j + 1], labels[j + 1] = values[j], labels[j]
+                j -= 1
+            values[j + 1], labels[j + 1] = v, c
+
+
+@njit(cache=True, nogil=True)
+def _radix_sort_pairs(values, labels, n, low, high, keys, other, out, out_labels):
+    """_sort_pairs for larger n, given the range of the values.
+
+    Three 11-bit passes order the values on a 33-bit grid over [low, high]. The
+    insertion pass that ends it then settles values sharing a grid cell, so the
+    order is exact.
+    """
+    scale = 8589934591.0 / (high - low)
+    mask, shift = np.uint64(2047), np.uint64(31)
+    hist = np.zeros((3, 2048), np.int64)
+    for i in range(n):
+        cell = np.uint64(np.int64((values[i] - low) * scale))
+        keys[i] = (cell << shift) | np.uint64(i)
+        hist[0, cell & mask] += 1
+        hist[1, (cell >> np.uint64(11)) & mask] += 1
+        hist[2, (cell >> np.uint64(22)) & mask] += 1
+    for digit in range(3):
+        starts = hist[digit]
+        total = 0
+        for b in range(2048):
+            count = starts[b]
+            starts[b] = total
+            total += count
+        move = np.uint64(31 + 11 * digit)
+        for i in range(n):
+            b = (keys[i] >> move) & mask
+            other[starts[b]] = keys[i]
+            starts[b] += 1
+        keys, other = other, keys
+    for i in range(n):
+        j = keys[i] & np.uint64(2147483647)
+        out[i], out_labels[i] = values[j], labels[j]
+    for i in range(n):
+        v, c = out[i], out_labels[i]
+        j = i - 1
+        while j >= 0 and values[j] > v:
+            values[j + 1], labels[j + 1] = values[j], labels[j]
+            j -= 1
+        values[j + 1], labels[j + 1] = v, c
+
+
+@njit(cache=True, nogil=True)
+def _grow_rotated(
+    XT, inputs, weights, y, rows, n_classes, max_features, min_samples_leaf, seed
+):
+    """_grow on rotated features, computing each only at the nodes that try it.
+
+    Rotated feature f is the sum over a of weights[f, a] * XT[inputs[f, a]]. The
+    random draws and split rules are _grow's, so the tree is the one _grow
+    finds on the rotated matrix, up to rounding. Returns per node the inputs
+    and weights of its split feature in place of the whole rotation.
+    """
+    np.random.seed(seed)
+    n = rows.shape[0]
+    p, width = inputs.shape
+    max_nodes = 2 * n + 1
+    feature = np.full(max_nodes, -1, np.int64)
+    threshold = np.zeros(max_nodes)
+    children = np.full((max_nodes, 2), -1, np.int64)
+    counts = np.zeros((max_nodes, n_classes))
+    idx = rows.copy()
+    stack = np.empty((max_nodes, 3), np.int64)
+    stack[0, 0], stack[0, 1], stack[0, 2] = 0, 0, n
+    top, n_nodes = 1, 1
+    feats = np.arange(p)
+    vals = np.empty(n)
+    labels = np.empty(n, np.int64)
+    left = np.empty(n_classes)
+    right = np.empty(n_classes)
+    size = n if n >= RADIX_CASES else 0
+    scratch = (
+        np.empty(size, np.uint64),
+        np.empty(size, np.uint64),
+        np.empty(size),
+        np.empty(size, np.int64),
+    )
+    while top > 0:
+        top -= 1
+        node, start, end = stack[top, 0], stack[top, 1], stack[top, 2]
+        m = end - start
+        for i in range(start, end):
+            counts[node, y[idx[i]]] += 1
+        total_sq = 0.0
+        largest = 0.0
+        for c in range(n_classes):
+            total_sq += counts[node, c] * counts[node, c]
+            largest = max(largest, counts[node, c])
+        if m < 2 * min_samples_leaf or largest == m:
+            continue
+        best_score, best_f, best_t = -1.0, -1, 0.0
+        visited, tried, i = 0, 0, 0
+        while i < p and (visited < max_features or tried == 0):
+            j = np.random.randint(i, p)
+            f = feats[j]
+            feats[j] = feats[i]
+            feats[i] = f
+            i += 1
+            visited += 1
+            for k in range(m):
+                vals[k] = 0.0
+            for a in range(width):
+                w = weights[f, a]
+                if w != 0.0:
+                    x = XT[inputs[f, a]]
+                    for k in range(m):
+                        vals[k] += w * x[idx[start + k]]
+            low, high = vals[0], vals[0]
+            for k in range(m):
+                low = min(low, vals[k])
+                high = max(high, vals[k])
+            if high <= low + FEATURE_THRESHOLD:
+                continue
+            tried += 1
+            for k in range(m):
+                labels[k] = y[idx[start + k]]
+            if m < RADIX_CASES:
+                _sort_pairs(vals, labels, m)
+            else:
+                _radix_sort_pairs(vals, labels, m, low, high, *scratch)
+            for c in range(n_classes):
+                left[c] = 0.0
+                right[c] = counts[node, c]
+            left_sq, right_sq = 0.0, total_sq
+            for k in range(m - 1):
+                c = labels[k]
+                left_sq += 2.0 * left[c] + 1.0
+                left[c] += 1.0
+                right_sq -= 2.0 * right[c] - 1.0
+                right[c] -= 1.0
+                v0, v1 = vals[k], vals[k + 1]
+                n_left = k + 1
+                if v1 <= v0 + FEATURE_THRESHOLD or n_left < min_samples_leaf:
+                    continue
+                if m - n_left < min_samples_leaf:
+                    continue
+                score = left_sq / n_left + right_sq / (m - n_left)
+                if score > best_score:
+                    best_score, best_f = score, f
+                    best_t = 0.5 * (v0 + v1)
+                    if best_t >= v1:
+                        best_t = v0
+        if best_f < 0:
+            continue
+        lo, hi = start, end - 1
+        while lo <= hi:
+            value = 0.0
+            for a in range(width):
+                value += weights[best_f, a] * XT[inputs[best_f, a], idx[lo]]
+            if value <= best_t:
+                lo += 1
+            else:
+                idx[lo], idx[hi] = idx[hi], idx[lo]
+                hi -= 1
+        feature[node], threshold[node] = best_f, best_t
+        children[node, 0], children[node, 1] = n_nodes, n_nodes + 1
+        stack[top, 0], stack[top, 1], stack[top, 2] = n_nodes, start, lo
+        stack[top + 1, 0], stack[top + 1, 1], stack[top + 1, 2] = n_nodes + 1, lo, end
+        top += 2
+        n_nodes += 2
+    used = np.maximum(feature[:n_nodes], 0)
+    return (
+        feature[:n_nodes].copy(),
+        inputs[used],
+        weights[used],
+        threshold[:n_nodes].copy(),
+        children[:n_nodes].copy(),
+        counts[:n_nodes].copy(),
+    )
+
+
+@njit(cache=True, nogil=True)
+def _add_rotated_proba(
+    X, cases, feature, inputs, weights, threshold, children, counts, out
+):
+    """Add the leaf class distribution of X[cases[i]] to out[cases[i]]."""
+    for i in cases:
+        node = 0
+        while feature[node] >= 0:
+            value = 0.0
+            for a in range(inputs.shape[1]):
+                value += weights[node, a] * X[i, inputs[node, a]]
+            node = children[node, 0 if value <= threshold[node] else 1]
+        total = 0.0
+        for c in range(counts.shape[1]):
+            total += counts[node, c]
+        for c in range(counts.shape[1]):
+            out[i, c] += counts[node, c] / total
+
+
+@njit(cache=True, nogil=True)
+def _scatter(XT, chosen, groups):
+    """Centred scatter matrix of each feature group over the chosen cases."""
+    g, s = groups.shape
+    n = len(chosen)
+    out = np.empty((g, s, s))
+    block = np.empty((s, n))
+    for r in range(g):
+        for a in range(s):
+            x = XT[groups[r, a]]
+            mean = 0.0
+            for i in range(n):
+                block[a, i] = x[chosen[i]]
+                mean += block[a, i]
+            mean /= n
+            for i in range(n):
+                block[a, i] -= mean
+        for a in range(s):
+            for b in range(a, s):
+                total = 0.0
+                for i in range(n):
+                    total += block[a, i] * block[b, i]
+                out[r, a, b] = total
+                out[r, b, a] = total
+    return out
+
+
+def _sparse_rotation(rotation, p, group_size):
+    """Inputs and weights of every rotated feature, in _rotate's column order."""
+    groups, axes, rest, rest_axes = rotation
+    inputs = np.zeros((p, group_size), dtype=np.int64)
+    weights = np.zeros((p, group_size))
+    done = groups.size
+    if done:
+        inputs[:done] = np.repeat(groups, group_size, axis=0)
+        weights[:done] = axes.transpose(0, 2, 1).reshape(done, group_size)
+    if rest.size:
+        inputs[done:, : rest.size] = rest
+        weights[done:, : rest.size] = rest_axes.T
+    return inputs, weights
+
+
 def _rotation(X, rng, group_size, sample_fraction, sampling="tree", codes=None):
     """Random feature groups and their principal axes.
 
@@ -167,23 +443,21 @@ def _rotation(X, rng, group_size, sample_fraction, sampling="tree", codes=None):
     n, p = X.shape
     size = min(n, max(2, int(sample_fraction * n)))
     chosen = rng.choice(n, size=size, replace=False)
-    sample = X[chosen]
     perm = rng.permutation(p)
     n_groups = p // group_size
     groups = perm[: n_groups * group_size].reshape(n_groups, group_size)
     rest = perm[n_groups * group_size :]
     if sampling == "tree-class":
-        axes, rest_axes = _class_subset_axes(sample, codes[chosen], rng, groups, rest)
+        axes, rest_axes = _class_subset_axes(
+            X[chosen], codes[chosen], rng, groups, rest
+        )
         return groups, axes, rest, rest_axes
     axes = np.empty((n_groups, group_size, group_size))
     if n_groups:
-        block = sample[:, groups].transpose(1, 0, 2)
-        block = block - block.mean(axis=1, keepdims=True)
-        axes = np.linalg.eigh(block.transpose(0, 2, 1) @ block)[1]
+        axes = np.linalg.eigh(_scatter(X.T, chosen, groups))[1]
     rest_axes = np.empty((0, 0))
     if rest.size:
-        block = sample[:, rest] - sample[:, rest].mean(axis=0)
-        rest_axes = np.linalg.eigh(block.T @ block)[1]
+        rest_axes = np.linalg.eigh(_scatter(X.T, chosen, rest[None]))[1][0]
     return groups, axes, rest, rest_axes
 
 
@@ -394,7 +668,8 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
     classes_ : np.ndarray
         Class labels.
     estimators_ : list
-        (rotation, tree) per tree, both used for prediction.
+        Per tree the arrays _grow_rotated returns: each node's split feature
+        with its input features and weights, threshold, children and counts.
     """
 
     def __init__(
@@ -436,8 +711,9 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
         if self._constant_ is not None:
             out[:] = self._constant_
             return out
-        for rotation, tree in self.estimators_:
-            _add_proba(_rotate(X, rotation), *tree, out)
+        cases = np.arange(X.shape[0])
+        for tree in self.estimators_:
+            _add_rotated_proba(X, cases, *tree, out)
         return out / len(self.estimators_)
 
     def predict(self, X):
@@ -464,7 +740,14 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
         X = np.asarray(X, dtype=np.float64)
         if X.ndim != 2 or X.shape[1] != self.n_features_in_:
             raise ValueError(f"Expected 2D input with {self.n_features_in_} features")
-        return (X[:, self.keep_] - self.min_) / self.range_
+        return self._scale(X).T.copy()
+
+    def _scale(self, X):
+        """Informative features on [0, 1], as (n_features, n_cases)."""
+        XT = X.T[self.keep_]
+        XT -= self.min_[:, None]
+        XT /= self.range_[:, None]
+        return XT
 
     def _fit(self, X, y, oob):
         X = np.asarray(X, dtype=np.float64)
@@ -481,7 +764,8 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
         self.keep_ = high > low
         self.min_ = low[self.keep_]
         self.range_ = (high - low)[self.keep_]
-        X = (X[:, self.keep_] - self.min_) / self.range_
+        XT = self._scale(X)
+        X = XT.T
         max_features = self._check_params(max(1, X.shape[1]))
         self.estimators_ = []
         # One class, or no informative feature: predict the training prior.
@@ -503,10 +787,11 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
                 self.sampling,
                 codes,
             )
-            R = _rotate(X, rotation)
-            RT = np.ascontiguousarray(R.T)
-            tree = _grow(
-                RT,
+            inputs, weights = _sparse_rotation(rotation, len(XT), self.group_size)
+            tree = _grow_rotated(
+                XT,
+                inputs,
+                weights,
                 codes,
                 everyone,
                 k,
@@ -514,15 +799,17 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
                 self.min_samples_leaf,
                 int(tree_seq.generate_state(1)[0]),
             )
-            self.estimators_.append((rotation, tree))
+            self.estimators_.append(tree)
             if oob:
                 rng = np.random.default_rng(boot_seq)
                 boot = rng.integers(0, n, n).astype(np.int64)
                 left_out = np.ones(n, dtype=bool)
                 left_out[boot] = False
                 if left_out.any():
-                    bag = _grow(
-                        RT,
+                    bag = _grow_rotated(
+                        XT,
+                        inputs,
+                        weights,
                         codes,
                         boot,
                         k,
@@ -530,9 +817,7 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
                         self.min_samples_leaf,
                         int(rng.integers(np.iinfo(np.uint32).max)),
                     )
-                    part = np.zeros((int(left_out.sum()), k))
-                    _add_proba(R[left_out], *bag, part)
-                    oob_sum[left_out] += part
+                    _add_rotated_proba(X, np.flatnonzero(left_out), *bag, oob_sum)
                     oob_count[left_out] += 1
         if not oob:
             return None

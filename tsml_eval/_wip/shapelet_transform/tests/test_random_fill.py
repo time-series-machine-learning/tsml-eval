@@ -5,14 +5,17 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tsml_eval._wip.shapelet_transform import compare, hali
+from tsml_eval._wip.shapelet_transform import compare, hali, pooling
 from tsml_eval._wip.shapelet_transform._class_floor import BASE, ClassFloorTransform
 from tsml_eval._wip.shapelet_transform._quality_study import RANDOM_FILL
 from tsml_eval._wip.shapelet_transform.pooling import PoolingTransform
 
 
 @pytest.mark.parametrize("classes", [2, 3, 12])
-def test_random_fill(classes):
+def test_random_fill(monkeypatch, classes):
+    # Put the reference transform on the class floor's kernel, so equality is exact.
+    monkeypatch.setattr(pooling._PoolState, "fast", True)
+    monkeypatch.setattr(PoolingTransform, "_fast_kernel", True)
     X = np.random.default_rng(4).normal(size=(48, 2, 70))
     y = np.arange(len(X)) % classes
     ref = PoolingTransform(BASE, n_shapelet_samples=2000)

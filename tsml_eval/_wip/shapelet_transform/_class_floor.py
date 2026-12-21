@@ -18,8 +18,8 @@ from .occurrence import dictionary_digest
 from .pooling import (
     PoolingTransform,
     _calibration,
+    _features,
     _PoolState,
-    _predict,
     credit_stats,
 )
 
@@ -64,6 +64,8 @@ def add_representations(X, diff=False, hilbert=False):
 
 class _Reserve(_PoolState):
     """Save draw metadata before slot reuse, without storing 10,000 feature pairs."""
+
+    fast = True
 
     def allocate(self, capacity, cache_rows, y):
         super().allocate(capacity, cache_rows, y)
@@ -229,6 +231,8 @@ def _additional(model, y, missing, rng, values, offsets, design=BASE):
 
 class ClassFloorTransform(PoolingTransform):
     """Preserve baseline features, then fill deficits by score or random draws."""
+
+    _fast_kernel = True
 
     def __init__(
         self,
@@ -590,7 +594,7 @@ class ClassFloorTransform(PoolingTransform):
         if cache_distance_vectors:
             if not additions:
                 return np.column_stack((maxima, bank.training_ppv))
-            more = _predict(
+            more = _features(
                 values,
                 offsets,
                 self.n_channels_,
