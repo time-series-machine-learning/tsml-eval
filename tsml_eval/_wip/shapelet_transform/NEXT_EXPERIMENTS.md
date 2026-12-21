@@ -558,9 +558,17 @@ Univariate first; Multiverse work is held until it is done.
   HC-Shapeleter) are compared at resample 0 only; HC2 with STRIDE (HC2.1) at 30.
 - Not now: Shapeleter train files beyond resample 0, the Multiverse comparator fill, the
   split-0 stopping arms on the 24 new Multiverse problems, MCR3-TS on the Multiverse 66.
-- Candidate next univariate study: scale the dictionary cap (now min(10 x training cases,
-  1,000) shapelets) with training size above 1,000 cases, where Shapeleter's only
-  significant edge is (+0.66 balanced accuracy, 11 of 14 problems, p=0.048).
+- Then some minor variants, then improvements in this order (Tony, 21 Dec):
+  1. Easy first: does SimpleRotF with 500 trees beat 200? Fit both heads on the same
+     transform in one run, so the comparison is exactly paired and costs one transform.
+  2. Use the free leave-one-out loss of the PreVal ridge to choose per problem between:
+     - a bigger dictionary: the cap is now min(10 x training cases, 1,000) shapelets, and
+       Shapeleter's only significant edge is on problems with at least 1,000 training
+       cases (+0.66 balanced accuracy, 11 of 14, p=0.048);
+     - raw, Hilbert and first differences as three channels with MCR3 shapelets.
+     Each candidate arm records the ridge's leave-one-out loss on its final features, so
+     the selector (lowest loss, only from 50 training cases up) can be evaluated from the
+     result files without a separate selection run.
 
 ## Later
 
