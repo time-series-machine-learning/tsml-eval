@@ -547,6 +547,21 @@ from the same run (identical to Study A in all 252 files). `C3Cov-Multiverse-r0`
   core 90 (`C3-EEG-core90-r0` is the STC-C3 baseline: 49.81 balanced accuracy against a
   Majority of 40.60).
 
+## Univariate wrap-up (Tony, 21 Dec)
+
+Univariate first; Multiverse work is held until it is done.
+- Comparators at 30 resamples on UCR 142: Shapeleter is complete. RDST (resamples 3 to 9
+  and 12 to 29) and HC2's components (resamples 26 to 29) are being filled on Iridis by orc
+  as new experiments writing to `~/Results/STC-Refs/UCR`. The Universe run itself is left
+  alone. Shapelet comparators go first.
+- HC2 at 30 resamples is rebuilt from components on goblin. HC2 variants (HC-RDST,
+  HC-Shapeleter) are compared at resample 0 only; HC2 with STRIDE (HC2.1) at 30.
+- Not now: Shapeleter train files beyond resample 0, the Multiverse comparator fill, the
+  split-0 stopping arms on the 24 new Multiverse problems, MCR3-TS on the Multiverse 66.
+- Candidate next univariate study: scale the dictionary cap (now min(10 x training cases,
+  1,000) shapelets) with training size above 1,000 cases, where Shapeleter's only
+  significant edge is (+0.66 balanced accuracy, 11 of 14 problems, p=0.048).
+
 ## Later
 
 - Multi-channel shapelets across views of one channel (raw, Hilbert, first differences):
