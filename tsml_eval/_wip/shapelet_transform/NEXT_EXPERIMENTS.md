@@ -242,7 +242,29 @@ draws it repeats a proposal about 310 times on UCR and 60 on the Multiverse and 
 distinct case-regions sampled by 6% (UCR) and 2% (Multiverse). There is little redundancy
 for coverage to remove, and steering away from poor regions or channels does not help.
 
-## Study C: dynamic caps (moved to Iridis 6 on 21 Dec)
+### By problem size (21 Dec)
+
+Tony: small problems could mask an effect on large ones. Problems split into terciles by
+candidate space (training cases x length x channels) and, separately, by STC-C3 fit time;
+split 0, so 42 UCR or 14 Multiverse problems per tercile. Balanced accuracy difference
+against Uniform (better/worse, Wilcoxon p):
+
+| Arm | UCR small | UCR large | Multiverse small | Multiverse large |
+|---|---|---|---|---|
+| CovHard | -0.57 (6/16, 0.05) | -0.12 (21/18, 0.96) | -0.16 (5/5, 1.00) | -0.33 (5/7, 1.00) |
+| CovSoft | -0.24 (11/19, 0.13) | -0.26 (15/21, 0.22) | -0.23 (7/5, 0.91) | +1.16 (9/1, 0.04) |
+| SupLoc | -0.71 (9/19, 0.05) | -0.28 (14/21, 0.16) | +0.19 (7/3, 0.28) | -0.82 (7/5, 0.91) |
+| SupChan | | | -1.92 (3/10, 0.07) | +0.46 (6/5, 0.58) |
+| SupBoth | | | -1.81 (6/6, 0.52) | -0.54 (6/6, 0.68) |
+
+No arm's gain rises with size (Spearman with log size, |rho| <= 0.24, p >= 0.13). On UCR
+the guided arms lose on small problems and are neutral on large ones. The one large-tercile
+win, CovSoft on the Multiverse, comes with worse log loss (+0.020), moves to the medium
+tercile when size is measured by fit time, and is one of 36 tercile tests. Saturation
+cannot be masking much: uniform sampling repeats a proposal 1.7% of the time on the
+smallest third of UCR (median) and 0.1% on the largest. No hidden effect on large problems.
+
+## Study C: dynamic caps (done 21 Dec on Iridis 6: Stop passes on UCR, fails on the Multiverse)
 
 Tony (20 Dec): 10,000 draws is arbitrary, wasteful on tiny problems and possibly short on
 problems with many channels. Three separate issues, each tested as its own arm.
@@ -409,6 +431,41 @@ Multiverse controls and 24 Stop problems, kept on the desktop in
 On those 24 problems (the quickest), Stop stopped on 16 (4,000 to 8,000 draws) and cut
 total fit time by 22% (median per problem 10%), balanced accuracy 78.27 against 78.53
 (7/12/5, p = 0.88), log loss 0.565 against 0.571 (9/7, p = 0.23). Indicative only.
+
+### Results (Iridis 6, split 0, 21 Dec)
+
+`C3Stop-{UCR,Multiverse}-r0`, 420 tasks, no failures; STC-C3 controls identical to Study A
+in every file. Vote output; fit is total over problems on one machine.
+
+| Arm | Balanced accuracy | Log loss | AUROC | Fit (h) | Draws (median) |
+|---|---|---|---|---|---|
+| UCR (126) Majority | 29.76 | 1.470 | | | |
+| UCR STC-C3 | 83.54 | 0.428 | 0.948 | 1.16 | 10,000 |
+| UCR STC-C3-Stop | 83.45 | 0.433 | 0.948 | 0.87 (0.75x) | 5,700 |
+| Multiverse (42) Majority | 31.04 | 1.380 | | | |
+| Multiverse STC-C3 | 76.62 | 0.520 | 0.889 | 0.96 | 10,000 |
+| Multiverse STC-C3-Stop | 76.37 | 0.521 | 0.888 | 0.83 (0.87x) | 8,000 |
+| Multiverse STC-C3-MaxD | 76.56 | 0.516 | 0.898 | 1.67 (1.73x) | 20,000 |
+| Multiverse STC-C3-Stop-MaxD | 76.80 | 0.515 | 0.891 | 1.21 (1.25x) | 6,850 |
+
+- Stop, UCR: -0.09 balanced accuracy (35/35, p = 0.68), log loss +0.005 (40/52, p = 0.37);
+  stopped on 92 of 126 (59 at 4,000 draws, the earliest possible); the 34 that ran to
+  10,000 are unchanged. Passes the rule (no harm, 25% less fit time).
+- Stop, Multiverse: -0.25 (9/10, p = 0.37), 13% less fit time; stopped on 24 of 42. Fails
+  the rule on both counts.
+- By size (terciles of STC-C3 fit time): on UCR the small third loses 0.33 (8/12) and holds
+  3% of the fit time; the large third gains 0.13 (17/7) and holds 80%, with 26% saved. On
+  the Multiverse the large third loses 0.48 (2/5, p = 0.08) and saves only 12%, because
+  half of the large problems run to 10,000. Stop costs a little where it saves nothing.
+- The checks are cheap: 0.5 minutes in total on UCR. `best_loss_` is the summed
+  leave-one-out log loss, so the 0.001 floor matters only near zero.
+- MaxD and Stop-MaxD: no gain (-0.06, p = 0.50; +0.18, p = 0.63) at 1.73x and 1.25x.
+  Neither goes to resamples 1 to 9.
+- MaxD reproduces D20K exactly where it draws 20,000 (3 problems, d = 8). Above d = 8 it
+  draws more and is 2.87 below D20K (19 problems); below d = 8, with 12,600 to 19,100
+  draws, it is 0.80 below. 20,000 is not a trend in draws: D20K's +1.62 at split 0 is
+  probably partly noise, so MCR3 (balanced accuracy and log loss both p < 0.03) is the
+  safer Multiverse candidate for resamples 1 to 9.
 
 ## Covariance study (orc, Iridis 6, 21 Dec)
 
