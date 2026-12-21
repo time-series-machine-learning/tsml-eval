@@ -12,6 +12,7 @@ from ._batch_shapelet_transform import (
     _draw_candidates,
     _draw_channel_sets,
 )
+from ._stopping import LooStopper
 from .occurrence import dictionary_digest
 from .pooling import (
     PoolingTransform,
@@ -129,6 +130,25 @@ class _Reserve(_PoolState):
         if self.credit is not None:
             self.credited[ids] = self.credit[slots]
 
+    def truncate(self, drawn):
+        """Keep the draws made before an early stop; later IDs were never scored."""
+        self.draws = drawn
+        for name in (
+            "candidates",
+            "scores",
+            "strides",
+            "normalised",
+            "threshold",
+            "ppv_won",
+            "eligible",
+            "set_sizes",
+            "channel_sets",
+            "credited",
+        ):
+            values = getattr(self, name, None)
+            if values is not None:
+                setattr(self, name, values[:drawn])
+
 
 def _additional(model, y, missing, rng, values, offsets, design=BASE):
     """Draw within deficit classes only, independently of the paired stream."""
@@ -224,10 +244,12 @@ class ClassFloorTransform(PoolingTransform):
         shapelet_channels=1,
         proba_multichannel=0.0,
         channel_count="fixed",
+        stopping=None,
     ):
         self.hilbert = hilbert
         self.diff = diff
         self.alpha = alpha
+        self.stopping = stopping
         self.min_per_class = min_per_class
         self.min_total = min_total
         self.random_fill = random_fill
@@ -251,10 +273,22 @@ class ClassFloorTransform(PoolingTransform):
         X = add_representations(X, self.diff, self.hilbert)
         self._channel_block = X[0].shape[0] // (1 + self.diff + self.hilbert)
         bank = _Reserve(self.design, self.n_shapelet_samples, self.random_state)
+        if self.stopping not in (None, "loo"):
+            raise ValueError("stopping must be None or 'loo'")
+        self._stopper = (
+            LooStopper(self.n_shapelet_samples) if self.stopping == "loo" else None
+        )
         maxima = BatchShapeletTransform._fit_shapelets(
             self, X, y, cache_distance_vectors, pool=bank
         )
+        # The floor ranks only draws that were made. Without a stop this keeps
+        # every array whole, so fits without stopping are unchanged.
+        drawn = self.n_shapelet_samples_
+        if drawn < bank.draws:
+            bank.truncate(drawn)
         meta = self.pool_stats_
+        if self._stopper is not None:
+            meta.update(self._stopper.stats(drawn))
         start = len(self.shapelets)
         counts = np.bincount([s[5] for s in self.shapelets], minlength=self.n_classes_)
         meta.update(
@@ -429,7 +463,7 @@ class ClassFloorTransform(PoolingTransform):
             self.ppv_wins_ = np.concatenate((self.ppv_wins_, wins))
             self.source_classes_ = encoded[[s[4] for s in self.shapelets]]
             self._build_transform_inputs()
-        original = self.draw_ids_[self.draw_ids_ < self.n_shapelet_samples]
+        original = self.draw_ids_[self.draw_ids_ < bank.draws]
         meta.update(
             counts_from_original_draws=np.bincount(
                 encoded[bank.candidates[original, 0]], minlength=self.n_classes_

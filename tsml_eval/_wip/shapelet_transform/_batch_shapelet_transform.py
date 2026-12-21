@@ -274,6 +274,12 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
             limit = int(limit)
         per_class = self._max_shapelets // self.n_classes_
         capacity = min(limit, per_class * self.n_classes_ + self.batch_size)
+        # A subclass may set a stopper (_stopping.py). It reads the retained
+        # slots' training features, so they are cached even in a plain fit.
+        stopper = getattr(self, "_stopper", None)
+        if stopper is not None and (random or limit == np.inf):
+            raise ValueError("Stopping needs a supervised score and a draw limit")
+        cache_distance_vectors_ = cache_distance_vectors or stopper is not None
 
         # Slots identify rows permanently. Selection reorders only slot IDs, so
         # retained training vectors need neither copying nor renumbering.
@@ -291,7 +297,7 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
         self.n_dilated_candidates_ = 0
         self.n_multichannel_candidates_ = 0
         scores = np.empty(capacity)
-        cache_rows = capacity if cache_distance_vectors and not random else 0
+        cache_rows = capacity if cache_distance_vectors_ and not random else 0
         cache = np.empty((cache_rows, len(y)))
         if pool is not None:
             pool.allocate(capacity, cache_rows, y)
@@ -383,6 +389,13 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
                 self.n_shapelet_samples_ += size
                 if self.verbose >= 2:
                     self._log(f"Evaluated {self.n_shapelet_samples_}, kept {kept}")
+                if stopper is not None and stopper.due(self.n_shapelet_samples_):
+                    retained = slots[:kept]
+                    features = cache[retained].T
+                    if pool is not None and not pool.distance:
+                        features = np.hstack((features, pool.ppv[retained].T))
+                    if stopper.check(self.n_shapelet_samples_, features, y):
+                        break
                 if (
                     contracted
                     and perf_counter() - start >= 60 * self.time_limit_in_minutes

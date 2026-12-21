@@ -153,7 +153,7 @@ problems without losing elsewhere, at a cost Tony accepts. Drop it if there is n
   `tests/test_checkpoint_three.py` (arm definitions change one thing, the draw arms build
   the transform with 20,000 draws, both Iridis configs pass the adapter's checks).
 
-## Study B: guided sampling (screened 20 Dec on Hali: no gain)
+## Study B: guided sampling (screened 20 Dec on Hali: no gain; dropped 21 Dec)
 
 Steps 2 to 4 of `BANDIT_SAMPLING.md`, re-based on STC-C3. That file was written for the
 earlier Binary F transform (1,000-shapelet budget, no class floor); its step 1 (uniform
@@ -225,7 +225,7 @@ draws it repeats a proposal about 310 times on UCR and 60 on the Multiverse and 
 distinct case-regions sampled by 6% (UCR) and 2% (Multiverse). There is little redundancy
 for coverage to remove, and steering away from poor regions or channels does not help.
 
-## Study C: dynamic caps (after Study B)
+## Study C: dynamic caps (running on Hali from 21 Dec)
 
 Tony (20 Dec): 10,000 draws is arbitrary, wasteful on tiny problems and possibly short on
 problems with many channels. Three separate issues, each tested as its own arm.
@@ -332,6 +332,57 @@ MCR.
 | MaxD | Maximum 10,000 x sqrt(d), no stopping | Multiverse |
 | ChanD | Channels per candidate uniform from 1 to K(d), fixed draws | Multiverse; only if the free analysis does not settle the cap |
 | Combined | Stop + MaxD (+ ChanD if adopted) | both |
+
+### Free analysis (21 Dec, Study A files)
+
+Multiverse split 0, balanced accuracy points, grouped by input channel count d (the
+42 problems have d from 2 to 77):
+
+| d | Problems | MCR3 vs STC-C3 | MCR8 vs MCR3 | D20K vs STC-C3 | D40K vs D20K |
+|---|---|---|---|---|---|
+| 2-3 | 10 | +1.18 | 0.00 | -0.22 | -0.17 |
+| 4-10 | 16 | +1.67 | -1.57 | +1.15 | +0.17 |
+| 11-77 | 16 | +1.51 | +0.10 | +3.24 | -2.27 |
+
+No trend is significant (Spearman with log d, p >= 0.27). The MCR3 gain does not depend
+on d and 1 to 8 channels never beats 1 to 3, so the cap stays at 3 and ChanD is dropped.
+More draws help more as d grows, but 40,000 is worse than 20,000 at d > 10, which
+favours cbrt(d) over sqrt(d) for a maximum without stopping.
+
+### Arms run (Hali, split 0, 21 Dec)
+
+| Arm | Change from STC-C3 | Collections |
+|---|---|---|
+| STC-C3 | none (same-run control; should equal C3-STRIDE-0.1 split 0) | both |
+| STC-C3-Stop | leave-one-out stopping, maximum 10,000 | both |
+| STC-C3-MaxD | maximum 10,000 x cbrt(d) (12,600 at d = 2, 20,000 at d = 8, 42,500 at d = 77), no stopping | Multiverse |
+| STC-C3-Stop-MaxD | stopping under a 10,000 x sqrt(d) ceiling | Multiverse |
+
+d is the input channel count before Hilbert; maxima are rounded to the 100-candidate
+batch. The rule (`_stopping.py`): checkpoints at 2,000 x sqrt(2)^k draws (2,000, 2,800,
+4,000, 5,700, 8,000, ...), rounded to the batch; at each, the prevalidated ridge is fitted
+to the standardised MAX and PPV features of the current dictionary (already cached, so no
+transform); drawing stops when its leave-one-out log loss has not improved on the best by
+1% (relative) and 0.001 (absolute) at two checkpoints in a row. The absolute floor stops
+easy problems whose loss falls towards zero by large relative steps. The class floor
+top-ups still run. Not the batched Gram update of C1: the screen measures the time
+spent in the checks (`stop_check_s`) instead.
+
+Caveat: the leave-one-out loss is optimistic, because the shapelets were selected on all
+training cases, and more so with more search. Stop should save time on small and easy
+problems but may not catch the over-search seen at 40,000 draws; Stop-MaxD against MaxD
+tests that.
+
+Decision rules: adopt Stop if neither collection is harmed (balanced accuracy and log
+loss not significantly worse, mean balanced accuracy no more than 0.1 below) and total fit
+time falls by at least 20%. Take MaxD or Stop-MaxD to Multiverse resamples 1 to 9 if it
+gains on balanced accuracy with p < 0.05 against STC-C3; also compare with D20K from
+Study A (same environment, identical files across clusters).
+
+Experiments `stc-c3-stop-ucr-r0` and `stc-c3-stop-mv-r0` (`hali_c3_stop_*.toml`), worktree
+`~/Code/tsml-eval-stc-stop` on `ajb/stc-stop`, results `~/Results/STC/C3Stop-*-r0`. Every
+results file records `stop_trace` ([draws, retained, loss] per checkpoint), `draws_used`,
+`stopped` and `stop_check_s`.
 
 ## Later
 

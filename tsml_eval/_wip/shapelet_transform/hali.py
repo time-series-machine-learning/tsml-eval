@@ -160,11 +160,15 @@ def paired_module(experiment):
     # baseline: more draws on both collections, random channel counts on the
     # Multiverse only.
     c3_next = experiment.name in ("stc-c3-next-ucr-r0", "stc-c3-next-mv-r0")
+    # Study C, dynamic caps: leave-one-out stopping on both collections, the
+    # channel-scaled maximum (alone and with stopping) on the Multiverse only.
+    c3_stop = experiment.name in ("stc-c3-stop-ucr-r0", "stc-c3-stop-mv-r0")
     resampled = checkpoint or slow or c2 or rotf_heads or c3
     if (
         c3_diff
         or c3_mc
         or c3_next
+        or c3_stop
         or floor
         or fill
         or credit
@@ -186,6 +190,7 @@ def paired_module(experiment):
                 CHECKPOINT_THREE_DRAW_ARMS,
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
                 CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS,
+                CHECKPOINT_THREE_STOP_ARMS,
                 CHECKPOINT_TWO,
                 CLASS_FLOOR,
                 CREDIT_FLOOR,
@@ -206,6 +211,7 @@ def paired_module(experiment):
                 CHECKPOINT_THREE_DRAW_ARMS,
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
                 CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS,
+                CHECKPOINT_THREE_STOP_ARMS,
                 CHECKPOINT_TWO,
                 CLASS_FLOOR,
                 CREDIT_FLOOR,
@@ -231,6 +237,10 @@ def paired_module(experiment):
             expected = {CHECKPOINT_THREE, *CHECKPOINT_THREE_DRAW_ARMS}
             if experiment.name.endswith("-mv-r0"):
                 expected |= set(CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS)
+        elif c3_stop:
+            expected = {CHECKPOINT_THREE, "STC-C3-Stop"}
+            if experiment.name.endswith("-mv-r0"):
+                expected = {CHECKPOINT_THREE, *CHECKPOINT_THREE_STOP_ARMS}
         elif alphas:
             expected = set(ALPHA_ARMS)
         elif diffs:
@@ -261,7 +271,7 @@ def paired_module(experiment):
                 else ("--simple-heads",) if rotf_heads else ()
             )
             or getattr(experiment, "train_files", False)
-            != (c2 or rotf_heads or c3 or c3_diff or c3_mc or c3_next)
+            != (c2 or rotf_heads or c3 or c3_diff or c3_mc or c3_next or c3_stop)
             or experiment.n_jobs != 1
             or {e.name for e in experiment.estimators} != expected
         ):
@@ -305,6 +315,8 @@ C3_EXPERIMENTS = (
     "stc-c3-mc-mv-r0",
     "stc-c3-next-ucr-r0",
     "stc-c3-next-mv-r0",
+    "stc-c3-stop-ucr-r0",
+    "stc-c3-stop-mv-r0",
 )
 
 

@@ -61,6 +61,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     SELECTORS,
     SIMPLE_HEAD_ARMS,
     checkpoint_three_outputs,
+    channel_draws,
     STEP_ARMS,
     UNIFORM_CASE,
     WIDTH_ARMS,
@@ -168,11 +169,19 @@ def evaluate(
         use_hilbert, use_diff, alpha = config["hilbert"], config["diff"], config["alpha"]
         channel_options = {
             k: config[k]
-            for k in ("shapelet_channels", "proba_multichannel", "channel_count")
+            for k in (
+                "shapelet_channels",
+                "proba_multichannel",
+                "channel_count",
+                "stopping",
+            )
             if k in config
         }
-        # The draw arms change only the number of candidates.
+        # The draw arms change only the number of candidates. Study C's
+        # rules scale them with the input channel count, before Hilbert.
         draws = config.get("draws", draws)
+        if "draws_rule" in config:
+            draws = channel_draws(draws, X_train[0].shape[0], config["draws_rule"])
         options.update(
             checkpoint=name, **{f"checkpoint_{k}": v for k, v in config.items()}
         )

@@ -254,12 +254,35 @@ CHECKPOINT_THREE_DRAW_ARMS = {
     CHECKPOINT_THREE + f"-D{n // 1000}K": {**_C3_BASE, "draws": n}
     for n in (20000, 40000)
 }
+# Study C, dynamic caps (NEXT_EXPERIMENTS.md), split 0 against STC-C3. Stop:
+# leave-one-out stopping on the prevalidated ridge (_stopping.py) with the usual
+# 10,000 maximum. MaxD: 10,000 x cbrt(d) draws for d input channels, no
+# stopping. Stop-MaxD: stopping under a 10,000 x sqrt(d) ceiling. Draw counts
+# are rounded to the 100-candidate batch.
+CHECKPOINT_THREE_STOP_ARMS = {
+    CHECKPOINT_THREE + "-Stop": {**_C3_BASE, "stopping": "loo"},
+    CHECKPOINT_THREE + "-MaxD": {**_C3_BASE, "draws_rule": "cbrt"},
+    CHECKPOINT_THREE + "-Stop-MaxD": {
+        **_C3_BASE,
+        "stopping": "loo",
+        "draws_rule": "sqrt",
+    },
+}
+DRAWS_RULES = {"cbrt": 1 / 3, "sqrt": 1 / 2}
+
+
+def channel_draws(draws, channels, rule):
+    """Maximum draws for ``channels`` input channels, a multiple of 100."""
+    return int(round(draws * channels ** DRAWS_RULES[rule] / 100)) * 100
+
+
 CHECKPOINT_THREE_ARMS = {
     CHECKPOINT_THREE: dict(_C3_BASE),
     **CHECKPOINT_THREE_DIFF_ARMS,
     **CHECKPOINT_THREE_MULTICHANNEL_ARMS,
     **CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS,
     **CHECKPOINT_THREE_DRAW_ARMS,
+    **CHECKPOINT_THREE_STOP_ARMS,
 }
 CHECKPOINT_THREE_HEAD = "STC-C1-SimpleRotF-PreVal"
 CHECKPOINT_THREE_EXTRA = {

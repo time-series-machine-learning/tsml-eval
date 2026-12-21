@@ -131,7 +131,8 @@ def test_only_c3_itself_runs_resamples():
 @pytest.mark.parametrize(
     "config",
     [f"hali_{s}_{c}" for s in ("c3", "c3_diff") for c in ("mv", "ucr")]
-    + ["hali_c3_mc_mv", "iridis6_c3_next_ucr", "iridis6_c3_next_mv"],
+    + ["hali_c3_mc_mv", "iridis6_c3_next_ucr", "iridis6_c3_next_mv"]
+    + ["hali_c3_stop_ucr", "hali_c3_stop_mv"],
 )
 def test_c3_hali(config):
     study = config.split("_", 1)[1].rsplit("_", 1)[0]
