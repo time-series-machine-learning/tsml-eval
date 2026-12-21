@@ -124,6 +124,9 @@ Protocol for every table:
   Study A did: env `tsml-eval-torch`, scikit-learn 1.9.1, bit for bit with Hali.
 - On the Multiverse, compare with the corrected HC2
   (`D:/Results/HC2-Corrected/Multiverse/HC2-PC50`) or a rebuild, not the stored HC2 file.
+- On the EEG core 90, every table includes HC2 (Tony, 21 Dec): `HC2-noTDE-500-pc` from
+  `D:/Results/EEG/Hybrid`, the variant the EEG paper reports and the only one covering all
+  90 (`HC2-500-pc` has 70). Its split 0 has the same test cases as STRIDE's.
 - Give fit time against the baseline when an arm adds cost.
 
 ## 4. Where we are in the plan
