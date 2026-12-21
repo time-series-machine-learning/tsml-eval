@@ -74,6 +74,23 @@ the combination becomes the Multiverse candidate for resamples 1 to 9. If it mat
 the gain was search. Expected cost about 3.5x STC-C3 (1.8x for channels times about 2x for
 draws), roughly 5 CPU hours on the Multiverse at split 0.
 
+#### Result (Iridis 6, 21 Dec, `C3MCR3D20K-Multiverse-r0`)
+
+42 Multiverse problems, split 0, vote output; Study A arms from the same environment.
+
+| Arm | Balanced accuracy | Log loss | AUROC (weighted OvR) | Total fit (h) |
+|---|---|---|---|---|
+| Majority | 31.04 | 1.380 | | |
+| STC-C3 | 76.62 | 0.520 | 0.889 | 0.98 |
+| STC-C3-MCR3 | 78.12 | 0.495 | 0.889 | 1.77 |
+| STC-C3-D20K | 78.24 | 0.521 | 0.888 | 1.73 |
+| STC-C3-MCR3-D20K | 77.46 | 0.498 | 0.894 | 3.28 |
+
+MCR3-D20K against STC-C3: balanced accuracy +0.83 (23/12, p = 0.14), log loss better
+(27/15, p = 0.023); against MCR3: -0.66 (15/15, p = 0.70). The effects do not add up and
+the combination costs 3.3x STC-C3, so it is not the resamples 1 to 9 candidate. Open with
+Tony: MCR3 alone, D20K alone, or neither, on resamples 1 to 9.
+
 Order after this (Tony): sampling strategies (Study B) first, then dynamic caps (Study C).
 STRIDE should have as few parameters as possible, so every new mechanism must replace a
 fixed number rather than add tuning knobs.
@@ -225,7 +242,7 @@ draws it repeats a proposal about 310 times on UCR and 60 on the Multiverse and 
 distinct case-regions sampled by 6% (UCR) and 2% (Multiverse). There is little redundancy
 for coverage to remove, and steering away from poor regions or channels does not help.
 
-## Study C: dynamic caps (running on Hali from 21 Dec)
+## Study C: dynamic caps (moved to Iridis 6 on 21 Dec)
 
 Tony (20 Dec): 10,000 draws is arbitrary, wasteful on tiny problems and possibly short on
 problems with many channels. Three separate issues, each tested as its own arm.
@@ -383,6 +400,38 @@ Experiments `stc-c3-stop-ucr-r0` and `stc-c3-stop-mv-r0` (`hali_c3_stop_*.toml`)
 `~/Code/tsml-eval-stc-stop` on `ajb/stc-stop`, results `~/Results/STC/C3Stop-*-r0`. Every
 results file records `stop_trace` ([draws, retained, loss] per checkpoint), `draws_used`,
 `stopped` and `stop_check_s`.
+
+Moved to Iridis 6 (Tony, 21 Dec, about 12:45 UTC): goblin cancelled both Hali supervisors and
+273 tasks and left STOP markers; orc is asked to rerun all 420 tasks at `f471b1e1`,
+controls included, so the timings come from one machine. Hali had finished the 42
+Multiverse controls and 24 Stop problems, kept on the desktop in
+`D:/Results/STC/C3Stop-Multiverse-r0-Hali-partial` and not mixed with the Iridis timings.
+On those 24 problems (the quickest), Stop stopped on 16 (4,000 to 8,000 draws) and cut
+total fit time by 22% (median per problem 10%), balanced accuracy 78.27 against 78.53
+(7/12/5, p = 0.88), log loss 0.565 against 0.571 (9/7, p = 0.23). Indicative only.
+
+## Covariance study (orc, Iridis 6, 21 Dec)
+
+Design in `COVARIANCE.md`; code on orc's local branch `stc-cov` (`1a20d2dd`, from
+`7dc54f30`, not yet pushed). 42 Multiverse problems, split 0, vote output, against STC-C3
+from the same run (identical to Study A in all 252 files). `C3Cov-Multiverse-r0`.
+
+| Arm | Balanced accuracy | Log loss | AUROC (weighted OvR) | Total fit (h) |
+|---|---|---|---|---|
+| Majority | 31.04 | 1.380 | | |
+| STC-C3 | 76.62 | 0.520 | 0.889 | 0.96 |
+| STC-C3-Couple (correlation coupling series, P = d pairs) | 76.85 | 0.532 | 0.876 | 0.97 |
+| STC-C3-TS (log-Euclidean tangent space, ridge only) | 77.84 | 0.515 | 0.896 | 0.97 |
+
+- Couple: +0.23 balanced accuracy (21/14, p = 0.49), log loss worse on 26 of 42 (p = 0.10).
+  It wins the synthetic burst-coupling check (97.5% against 46.3%) but not the archive.
+- TS: +1.22 balanced accuracy (13/11, p = 0.59), all from KINECAL-QSEO (+50 points, one
+  minority case); without it +0.03. Log loss better on 32 of 42 (p = 0.003; 31 of 41,
+  p = 0.006 without KINECAL-QSEO): the covariance features mainly sharpen probabilities.
+- On the 4 EEG-like problems neither helps (orc: C3 69.17, Couple 67.00, TS 68.99).
+- Open with Tony: resamples 1 to 9 for TS, and whether to take Couple and TS to the EEG
+  core 90 (`C3-EEG-core90-r0` is the STC-C3 baseline: 49.81 balanced accuracy against a
+  Majority of 40.60).
 
 ## Later
 
