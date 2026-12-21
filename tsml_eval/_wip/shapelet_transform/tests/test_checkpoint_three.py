@@ -177,17 +177,19 @@ def test_stopping_arms_resample_with_vote_only(tmp_path, monkeypatch, rank):
     [f"hali_{s}_{c}" for s in ("c3", "c3_diff") for c in ("mv", "ucr")]
     + [
         "hali_c3_mc_mv",
+        "hali_c3_ucr142",
         "iridis6_c3_next_ucr",
         "iridis6_c3_next_mv",
+        "iridis6_c3_eeg_core90",
+        "iridis6_c3_mcr3_d20k_mv",
+        "iridis6_c3_mv66",
         "hali_c3_stop_ucr",
         "hali_c3_stop_mv",
-        "hali_c3_ucr142",
         "iridis6_c3_stop_r1_29_ucr",
         "iridis6_c3_stop_r1_29_mv",
         "iridis6_c3_cov_mv",
         "iridis6_c3_mcr3ts_eeg_core90",
         "iridis6_c3_mcr3ts_mv66",
-        "iridis6_c3_mcr3_d20k_mv",
     ],
 )
 def test_c3_hali(config):

@@ -152,8 +152,8 @@ def paired_module(experiment):
     )
     # C3: the vote head on the C1 transform over 30 resamples, and on the Diff
     # representations at split 0. Both write train files for every output.
-    fill_ucr = experiment.name == "stc-c3-ucr142-r0-29"
-    c3 = fill_ucr or experiment.name in ("stc-c3-ucr-r0-29", "stc-c3-mv-r0-29")
+    fill_c3 = experiment.name in ("stc-c3-ucr142-r0-29", "stc-c3-mv66-r0-29")
+    c3 = fill_c3 or experiment.name in ("stc-c3-ucr-r0-29", "stc-c3-mv-r0-29")
     c3_eeg = experiment.name == "stc-c3-eeg-core90-r0"
     c3_diff = experiment.name in ("stc-c3-diff-ucr-r0", "stc-c3-diff-mv-r0")
     # C3 with multi-channel shapelets, Multiverse only (UCR has one channel).
@@ -313,7 +313,7 @@ def paired_module(experiment):
                 if slow
                 else ("--simple-heads",)
                 if rotf_heads
-                else ("--c3-only",) if fill_ucr or c3_stop_r else ()
+                else ("--c3-only",) if fill_c3 or c3_stop_r else ()
             )
             or getattr(experiment, "train_files", False)
             != (
