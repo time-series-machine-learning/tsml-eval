@@ -152,7 +152,8 @@ def paired_module(experiment):
     )
     # C3: the vote head on the C1 transform over 30 resamples, and on the Diff
     # representations at split 0. Both write train files for every output.
-    c3 = experiment.name in ("stc-c3-ucr-r0-29", "stc-c3-mv-r0-29")
+    fill_ucr = experiment.name == "stc-c3-ucr142-r0-29"
+    c3 = fill_ucr or experiment.name in ("stc-c3-ucr-r0-29", "stc-c3-mv-r0-29")
     c3_diff = experiment.name in ("stc-c3-diff-ucr-r0", "stc-c3-diff-mv-r0")
     # C3 with multi-channel shapelets, Multiverse only (UCR has one channel).
     c3_mc = experiment.name == "stc-c3-mc-mv-r0"
@@ -163,12 +164,16 @@ def paired_module(experiment):
     # Study C, dynamic caps: leave-one-out stopping on both collections, the
     # channel-scaled maximum (alone and with stopping) on the Multiverse only.
     c3_stop = experiment.name in ("stc-c3-stop-ucr-r0", "stc-c3-stop-mv-r0")
+    # Study C over resamples 1-29, vote output only: Stop on UCR, Stop and
+    # Stop-MaxD on the Multiverse, read against C3-STRIDE-0.1's STC-C3.
+    c3_stop_r = experiment.name in ("stc-c3-stop-ucr-r1-29", "stc-c3-stop-mv-r1-29")
     resampled = checkpoint or slow or c2 or rotf_heads or c3
     if (
         c3_diff
         or c3_mc
         or c3_next
         or c3_stop
+        or c3_stop_r
         or floor
         or fill
         or credit
@@ -190,6 +195,7 @@ def paired_module(experiment):
                 CHECKPOINT_THREE_DRAW_ARMS,
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
                 CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS,
+                CHECKPOINT_THREE_RESAMPLED_STOP,
                 CHECKPOINT_THREE_STOP_ARMS,
                 CHECKPOINT_TWO,
                 CLASS_FLOOR,
@@ -211,6 +217,7 @@ def paired_module(experiment):
                 CHECKPOINT_THREE_DRAW_ARMS,
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
                 CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS,
+                CHECKPOINT_THREE_RESAMPLED_STOP,
                 CHECKPOINT_THREE_STOP_ARMS,
                 CHECKPOINT_TWO,
                 CLASS_FLOOR,
@@ -241,6 +248,10 @@ def paired_module(experiment):
             expected = {CHECKPOINT_THREE, "STC-C3-Stop"}
             if experiment.name.endswith("-mv-r0"):
                 expected = {CHECKPOINT_THREE, *CHECKPOINT_THREE_STOP_ARMS}
+        elif c3_stop_r:
+            expected = set(CHECKPOINT_THREE_RESAMPLED_STOP)
+            if experiment.name.startswith("stc-c3-stop-ucr"):
+                expected = {CHECKPOINT_THREE + "-Stop"}
         elif alphas:
             expected = set(ALPHA_ARMS)
         elif diffs:
@@ -263,15 +274,31 @@ def paired_module(experiment):
             expected = set(RANKS)
         if (
             experiment.task != "stc-comparison"
-            or experiment.resamples != (tuple(range(30)) if resampled else (0,))
+            or experiment.resamples
+            != (
+                tuple(range(1, 30))
+                if c3_stop_r
+                else tuple(range(30)) if resampled else (0,)
+            )
             or experiment.extra_args
             != (
                 ("--no-transforms",)
                 if slow
-                else ("--simple-heads",) if rotf_heads else ()
+                else ("--simple-heads",)
+                if rotf_heads
+                else ("--c3-only",) if fill_ucr or c3_stop_r else ()
             )
             or getattr(experiment, "train_files", False)
-            != (c2 or rotf_heads or c3 or c3_diff or c3_mc or c3_next or c3_stop)
+            != (
+                c2
+                or rotf_heads
+                or c3
+                or c3_diff
+                or c3_mc
+                or c3_next
+                or c3_stop
+                or c3_stop_r
+            )
             or experiment.n_jobs != 1
             or {e.name for e in experiment.estimators} != expected
         ):

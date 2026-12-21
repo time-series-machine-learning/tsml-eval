@@ -44,6 +44,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     CHECKPOINT_THREE_ARMS,
     CHECKPOINT_THREE_EXTRA,
     CHECKPOINT_THREE_HEAD,
+    CHECKPOINT_THREE_RESAMPLED_STOP,
     CHECKPOINT_TWO,
     CHECKPOINT_TWO_TREE,
     REPRESENTATION_ARMS,
@@ -639,6 +640,7 @@ def compare(
     train=False,
     export_transforms=True,
     simple_heads=False,
+    c3_only=False,
 ):
     """Use the standard tsml-eval split and seed once for all variants.
 
@@ -653,6 +655,8 @@ def compare(
             f"{CHECKPOINT_TWO} and {CHECKPOINT_THREE} always write train files, "
             "other arms never"
         )
+    if c3_only and rank not in (CHECKPOINT_THREE, *CHECKPOINT_THREE_RESAMPLED_STOP):
+        raise ValueError("--c3-only runs only STC-C3 and its stopping arms")
     if simple_heads and rank != CHECKPOINT_TWO:
         raise ValueError(f"The simple heads run only with {CHECKPOINT_TWO}")
     if binaryf_train and (resample != 0 or rank != "STC-Rank-BinaryF"):
@@ -715,6 +719,7 @@ def compare(
                     *CHECKPOINT_ARMS,
                     CHECKPOINT_TWO,
                     CHECKPOINT_THREE,
+                    *(CHECKPOINT_THREE_RESAMPLED_STOP if c3_only else ()),
                 )
             )
             or any(step_studies)
@@ -726,7 +731,7 @@ def compare(
         ):
             raise ValueError("Only STC-Rank-BinaryF supports resamples 1-29")
         variants = (rank, *SIMPLE_HEAD_ARMS) if simple_heads else (rank,)
-        if rank in CHECKPOINT_THREE_ARMS:
+        if rank in CHECKPOINT_THREE_ARMS and not c3_only:
             variants = checkpoint_three_outputs(rank)
     if rdst_only:
         if (
@@ -850,7 +855,7 @@ def compare(
                 extra = {} if export is None else {"export": export}
                 if train:
                     extra["train_estimate"] = True
-                if rank in CHECKPOINT_THREE_ARMS:
+                if rank in CHECKPOINT_THREE_ARMS and not c3_only:
                     probs, stats = run_step(
                         rank,
                         X_train,
@@ -1036,6 +1041,7 @@ if __name__ == "__main__":
     parser.add_argument("-tr", "--train", action="store_true")
     parser.add_argument("--no-transforms", action="store_true")
     parser.add_argument("--simple-heads", action="store_true")
+    parser.add_argument("--c3-only", action="store_true", help="Fit only the C3 vote")
     args = parser.parse_args()
     compare(
         args.data,
@@ -1059,4 +1065,5 @@ if __name__ == "__main__":
         train=args.train,
         export_transforms=not args.no_transforms,
         simple_heads=args.simple_heads,
+        c3_only=args.c3_only,
     )

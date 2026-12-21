@@ -15,6 +15,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     CHECKPOINT_THREE,
     CHECKPOINT_THREE_ARMS,
     CHECKPOINT_THREE_EXTRA,
+    CHECKPOINT_THREE_RESAMPLED_STOP,
     checkpoint_three_outputs,
 )
 from tsml_eval._wip.shapelet_transform.heads import make_head, run
@@ -121,6 +122,27 @@ def test_c3_arms_write_train_and_test_files(tmp_path, monkeypatch, rank):
         compare.compare(".", tmp_path, "Toy", 0, rank=rank)
 
 
+def test_c3_only_reproduces_vote(tmp_path, monkeypatch):
+    """Dropping the extra heads preserves both sets of vote predictions."""
+    X, y, Z, v = _data()
+    monkeypatch.setattr(compare, "load_experiment_data", lambda *a: (X, y, Z, v, False))
+    monkeypatch.setattr(confirmation, "run_step", _fast_step)
+    split = 3
+    for only in (False, True):
+        compare.compare(
+            ".", tmp_path / str(only), "Toy", split, rank=CHECKPOINT_THREE,
+            train=True, c3_only=only,
+        )
+    assert [f.name for f in (tmp_path / "True").iterdir()] == [CHECKPOINT_THREE]
+    for kind in ("train", "test"):
+        path = Path(CHECKPOINT_THREE, "Predictions", "Toy", f"{kind}Resample{split}.csv")
+        old, new = (
+            (tmp_path / str(only) / path).read_text().splitlines()[3:]
+            for only in (False, True)
+        )
+        assert old and old == new
+
+
 def test_only_c3_itself_runs_resamples():
     for rank in CHECKPOINT_THREE_ARMS:
         if rank != CHECKPOINT_THREE:
@@ -128,11 +150,34 @@ def test_only_c3_itself_runs_resamples():
                 compare.compare(".", ".", "Toy", 3, rank=rank, train=True)
 
 
+@pytest.mark.parametrize("rank", CHECKPOINT_THREE_RESAMPLED_STOP)
+def test_stopping_arms_resample_with_vote_only(tmp_path, monkeypatch, rank):
+    """Study C's resamples 1-29 write the vote alone, as at split 0."""
+    X, y, Z, v = _data()
+    monkeypatch.setattr(compare, "load_experiment_data", lambda *a: (X, y, Z, v, False))
+    monkeypatch.setattr(confirmation, "run_step", _fast_step)
+    for split, only in ((0, False), (0, True), (3, True)):
+        compare.compare(
+            ".", tmp_path / f"{split}{only}", "Toy", split, rank=rank,
+            train=True, c3_only=only,
+        )
+    assert [f.name for f in (tmp_path / "3True").iterdir()] == [rank]
+    for kind in ("train", "test"):
+        path = Path(rank, "Predictions", "Toy", f"{kind}Resample0.csv")
+        old, new = ((tmp_path / f"0{only}" / path).read_text().splitlines()[3:] for only in (False, True))
+        assert old and old == new
+        assert (tmp_path / "3True" / rank / "Predictions" / "Toy" / f"{kind}Resample3.csv").exists()
+    for other in set(CHECKPOINT_THREE_ARMS) - {CHECKPOINT_THREE, *CHECKPOINT_THREE_RESAMPLED_STOP}:
+        with pytest.raises(ValueError):
+            compare.compare(".", tmp_path, "Toy", 0, rank=other, train=True, c3_only=True)
+
+
 @pytest.mark.parametrize(
     "config",
     [f"hali_{s}_{c}" for s in ("c3", "c3_diff") for c in ("mv", "ucr")]
     + ["hali_c3_mc_mv", "iridis6_c3_next_ucr", "iridis6_c3_next_mv"]
-    + ["hali_c3_stop_ucr", "hali_c3_stop_mv"],
+    + ["hali_c3_stop_ucr", "hali_c3_stop_mv", "hali_c3_ucr142"]
+    + ["iridis6_c3_stop_r1_29_ucr", "iridis6_c3_stop_r1_29_mv"],
 )
 def test_c3_hali(config):
     study = config.split("_", 1)[1].rsplit("_", 1)[0]
@@ -153,7 +198,10 @@ def test_c3_hali(config):
         ],
     )
     assert hali.paired_module(exp).endswith(".compare")
-    assert exp.resamples == (tuple(range(30)) if study == "c3" else (0,))
+    if "r1_29" in path.name:
+        assert exp.resamples == tuple(range(1, 30))
+    else:
+        assert exp.resamples == (tuple(range(30)) if study == "c3" else (0,))
     for change in ({"train_files": False}, {"resamples": (0, 1)}):
         with pytest.raises(ValueError):
             hali.paired_module(SimpleNamespace(**{**vars(exp), **change}))
@@ -172,6 +220,9 @@ def test_c3_hali(config):
     hali.configure(runner)
     for estimator in exp.estimators:
         files = runner.result_files(exp, Task(estimator.name))
+        if "--c3-only" in exp.extra_args:
+            assert files == [Path(estimator.name, k) for k in ("test", "train")]
+            continue
         assert len(files) == 6
         assert {f.parent.name for f in files} == set(
             checkpoint_three_outputs(estimator.name)

@@ -268,6 +268,13 @@ CHECKPOINT_THREE_STOP_ARMS = {
         "draws_rule": "sqrt",
     },
 }
+# Study C over resamples 1-29 (vote output only): the two candidate default
+# rules. On UCR (one channel) Stop-MaxD is Stop. The controls are the STC-C3
+# files of C3-STRIDE-0.1.
+CHECKPOINT_THREE_RESAMPLED_STOP = (
+    CHECKPOINT_THREE + "-Stop",
+    CHECKPOINT_THREE + "-Stop-MaxD",
+)
 DRAWS_RULES = {"cbrt": 1 / 3, "sqrt": 1 / 2}
 
 
