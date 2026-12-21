@@ -153,7 +153,7 @@ problems without losing elsewhere, at a cost Tony accepts. Drop it if there is n
   `tests/test_checkpoint_three.py` (arm definitions change one thing, the draw arms build
   the transform with 20,000 draws, both Iridis configs pass the adapter's checks).
 
-## Study B: guided sampling (specified, not implemented)
+## Study B: guided sampling (screened 20 Dec on Hali: no gain)
 
 Steps 2 to 4 of `BANDIT_SAMPLING.md`, re-based on STC-C3. That file was written for the
 earlier Binary F transform (1,000-shapelet budget, no class floor); its step 1 (uniform
@@ -195,6 +195,35 @@ Implementation notes:
   q = Pr(p_bad > 0.5), updated every 100 draws.
 - Report accuracy, runtime, memory, distinct cases and regions sampled, duplicate
   templates and dictionary diversity, by collection.
+
+### Results (split 0, 20 Dec)
+
+Code on branch `ajb/stc-guided` (`8ed12ce9`, `_guided.py`, `GUIDED.md`); Hali experiments
+`stc-c3-guided-{ucr,mv}-r0`; results in `D:/Results/STC/C3Guided-{UCR,Multiverse}-r0`.
+All arms use 10,000 draws with the existing C3 quota, top-ups and heads; the
+2,500 and 5,000 draw arms were not run. The round-robin control reproduced C3-STRIDE-0.1
+split 0 exactly (252 UCR and 84 Multiverse files). Every guided arm stops on SmoothSubspace
+and JapaneseVowels ("Guidance requires the standard C3 sampling settings"), so the tables
+use 125 UCR and 41 Multiverse problems. Balanced accuracy (%), log loss, and the
+difference against Uniform with the Wilcoxon p-value:
+
+| Arm | UCR | vs Uniform | Multiverse | vs Uniform |
+|---|---|---|---|---|
+| Majority | 29.73 | | 31.52 | |
+| STC-C3 (round-robin cases) | 83.45, 0.430 | | 76.10, 0.528 | |
+| Uniform cases | 83.48, 0.429 | +0.03 vs round robin (p=0.68) | 75.96, 0.530 | -0.14 vs round robin (p=0.70) |
+| CovHard | 83.34, 0.433 | -0.14 (p=0.46) | 75.48, 0.534 | -0.48 (p=0.41) |
+| CovSoft | 83.38, 0.433 | -0.11 (p=0.13) | 76.33, 0.527 | +0.37 (20/8, p=0.053) |
+| SupLoc | 83.16, 0.432 | -0.32 (38/60, p=0.058) | 75.82, 0.531 | -0.14 (p=0.30) |
+| SupChan | | | 75.66, 0.535 | -0.30 (p=0.86) |
+| SupBoth | | | 75.54, 0.537 | -0.42 (p=0.74) |
+
+CovSoft's Multiverse gain is +0.23 against STC-C3 itself (p=0.83). Fit times are 0.92 to
+1.07 times STC-C3. Uniform sampling already covers the space: per problem, out of 10,000
+draws it repeats a proposal about 310 times on UCR and 60 on the Multiverse and gives about
+500 and 210 duplicate templates. CovHard cuts these by only 5 to 20% and raises the
+distinct case-regions sampled by 6% (UCR) and 2% (Multiverse). There is little redundancy
+for coverage to remove, and steering away from poor regions or channels does not help.
 
 ## Study C: dynamic caps (after Study B)
 
