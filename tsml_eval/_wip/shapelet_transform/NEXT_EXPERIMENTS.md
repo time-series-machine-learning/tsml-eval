@@ -467,6 +467,36 @@ in every file. Vote output; fit is total over problems on one machine.
   probably partly noise, so MCR3 (balanced accuracy and log loss both p < 0.03) is the
   safer Multiverse candidate for resamples 1 to 9.
 
+### Toward a no-harm default (Tony, 21 Dec)
+
+Tony wants a stopping rule that does no harm by default, based on Stop-MaxD (on UCR,
+Stop-MaxD is Stop). At split 0 the harm comes from problems with fewer than 100 training
+cases, where the leave-one-out estimate is noisy and which hold about 5% of the fit time:
+
+| Stopped problems | UCR | Multiverse |
+|---|---|---|
+| n_train < 100 | 35, -0.37 balanced accuracy | 5, -2.56 |
+| n_train >= 100 (95% of fit time) | 57, +0.02 | 19, +0.12 |
+
+Never stopping below 100 training cases (exactly STC-C3 there) gives, at split 0: UCR
+Stop +0.04 accuracy, +0.01 balanced accuracy at 0.76x fit time; Multiverse Stop +0.01 and
++0.05 at 0.88x; Multiverse Stop-MaxD -0.04 and -0.14 at 1.25x (its +0.18 overall came from
+the 8 small problems, +1.66, where one test case moves balanced accuracy by up to 6.7).
+The 100 was read off split 0, so it must be confirmed on other resamples.
+
+Candidate default: ceiling 10,000 x sqrt(d), leave-one-out stopping as above, no stopping
+below 100 training cases. Fallback: the same with a 10,000 ceiling.
+
+Test (on Iridis 6, orc; Tony moved all stopping work there): STC-C3-Stop on UCR 142 and
+STC-C3-Stop plus STC-C3-Stop-MaxD on the Multiverse core 66, resamples 1 to 29, vote
+output only (`iridis6_c3_stop_r1_29_*.toml`, `ajb/stc-stop-r1-29` at `aedc85a5`). The
+size rule is applied afterwards by substituting the STC-C3 files of C3-STRIDE-0.1 and its
+fills, which a non-stopping fit reproduces exactly; 50 and 200 are checked as well.
+Adopt if, on each collection over 30 resamples, accuracy and balanced accuracy are no more
+than 0.1 below STC-C3 and nothing (log loss included) is significantly worse, with a
+measurable saving in draws and fit time. Also the 16 largest UCR problems at split 0
+(`stop_ucr16`), which Study C left out.
+
 ## Covariance study (orc, Iridis 6, 21 Dec)
 
 Design in `COVARIANCE.md`; code on orc's local branch `stc-cov` (`1a20d2dd`, from
