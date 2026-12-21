@@ -175,9 +175,19 @@ def test_stopping_arms_resample_with_vote_only(tmp_path, monkeypatch, rank):
 @pytest.mark.parametrize(
     "config",
     [f"hali_{s}_{c}" for s in ("c3", "c3_diff") for c in ("mv", "ucr")]
-    + ["hali_c3_mc_mv", "iridis6_c3_next_ucr", "iridis6_c3_next_mv"]
-    + ["hali_c3_stop_ucr", "hali_c3_stop_mv", "hali_c3_ucr142"]
-    + ["iridis6_c3_stop_r1_29_ucr", "iridis6_c3_stop_r1_29_mv"],
+    + [
+        "hali_c3_mc_mv",
+        "iridis6_c3_next_ucr",
+        "iridis6_c3_next_mv",
+        "hali_c3_stop_ucr",
+        "hali_c3_stop_mv",
+        "hali_c3_ucr142",
+        "iridis6_c3_stop_r1_29_ucr",
+        "iridis6_c3_stop_r1_29_mv",
+        "iridis6_c3_cov_mv",
+        "iridis6_c3_mcr3ts_eeg_core90",
+        "iridis6_c3_mcr3ts_mv66",
+    ],
 )
 def test_c3_hali(config):
     study = config.split("_", 1)[1].rsplit("_", 1)[0]

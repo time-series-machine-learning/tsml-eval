@@ -283,6 +283,22 @@ def channel_draws(draws, channels, rule):
     return int(round(draws * channels ** DRAWS_RULES[rule] / 100)) * 100
 
 
+# Covariance / coupling study (COVARIANCE.md) and MCR3 + TS combination,
+# split 0 against STC-C3: Couple appends sliding correlation series; TS adds
+# global log-Euclidean tangent-space features to the ridge only; MCR3-TS
+# combines 1 to 3 uniform multi-channel shapelets with TS into the ridge only.
+CHECKPOINT_THREE_COVARIANCE_ARMS = {
+    CHECKPOINT_THREE + "-Couple": {**_C3_BASE, "coupling": "correlation"},
+    CHECKPOINT_THREE + "-TS": {**_C3_BASE, "tangent_space": True},
+    CHECKPOINT_THREE + "-Couple-Cov": {**_C3_BASE, "coupling": "covariance"},
+    CHECKPOINT_THREE + "-MCR3-TS": {
+        **_C3_BASE,
+        "shapelet_channels": 3,
+        "proba_multichannel": 1.0,
+        "channel_count": "uniform",
+        "tangent_space": True,
+    },
+}
 CHECKPOINT_THREE_ARMS = {
     CHECKPOINT_THREE: dict(_C3_BASE),
     **CHECKPOINT_THREE_DIFF_ARMS,
@@ -290,6 +306,7 @@ CHECKPOINT_THREE_ARMS = {
     **CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS,
     **CHECKPOINT_THREE_DRAW_ARMS,
     **CHECKPOINT_THREE_STOP_ARMS,
+    **CHECKPOINT_THREE_COVARIANCE_ARMS,
 }
 CHECKPOINT_THREE_HEAD = "STC-C1-SimpleRotF-PreVal"
 CHECKPOINT_THREE_EXTRA = {

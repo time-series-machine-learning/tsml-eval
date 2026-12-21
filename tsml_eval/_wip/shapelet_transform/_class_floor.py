@@ -12,6 +12,7 @@ from ._batch_shapelet_transform import (
     _draw_candidates,
     _draw_channel_sets,
 )
+from ._coupling import compute_coupling_series, sample_coupling_spec
 from ._stopping import LooStopper
 from .occurrence import dictionary_digest
 from .pooling import (
@@ -245,11 +246,17 @@ class ClassFloorTransform(PoolingTransform):
         proba_multichannel=0.0,
         channel_count="fixed",
         stopping=None,
+        coupling=None,
+        coupling_max_pairs=None,
     ):
+        if coupling not in (None, "correlation", "covariance"):
+            raise ValueError("coupling must be None, 'correlation', or 'covariance'")
         self.hilbert = hilbert
         self.diff = diff
         self.alpha = alpha
         self.stopping = stopping
+        self.coupling = coupling
+        self.coupling_max_pairs = coupling_max_pairs
         self.min_per_class = min_per_class
         self.min_total = min_total
         self.random_fill = random_fill
@@ -263,15 +270,46 @@ class ClassFloorTransform(PoolingTransform):
             channel_count=channel_count,
         )
 
+    def _append_representations(self, X):
+        base = add_representations(X, self.diff, self.hilbert)
+        if self.coupling is None or len(self.coupling_pairs_) == 0:
+            return base
+        couple = compute_coupling_series(
+            X, self.coupling_pairs_, self.coupling_windows_, measure=self.coupling
+        )
+        out = [np.concatenate((b, c), axis=0) for b, c in zip(base, couple)]
+        return np.stack(out) if isinstance(X, np.ndarray) else out
+
     def _transform(self, X, y=None):
+        if self.coupling is not None:
+            return super()._transform(self._append_representations(X), y)
         return super()._transform(add_representations(X, self.diff, self.hilbert), y)
 
     def _fit_shapelets(self, X, y, cache_distance_vectors):
         # Candidates draw a channel uniformly, so the proposals split evenly
         # across the raw series and each added representation. A
         # multi-channel shapelet takes its channels from one representation.
-        X = add_representations(X, self.diff, self.hilbert)
-        self._channel_block = X[0].shape[0] // (1 + self.diff + self.hilbert)
+        if self.coupling is not None:
+            raw_channels = X[0].shape[0]
+            ref_length = int(np.median([case.shape[1] for case in X]))
+            self.coupling_pairs_, self.coupling_windows_ = sample_coupling_spec(
+                raw_channels,
+                ref_length,
+                self.random_state,
+                max_pairs=self.coupling_max_pairs,
+            )
+            names = ["raw"] + ["diff"] * self.diff + ["hilbert"] * self.hilbert
+            sizes = [raw_channels] * len(names)
+            if len(self.coupling_pairs_) > 0:
+                names.append("couple")
+                sizes.append(len(self.coupling_pairs_))
+            self._block_names = tuple(names)
+            self._channel_blocks = tuple(sizes)
+            self._block_bounds = np.cumsum((0, *sizes))
+            X = self._append_representations(X)
+        else:
+            X = add_representations(X, self.diff, self.hilbert)
+            self._channel_block = X[0].shape[0] // (1 + self.diff + self.hilbert)
         bank = _Reserve(self.design, self.n_shapelet_samples, self.random_state)
         if self.stopping not in (None, "loo"):
             raise ValueError("stopping must be None or 'loo'")
@@ -487,10 +525,16 @@ class ClassFloorTransform(PoolingTransform):
                 alpha_size=alpha_size,
                 alpha_rejected=rejected[0],
             )
-        if self.hilbert or self.diff:
-            names = ["raw"] + ["diff"] * self.diff + ["hilbert"] * self.hilbert
-            raw = self.n_channels_ // len(names)
-            block = np.array([s[3] // raw for s in self.shapelets], dtype=np.int64)
+        if self.hilbert or self.diff or self.coupling is not None:
+            if self.coupling is not None:
+                names = list(self._block_names)
+                raw = self._channel_blocks[0]
+                anchors = np.array([s[3] for s in self.shapelets], dtype=np.int64)
+                block = np.searchsorted(self._block_bounds[1:], anchors, side="right")
+            else:
+                names = ["raw"] + ["diff"] * self.diff + ["hilbert"] * self.hilbert
+                raw = self.n_channels_ // len(names)
+                block = np.array([s[3] // raw for s in self.shapelets], dtype=np.int64)
             labels = np.array([s[5] for s in self.shapelets], dtype=np.int64)
             meta.update(
                 representation="+".join(names),
@@ -505,6 +549,20 @@ class ClassFloorTransform(PoolingTransform):
                     hilbert_retained=int(on_h.sum()),
                     hilbert_per_class=np.bincount(
                         labels[on_h], minlength=self.n_classes_
+                    ).tolist(),
+                )
+            if self.coupling is not None:
+                on_c = (
+                    block == names.index("couple")
+                    if "couple" in names
+                    else np.zeros(len(block), dtype=bool)
+                )
+                meta.update(
+                    coupling=self.coupling,
+                    coupling_pairs=int(len(self.coupling_pairs_)),
+                    couple_retained=int(on_c.sum()),
+                    couple_per_class=np.bincount(
+                        labels[on_c], minlength=self.n_classes_
                     ).tolist(),
                 )
         if self._set_width > 1:

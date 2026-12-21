@@ -167,6 +167,11 @@ def paired_module(experiment):
     # Study C over resamples 1-29, vote output only: Stop on UCR, Stop and
     # Stop-MaxD on the Multiverse, read against C3-STRIDE-0.1's STC-C3.
     c3_stop_r = experiment.name in ("stc-c3-stop-ucr-r1-29", "stc-c3-stop-mv-r1-29")
+    c3_cov = experiment.name == "stc-c3-cov-mv-r0"
+    c3_mcr3ts = experiment.name in (
+        "stc-c3-mcr3ts-eeg-core90-r0",
+        "stc-c3-mcr3ts-mv66-r0",
+    )
     resampled = checkpoint or slow or c2 or rotf_heads or c3
     if (
         c3_diff
@@ -174,6 +179,8 @@ def paired_module(experiment):
         or c3_next
         or c3_stop
         or c3_stop_r
+        or c3_cov
+        or c3_mcr3ts
         or floor
         or fill
         or credit
@@ -240,6 +247,18 @@ def paired_module(experiment):
             expected = set(CHECKPOINT_THREE_DIFF_ARMS)
         elif c3_mc:
             expected = set(CHECKPOINT_THREE_MULTICHANNEL_ARMS)
+        elif c3_cov:
+            expected = {
+                CHECKPOINT_THREE,
+                CHECKPOINT_THREE + "-Couple",
+                CHECKPOINT_THREE + "-TS",
+            }
+        elif c3_mcr3ts:
+            expected = {
+                CHECKPOINT_THREE + "-MCR3",
+                CHECKPOINT_THREE + "-TS",
+                CHECKPOINT_THREE + "-MCR3-TS",
+            }
         elif c3_next:
             expected = {CHECKPOINT_THREE, *CHECKPOINT_THREE_DRAW_ARMS}
             if experiment.name.endswith("-mv-r0"):
@@ -298,6 +317,8 @@ def paired_module(experiment):
                 or c3_next
                 or c3_stop
                 or c3_stop_r
+                or c3_cov
+                or c3_mcr3ts
             )
             or experiment.n_jobs != 1
             or {e.name for e in experiment.estimators} != expected
@@ -344,6 +365,9 @@ C3_EXPERIMENTS = (
     "stc-c3-next-mv-r0",
     "stc-c3-stop-ucr-r0",
     "stc-c3-stop-mv-r0",
+    "stc-c3-cov-mv-r0",
+    "stc-c3-mcr3ts-eeg-core90-r0",
+    "stc-c3-mcr3ts-mv66-r0",
 )
 
 

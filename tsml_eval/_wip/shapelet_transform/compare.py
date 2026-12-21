@@ -165,6 +165,7 @@ def evaluate(
         )
     three = name in CHECKPOINT_THREE_ARMS
     channel_options = {}
+    use_tangent_space = False
     if three:
         config = CHECKPOINT_THREE_ARMS[name]
         use_hilbert, use_diff, alpha = config["hilbert"], config["diff"], config["alpha"]
@@ -175,9 +176,12 @@ def evaluate(
                 "proba_multichannel",
                 "channel_count",
                 "stopping",
+                "coupling",
+                "coupling_max_pairs",
             )
             if k in config
         }
+        use_tangent_space = bool(config.get("tangent_space", False))
         # The draw arms change only the number of candidates. Study C's
         # rules scale them with the input channel count, before Hilbert.
         draws = config.get("draws", draws)
@@ -325,6 +329,31 @@ def evaluate(
     if occurrence:
         cutoffs = thresholds(transform, X_train, y_train, seed)
         train = augment(transform, X_train, train, cutoffs, ppv=ppv)
+    shapelet_width = train.shape[1]
+    ts_model = None
+    if use_tangent_space:
+        from tsml_eval._wip.shapelet_transform._coupling import TangentSpaceFeatures
+        from tsml_eval._wip.shapelet_transform._probability_heads import (
+            ColumnSliceHead,
+            VoteHead,
+        )
+
+        ts_start = perf_counter()
+        ts_model = TangentSpaceFeatures()
+        train_ts = ts_model.fit_transform(X_train)
+        ts_fit_transform = perf_counter() - ts_start
+        train = np.hstack((train, train_ts))
+        if isinstance(forest, VoteHead):
+            forest.estimators = [
+                ColumnSliceHead(forest.estimators[0], shapelet_width),
+                *forest.estimators[1:],
+            ]
+        options.update(
+            shapelet_width=int(shapelet_width),
+            ts_features_dim=int(train_ts.shape[1]),
+            ts_fit_transform_s=ts_fit_transform,
+            ts_metric=ts_model.metric_used_,
+        )
     fit_transform = perf_counter() - start
     if train.ndim != 2 or not train.shape[1]:
         raise ValueError(f"{name} retained no features, cannot fit Rotation Forest")
@@ -350,6 +379,11 @@ def evaluate(
     test = transform.transform(X_test)
     if occurrence:
         test = augment(transform, X_test, test, cutoffs, ppv=ppv)
+    if ts_model is not None:
+        ts_pstart = perf_counter()
+        test_ts = ts_model.transform(X_test)
+        options.update(ts_transform_s=perf_counter() - ts_pstart)
+        test = np.hstack((test, test_ts))
     transform_time = perf_counter() - start
     probabilities = forest.predict_proba(
         np.nan_to_num(test, copy=False, nan=-1, posinf=-1, neginf=-1)
@@ -436,6 +470,17 @@ def evaluate(
         extra_outputs = {}
         for head in extra_heads:
             model, info = make_head(head, seed)
+            if use_tangent_space:
+                from tsml_eval._wip.shapelet_transform._probability_heads import (
+                    ColumnSliceHead,
+                    VoteHead,
+                )
+
+                if isinstance(model, VoteHead):
+                    model.estimators = [
+                        ColumnSliceHead(model.estimators[0], shapelet_width),
+                        *model.estimators[1:],
+                    ]
             start = perf_counter()
             if train_estimate:
                 oob = model.fit_predict_proba(train, y_train)

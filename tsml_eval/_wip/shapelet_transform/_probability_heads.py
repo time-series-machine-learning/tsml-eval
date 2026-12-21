@@ -16,7 +16,7 @@ the uncentred targets. The aeon commit pinned on Hali (276368489) predates that
 fix.
 """
 
-__all__ = ["PrevalidatedRidge", "ProbabilityHead", "VoteHead"]
+__all__ = ["ColumnSliceHead", "PrevalidatedRidge", "ProbabilityHead", "VoteHead"]
 
 import warnings
 from numbers import Integral
@@ -341,4 +341,36 @@ class VoteHead(ClassifierMixin, BaseEstimator):
 
     def predict(self, X):
         """The most probable class."""
+        return self.classes_[self.predict_proba(X).argmax(axis=1)]
+
+
+class ColumnSliceHead(ClassifierMixin, BaseEstimator):
+    """Wrap a head so it sees only the leading `stop` feature columns."""
+
+    def __init__(self, estimator=None, stop=None):
+        self.estimator = estimator
+        self.stop = stop
+
+    @property
+    def train_estimate_kind(self):
+        return getattr(self.estimator, "train_estimate_kind", "OOB")
+
+    def _slice(self, X):
+        return X if self.stop is None else X[:, : self.stop]
+
+    def fit(self, X, y):
+        self.estimator_ = clone(self.estimator).fit(self._slice(X), y)
+        self.classes_ = self.estimator_.classes_
+        return self
+
+    def fit_predict_proba(self, X, y):
+        self.estimator_ = clone(self.estimator)
+        proba = self.estimator_.fit_predict_proba(self._slice(X), y)
+        self.classes_ = self.estimator_.classes_
+        return proba
+
+    def predict_proba(self, X):
+        return self.estimator_.predict_proba(self._slice(X))
+
+    def predict(self, X):
         return self.classes_[self.predict_proba(X).argmax(axis=1)]

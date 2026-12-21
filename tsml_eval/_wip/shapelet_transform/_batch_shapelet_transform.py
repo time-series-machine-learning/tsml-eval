@@ -227,9 +227,19 @@ class BatchShapeletTransform(FixedRandomShapeletTransform):
             raise ValueError("exclude_source applies only to supervised scores")
         y = self._set_fit_attributes(X, y)
         multi = self._multichannel()
-        block = getattr(self, "_channel_block", None) or self.n_channels_
-        if self.n_channels_ % block:
-            raise ValueError("The channel block must divide the number of channels")
+        blocks = getattr(self, "_channel_blocks", None)
+        if blocks is not None:
+            if sum(blocks) != self.n_channels_:
+                raise ValueError("Channel blocks must sum to the number of channels")
+            if multi and len(set(blocks)) > 1:
+                raise ValueError(
+                    "Multi-channel shapelets do not support unequal channel blocks"
+                )
+            block = blocks[0] if len(set(blocks)) == 1 else self.n_channels_
+        else:
+            block = getattr(self, "_channel_block", None) or self.n_channels_
+            if self.n_channels_ % block:
+                raise ValueError("The channel block must divide the number of channels")
         if multi and (pool is None or pool.distance or pool.rule != "single"):
             raise ValueError(
                 "Multi-channel shapelets need a dot-product pooling design with "
