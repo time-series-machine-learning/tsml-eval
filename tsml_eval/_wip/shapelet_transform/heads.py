@@ -58,7 +58,17 @@ SAMPLING = {"SimpleRotF-Group": "group", "SimpleRotF-Class": "class"}
 NUMBA_TREE = "RotF-GiniSqrtNumba"
 # aeon's class subsets per group, from SimpleRotF's one subsample per tree.
 TREE_CLASS = "SimpleRotF-TreeClass"
-SIMPLE_SAMPLING = {SIMPLE: "tree", **SAMPLING, TREE_CLASS: "tree-class"}
+# SimpleRotF with 500 trees (NEXT_EXPERIMENTS.md, univariate wrap-up). Each tree's
+# seed comes from SeedSequence(seed).spawn(n_estimators), so with the same seed
+# its first 200 trees are SimpleRotF's: the comparison is nested.
+SIMPLE_500 = "SimpleRotF500"
+SIMPLE_SAMPLING = {
+    SIMPLE: "tree",
+    **SAMPLING,
+    TREE_CLASS: "tree-class",
+    SIMPLE_500: "tree",
+}
+SIMPLE_TREES = {SIMPLE_500: 500}
 # Candidate members of a head ensemble with Rotation Forest: standardised
 # features, probabilities and train estimates (_probability_heads.py).
 PROBABILITY = {
@@ -73,6 +83,7 @@ PROBABILITY = {
 VOTES = {
     "SimpleRotF-PreVal": (SIMPLE, "Ridge-PreVal"),
     "SimpleRotF-Class-PreVal": ("SimpleRotF-Class", "Ridge-PreVal"),
+    "SimpleRotF500-PreVal": (SIMPLE_500, "Ridge-PreVal"),
 }
 HEADS = tuple(
     PREFIX + h
@@ -134,7 +145,7 @@ def make_head(name, seed):
         )
 
         model = SimpleRotationForest(
-            n_estimators=200, sampling=SIMPLE_SAMPLING[head]
+            n_estimators=SIMPLE_TREES.get(head, 200), sampling=SIMPLE_SAMPLING[head]
         )
         info = {
             k: v for k, v in model.get_params().items() if k != "random_state"

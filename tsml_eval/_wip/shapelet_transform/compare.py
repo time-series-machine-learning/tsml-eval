@@ -45,6 +45,8 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     CHECKPOINT_THREE_EXTRA,
     CHECKPOINT_THREE_HEAD,
     CHECKPOINT_THREE_RESAMPLED_STOP,
+    CHECKPOINT_THREE_TREES,
+    CHECKPOINT_THREE_TREES_HEAD,
     CHECKPOINT_TWO,
     CHECKPOINT_TWO_TREE,
     REPRESENTATION_ARMS,
@@ -686,6 +688,7 @@ def compare(
     export_transforms=True,
     simple_heads=False,
     c3_only=False,
+    c3_trees=False,
 ):
     """Use the standard tsml-eval split and seed once for all variants.
 
@@ -693,6 +696,8 @@ def compare(
     with, STC-C2 and the STC-C3 arms. export_transforms=False stops split 0 of STC-C1 saving its
     features, for runs whose transforms would not fit the quota. simple_heads
     also fits the SIMPLE_HEAD_ARMS heads on C2's features in the same task.
+    c3_trees fits STC-C3 and writes only STC-C3-T500, the vote with 500 trees in
+    SimpleRotF on the same transform. STC-C3's own files exist already.
     """
     results = Path(results)
     if train != (rank in (CHECKPOINT_TWO, *CHECKPOINT_THREE_ARMS)):
@@ -702,6 +707,8 @@ def compare(
         )
     if c3_only and rank not in (CHECKPOINT_THREE, *CHECKPOINT_THREE_RESAMPLED_STOP):
         raise ValueError("--c3-only runs only STC-C3 and its stopping arms")
+    if c3_trees and (rank != CHECKPOINT_THREE or c3_only):
+        raise ValueError("--c3-trees runs only STC-C3, without --c3-only")
     if simple_heads and rank != CHECKPOINT_TWO:
         raise ValueError(f"The simple heads run only with {CHECKPOINT_TWO}")
     if binaryf_train and (resample != 0 or rank != "STC-Rank-BinaryF"):
@@ -778,6 +785,8 @@ def compare(
         variants = (rank, *SIMPLE_HEAD_ARMS) if simple_heads else (rank,)
         if rank in CHECKPOINT_THREE_ARMS and not c3_only:
             variants = checkpoint_three_outputs(rank)
+        if c3_trees:
+            variants = (CHECKPOINT_THREE_TREES,)
     if rdst_only:
         if (
             resample not in range(1, 30)
@@ -901,23 +910,39 @@ def compare(
                 if train:
                     extra["train_estimate"] = True
                 if rank in CHECKPOINT_THREE_ARMS and not c3_only:
+                    # Output name -> heads.py head fitted on the same features.
+                    extra_names = (
+                        {CHECKPOINT_THREE_TREES: CHECKPOINT_THREE_TREES_HEAD}
+                        if c3_trees
+                        else {
+                            rank + suffix: head
+                            for suffix, head in CHECKPOINT_THREE_EXTRA.items()
+                        }
+                    )
                     probs, stats = run_step(
                         rank,
                         X_train,
                         y_train,
                         X_test,
                         seed=resample,
-                        extra_heads=tuple(CHECKPOINT_THREE_EXTRA.values()),
+                        extra_heads=tuple(extra_names.values()),
                         **extra,
                     )
                     extras = stats.pop("extra_heads")
                     outputs = {
                         rank: (probs, stats),
-                        **{
-                            rank + suffix: extras[head]
-                            for suffix, head in CHECKPOINT_THREE_EXTRA.items()
-                        },
+                        **{name: extras[head] for name, head in extra_names.items()},
                     }
+                    if c3_trees:
+                        # STC-C3 is on disk from C3-STRIDE-0.1 and its fills,
+                        # and the transform reproduces exactly: compare the
+                        # dictionary digests rather than write it again. Keep
+                        # its head times for a same-machine cost comparison.
+                        outputs[CHECKPOINT_THREE_TREES][1].update(
+                            c3_head_fit_s=stats["head_fit_s"],
+                            c3_head_predict_s=stats["head_predict_s"],
+                        )
+                        del outputs[rank]
                 elif simple_heads:
                     probs, stats = run_step(
                         rank,
@@ -1087,6 +1112,9 @@ if __name__ == "__main__":
     parser.add_argument("--no-transforms", action="store_true")
     parser.add_argument("--simple-heads", action="store_true")
     parser.add_argument("--c3-only", action="store_true", help="Fit only the C3 vote")
+    parser.add_argument(
+        "--c3-trees", action="store_true", help="Write only STC-C3-T500 (500 trees)"
+    )
     args = parser.parse_args()
     compare(
         args.data,
@@ -1111,4 +1139,5 @@ if __name__ == "__main__":
         export_transforms=not args.no_transforms,
         simple_heads=args.simple_heads,
         c3_only=args.c3_only,
+        c3_trees=args.c3_trees,
     )

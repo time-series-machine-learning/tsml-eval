@@ -174,7 +174,10 @@ def paired_module(experiment):
         "stc-c3-mcr3ts-mv66-r0",
     )
     c3_mcr3_d20k = experiment.name == "stc-c3-mcr3-d20k-mv-r0"
-    resampled = checkpoint or slow or c2 or rotf_heads or c3
+    # Univariate wrap-up: the STC-C3 transform with 500 trees in SimpleRotF
+    # (--c3-trees writes only STC-C3-T500), all 30 resamples, with train files.
+    c3_trees = experiment.name == "stc-c3-t500-ucr-r0-29"
+    resampled = checkpoint or slow or c2 or rotf_heads or c3 or c3_trees
     if (
         c3_eeg
         or c3_diff
@@ -247,7 +250,7 @@ def paired_module(experiment):
             expected = set(CHECKPOINT_ARMS)
         elif c2 or rotf_heads:
             expected = {CHECKPOINT_TWO}
-        elif c3 or c3_eeg:
+        elif c3 or c3_eeg or c3_trees:
             expected = {CHECKPOINT_THREE}
         elif c3_diff:
             expected = set(CHECKPOINT_THREE_DIFF_ARMS)
@@ -313,6 +316,8 @@ def paired_module(experiment):
                 if slow
                 else ("--simple-heads",)
                 if rotf_heads
+                else ("--c3-trees",)
+                if c3_trees
                 else ("--c3-only",) if fill_c3 or c3_stop_r else ()
             )
             or getattr(experiment, "train_files", False)
@@ -329,6 +334,7 @@ def paired_module(experiment):
                 or c3_cov
                 or c3_mcr3ts
                 or c3_mcr3_d20k
+                or c3_trees
             )
             or experiment.n_jobs != 1
             or {e.name for e in experiment.estimators} != expected
@@ -416,6 +422,7 @@ def configure(runner):
             "stc-calib-mv-r0": study.CALIB_ARMS,
             "stc-rotf-heads-ucr-r0-29": (study.CHECKPOINT_TWO, *study.SIMPLE_HEAD_ARMS),
             "stc-rotf-heads-mv-r0-29": (study.CHECKPOINT_TWO, *study.SIMPLE_HEAD_ARMS),
+            "stc-c3-t500-ucr-r0-29": (study.CHECKPOINT_THREE_TREES,),
         }
         if experiment.name in C3_EXPERIMENTS:
             names[experiment.name] = study.checkpoint_three_outputs(task.estimator)

@@ -16,6 +16,8 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     CHECKPOINT_THREE_ARMS,
     CHECKPOINT_THREE_EXTRA,
     CHECKPOINT_THREE_RESAMPLED_STOP,
+    CHECKPOINT_THREE_TREES,
+    CHECKPOINT_THREE_TREES_HEAD,
     checkpoint_three_outputs,
 )
 from tsml_eval._wip.shapelet_transform.heads import make_head, run
@@ -190,6 +192,7 @@ def test_stopping_arms_resample_with_vote_only(tmp_path, monkeypatch, rank):
         "iridis6_c3_cov_mv",
         "iridis6_c3_mcr3ts_eeg_core90",
         "iridis6_c3_mcr3ts_mv66",
+        "iridis6_c3_t500_ucr",
     ],
 )
 def test_c3_hali(config):
@@ -213,6 +216,8 @@ def test_c3_hali(config):
     assert hali.paired_module(exp).endswith(".compare")
     if "r1_29" in path.name:
         assert exp.resamples == tuple(range(1, 30))
+    elif "t500" in path.name:
+        assert exp.resamples == tuple(range(30))
     else:
         assert exp.resamples == (tuple(range(30)) if study == "c3" else (0,))
     for change in ({"train_files": False}, {"resamples": (0, 1)}):
@@ -235,6 +240,9 @@ def test_c3_hali(config):
         files = runner.result_files(exp, Task(estimator.name))
         if "--c3-only" in exp.extra_args:
             assert files == [Path(estimator.name, k) for k in ("test", "train")]
+            continue
+        if "--c3-trees" in exp.extra_args:
+            assert files == [Path(CHECKPOINT_THREE_TREES, k) for k in ("test", "train")]
             continue
         assert len(files) == 6
         assert {f.parent.name for f in files} == set(
@@ -306,3 +314,55 @@ def test_draw_arms_use_more_draws(monkeypatch):
         )
     assert seen["n_shapelet_samples"] == 20000
     assert seen["channel_count"] == "uniform" and seen["shapelet_channels"] == 3
+
+
+def test_500_tree_forest_nests_the_200_tree_forest():
+    """With one seed, SimpleRotF500's first 200 trees are SimpleRotF's."""
+    X, y = _features()
+    small, info = make_head("STC-C1-SimpleRotF", 7)
+    large, large_info = make_head("STC-C1-SimpleRotF500", 7)
+    assert info["n_estimators"] == 200 and large_info["n_estimators"] == 500
+    assert {k: v for k, v in large_info.items() if k != "n_estimators"} == {
+        k: v for k, v in info.items() if k != "n_estimators"
+    } | {"head": "SimpleRotF500"}
+    small.fit(X[:45], y[:45])
+    large.fit(X[:45], y[:45])
+    large.estimators_ = large.estimators_[:200]
+    np.testing.assert_array_equal(large.predict_proba(X[45:]), small.predict_proba(X[45:]))
+    vote, vote_info = make_head(CHECKPOINT_THREE_TREES_HEAD, 7)
+    assert vote_info["members"] == ["SimpleRotF500", "Ridge-PreVal"]
+    assert vote_info["n_estimators"] == 500
+
+
+def test_c3_trees_writes_only_the_500_tree_vote(tmp_path, monkeypatch):
+    """--c3-trees: the STC-C3 transform, only STC-C3-T500 written, train files too."""
+    import json
+
+    X, y, Z, v = _data()
+    monkeypatch.setattr(compare, "load_experiment_data", lambda *a: (X, y, Z, v, False))
+    monkeypatch.setattr(confirmation, "run_step", _fast_step)
+    for split in (0, 4):
+        compare.compare(
+            ".", tmp_path / "t", "Toy", split, rank=CHECKPOINT_THREE, train=True,
+            c3_trees=True,
+        )
+    compare.compare(".", tmp_path / "c3", "Toy", 0, rank=CHECKPOINT_THREE, train=True)
+    assert [f.name for f in (tmp_path / "t").iterdir()] == [CHECKPOINT_THREE_TREES]
+    folder = tmp_path / "t" / CHECKPOINT_THREE_TREES / "Predictions" / "Toy"
+    assert sorted(f.name for f in folder.iterdir()) == [
+        f"{k}Resample{s}.csv" for k in ("test", "train") for s in (0, 4)
+    ]
+    meta = json.loads((folder / "testResample0.csv").read_text().splitlines()[1])
+    base = tmp_path / "c3" / CHECKPOINT_THREE / "Predictions" / "Toy" / "testResample0.csv"
+    c3 = json.loads(base.read_text().splitlines()[1])
+    assert meta["dictionary_sha256"] == c3["dictionary_sha256"]
+    assert meta["checkpoint"] == CHECKPOINT_THREE and meta["n_estimators"] == 500
+    assert meta["head"] == "SimpleRotF500-PreVal"
+    assert meta["c3_head_fit_s"] > 0 and "c3_head_predict_s" in meta
+    assert meta["fit_s"] == meta["fit_transform_s"] + meta["head_fit_s"]
+    for kwargs in (
+        {"rank": CHECKPOINT_THREE, "c3_only": True},
+        {"rank": CHECKPOINT_THREE + "-Stop"},
+    ):
+        with pytest.raises(ValueError, match="c3-trees"):
+            compare.compare(".", tmp_path / "x", "Toy", 0, train=True, c3_trees=True, **kwargs)

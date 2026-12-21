@@ -1,0 +1,51 @@
+# Univariate wrap-up (NEXT_EXPERIMENTS.md): does SimpleRotF with 500 trees beat 200 in
+# the STC-C3 vote? UCR, all 142 problems (the original 112 and the extra 30), resamples
+# 0 to 29, resample 0 first. --c3-trees fits STC-C3 and writes only STC-C3-T500 (test
+# and train files): STC-C3 itself is on disk from C3-STRIDE-0.1 and its UCR142 fill, and
+# the transform reproduces exactly, so the files pair through their dictionary digests.
+# With the same seed, the first 200 of the 500 trees are STC-C3's own.
+# 8,520 CSVs: check the scratch file quota before starting.
+#
+# Before the first check (orc, Iridis 6):
+#   git -C ~/Code/tsml-eval fetch origin ajb/stc-t500
+#   git -C ~/Code/tsml-eval worktree add -b ajb/stc-t500 ~/Code/tsml-eval-stc-t500 origin/ajb/stc-t500
+#   export TSML_SLURM_DIR=<runner checkout>/_tsml_research_resources/slurm
+#   cd ~/Code/tsml-eval-stc-t500/tsml_eval/_wip/shapelet_transform
+#   python hali.py check iridis6_c3_t500_ucr.toml
+# hali.py is the STC adapter (not Hali-specific).
+[experiment]
+name = "stc-c3-t500-ucr-r0-29"
+cluster = "iridis6"
+resources = "cpu"
+task = "stc-comparison"
+repo_dir = "{home}/Code/tsml-eval-stc-t500"
+branch = "ajb/stc-t500"
+pin_commit = true
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/ucr142.txt"
+extra_args = ["--c3-trees"]
+results_dir = "{home}/Results/STC/C3T500-UCR-r0-29"
+resamples = 30
+# All problems at resample 0, then 1, and so on, so partial results cover every problem.
+priority = "resample"
+n_jobs = 1
+train_files = true
+smallest_datasets_first = true
+email = ""
+
+[estimators]
+ShapeletBased = ["STC-C3"]
+
+[slurm]
+# The Study C environment (scikit-learn 1.9.1), as for Study A.
+env_name = "tsml-eval-torch"
+memory_gb = [8, 16, 32, 64, 128, 256, 620]
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'export STC_AEON_COMMIT=$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)',
+    'test "$STC_AEON_COMMIT" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+    'export STC_EVAL_COMMIT=$(git -C "$HOME/Code/tsml-eval-stc-t500" rev-parse HEAD)',
+    'python -c "import aeon, pathlib; assert pathlib.Path(aeon.__file__).resolve().parent == pathlib.Path.home() / \"Code/aeon-head/aeon\""',
+]

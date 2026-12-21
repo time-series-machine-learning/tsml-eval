@@ -561,6 +561,14 @@ Univariate first; Multiverse work is held until it is done.
 - Then some minor variants, then improvements in this order (Tony, 21 Dec):
   1. Easy first: does SimpleRotF with 500 trees beat 200? Fit both heads on the same
      transform in one run, so the comparison is exactly paired and costs one transform.
+     Ready (21 Dec): `compare.py --c3-trees`, experiment `stc-c3-t500-ucr-r0-29`,
+     config `iridis6_c3_t500_ucr.toml` (orc, after the UCR comparator fill). It fits
+     STC-C3 and writes only `STC-C3-T500` (test and train files, UCR 142, resamples
+     0 to 29) to `~/Results/STC/C3T500-UCR-r0-29`; STC-C3's own files are on disk, and
+     the files pair through `dictionary_sha256`. The tree seeds come from
+     `SeedSequence(seed).spawn(n_estimators)`, so the first 200 of the 500 trees are
+     STC-C3's: only the extra 300 differ. The metadata keeps STC-C3's head fit and
+     predict times from the same task (`c3_head_fit_s`, `c3_head_predict_s`).
   2. Use the free leave-one-out loss of the PreVal ridge to choose per problem between:
      - a bigger dictionary: the cap is now min(10 x training cases, 1,000) shapelets, and
        Shapeleter's only significant edge is on problems with at least 1,000 training

@@ -323,6 +323,14 @@ CHECKPOINT_THREE_EXTRA = {
 }
 
 
+# Univariate wrap-up (NEXT_EXPERIMENTS.md): does SimpleRotF with 500 trees beat
+# 200? compare.py --c3-trees fits STC-C3 and writes only STC-C3-T500, the vote
+# with 500 trees on the same transform, with train files. The first 200 of the
+# 500 trees are STC-C3's own (heads.SIMPLE_500), so only the extra 300 differ.
+CHECKPOINT_THREE_TREES = CHECKPOINT_THREE + "-T500"
+CHECKPOINT_THREE_TREES_HEAD = "STC-C1-SimpleRotF500-PreVal"
+
+
 def checkpoint_three_outputs(rank):
     """The result names one C3 task writes: the vote, then the extra heads."""
     return (rank, *(rank + suffix for suffix in CHECKPOINT_THREE_EXTRA))
