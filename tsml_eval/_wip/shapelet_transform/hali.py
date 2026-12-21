@@ -154,6 +154,7 @@ def paired_module(experiment):
     # representations at split 0. Both write train files for every output.
     fill_ucr = experiment.name == "stc-c3-ucr142-r0-29"
     c3 = fill_ucr or experiment.name in ("stc-c3-ucr-r0-29", "stc-c3-mv-r0-29")
+    c3_eeg = experiment.name == "stc-c3-eeg-core90-r0"
     c3_diff = experiment.name in ("stc-c3-diff-ucr-r0", "stc-c3-diff-mv-r0")
     # C3 with multi-channel shapelets, Multiverse only (UCR has one channel).
     c3_mc = experiment.name == "stc-c3-mc-mv-r0"
@@ -174,7 +175,8 @@ def paired_module(experiment):
     )
     resampled = checkpoint or slow or c2 or rotf_heads or c3
     if (
-        c3_diff
+        c3_eeg
+        or c3_diff
         or c3_mc
         or c3_next
         or c3_stop
@@ -241,7 +243,7 @@ def paired_module(experiment):
             expected = set(CHECKPOINT_ARMS)
         elif c2 or rotf_heads:
             expected = {CHECKPOINT_TWO}
-        elif c3:
+        elif c3 or c3_eeg:
             expected = {CHECKPOINT_THREE}
         elif c3_diff:
             expected = set(CHECKPOINT_THREE_DIFF_ARMS)
@@ -312,6 +314,7 @@ def paired_module(experiment):
                 c2
                 or rotf_heads
                 or c3
+                or c3_eeg
                 or c3_diff
                 or c3_mc
                 or c3_next
@@ -368,6 +371,7 @@ C3_EXPERIMENTS = (
     "stc-c3-cov-mv-r0",
     "stc-c3-mcr3ts-eeg-core90-r0",
     "stc-c3-mcr3ts-mv66-r0",
+    "stc-c3-eeg-core90-r0",
 )
 
 
