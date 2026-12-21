@@ -497,6 +497,33 @@ than 0.1 below STC-C3 and nothing (log loss included) is significantly worse, wi
 measurable saving in draws and fit time. Also the 16 largest UCR problems at split 0
 (`stop_ucr16`), which Study C left out.
 
+**UCR result (21 Dec, 30 resamples).** Resample 0 from `C3Stop-UCR-r0` (now all 142),
+resamples 1 to 29 from `C3Stop-UCR-r1-29`; STC-C3 from `C3-UCR-r0-29` and, for the 16
+large problems, the Hali fill (resamples 0 to 10 so far, 0 only for 5 problems). All 961
+non-stopped Stop fits are identical to the STC-C3 file (Iridis against Hali). Per-problem
+means over resamples, Stop minus STC-C3:
+
+| UCR 126, 30 resamples | Acc | Balacc | Log loss | Draws | Fit (Hali-equivalent) |
+|---|---|---|---|---|---|
+| Majority | | 29.76 | 1.470 | | |
+| STC-C3 | 86.62 | 84.63 | 0.405 | 1 | 1 |
+| Stop, N = 0 | +0.07 (65/51, p=0.03) | +0.06 (63/54, p=0.09) | +0.0005 (45/77, p=0.02) | 0.62 | 0.72 |
+| Stop, N = 50 | +0.06 | +0.06 (49/41, p=0.08) | 0.0000 (37/57, p=0.15) | 0.73 | 0.73 |
+| Stop, N = 100 | +0.05 | +0.05 (40/37, p=0.16) | +0.0002 (29/52, p=0.054) | 0.77 | 0.74 |
+| Stop, N = 200 | +0.04 | +0.04 | +0.0002 (21/41, p=0.047) | 0.83 | 0.77 |
+
+N is the training size below which the fit never stops; counts are better/worse.
+By group (N = 0): UCR 112 (100 in the 126) +0.035 balanced accuracy, extra 30 (26) +0.16,
+16 large (matched resamples) +0.05 with log loss -0.001. The split-0 harm below 100
+training cases does not hold up over 30 resamples: n < 50 (28 problems) +0.00, 50 to 99
+(14) +0.09. The n < 50 problems carry the small log loss loss (+0.002, 20 worse of 28).
+Fit time: Stop on Iridis, STC-C3 on Hali for resamples 1 to 29, scaled by 0.72, the
+Iridis/Hali ratio over the 925 identical non-stopped fits. On UCR every N passes the
+accuracy rules. On log loss N = 0 and N = 200 fail (+0.0005, p=0.02; +0.0002, p=0.047)
+and N = 50 and N = 100 pass, so the log loss rule is deciding on noise-sized differences.
+Multiverse resamples 1 to 29 launched 21:40 UTC; the 24 new Multiverse problems have no
+Stop run at split 0.
+
 ## Covariance study (orc, Iridis 6, 21 Dec)
 
 Design in `COVARIANCE.md`; code on orc's local branch `stc-cov` (`1a20d2dd`, from
