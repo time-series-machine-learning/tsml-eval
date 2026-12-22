@@ -606,11 +606,22 @@ UCR 142, 500 against 200 trees on the fast kernels: accuracy 86.05 and 86.05 (24
 p=0.38), balanced accuracy 84.08 and 84.07 (p=0.50), log loss 0.4204 and 0.4213 (88/54,
 p=0.014), at about 1.6 times the fit time (different nodes). No accuracy gain: keep 200.
 
-### Bigger dictionary, 4a (22 Dec, coded, not submitted)
+### Bigger dictionary, 4a (22 Dec, running on Hali)
 
 STC-C3-K2000 and STC-C3-K4000 keep up to min(10 n, 2,000 or 4,000) shapelets from the same
 10,000 draws (STC-C3: 1,000). The cap rises on 81 and 84 of the 142 problems; elsewhere the
 arms equal STC-C3. `hali_c3_dict_ucr.toml`, `ajb/stc-dict`, with STC-C3 as the control.
+Submitted to Hali 22 Dec 10:42 UTC (426 tasks, `6519d314`).
+
+### Can the leave-one-out loss choose the set-up? (22 Dec)
+
+126 UCR problems, split 0, from result files: choose per problem between STC-C3 and one
+alternative by the ridge's leave-one-out log loss. Accuracy against STC-C3: Diff-Hilbert
+always +0.36, chosen +0.20; Diff always +0.05, chosen +0.16; D20K always -0.17, chosen
+-0.03; D40K always -0.32, chosen -0.12. It picks the more accurate arm on 55 to 59% of the
+problems where they differ: protection against a bad option, not a way to gain from a good
+one. So adopt changes that help overall, and add stopping last (Tony: STOP is parked until
+the algorithm is settled).
 
 ### HC2 with the shapelet component replaced (22 Dec)
 
