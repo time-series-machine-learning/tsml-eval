@@ -804,3 +804,19 @@ length, training set size or number of classes (rank correlations below 0.1, p >
 there is no length term; 4,000 added 0.04. Low-memory 0.2 with and without the new cap,
 UCR 142 split 0, `iridis6_c3_lean_k2000_ucr.toml`, 284 tasks, run by orc. The cap was
 chosen on UCR, so the Multiverse is the untuned check, after this.
+
+**Result (22 Dec).** UCR 142, resample 0, one Iridis node, candidates scored on all cases.
+
+| Shapelets kept, at most | Accuracy | Balanced accuracy | Log loss | Fit (min) | Predict (min) | Median memory (MB) | Largest (MB) |
+|---|---|---|---|---|---|---|---|
+| 1,000 | 86.31 | 84.17 | 0.415 | 26.4 | 2.5 | 22 | 585 |
+| 2,000 | 86.50 (p=0.007) | 84.42 (p=0.007) | 0.411 | 29.4 | 3.5 | 36 | 585 |
+| Majority | 34.47 | 28.82 | 1.551 | | | | |
+
+## STRIDE 0.4 candidate (22 Dec): `stc-c3-lean-s1000-k2000-ucr-r0-29`
+
+0.3 with up to min(10 n, 2,000) shapelets: `STC-C3-Lean-S1000-K2000`. UCR 142, 30
+resamples, 4,260 tasks, `iridis6_c3_lean_s1000_k2000_ucr.toml`, run by orc. It becomes 0.4
+only if Tony adopts it. Main question: is UCR 112 accuracy level with Shapeleter, which
+leads 0.2 by 0.19 (p=0.002) over 30 resamples? 32-bit scoring for long series is left out
+on purpose and tested after this run (Tony).

@@ -198,6 +198,7 @@ def test_stopping_arms_resample_with_vote_only(tmp_path, monkeypatch, rank):
         "hali_c3_dict_ucr",
         "iridis6_c3_lean_ucr",
         "iridis6_c3_lean_k2000_ucr",
+        "iridis6_c3_lean_s1000_k2000_ucr",
         "iridis6_c3_diff_hilbert_ucr",
     ],
 )
@@ -222,7 +223,7 @@ def test_c3_hali(config):
     assert hali.paired_module(exp).endswith(".compare")
     if "r1_29" in path.name:
         assert exp.resamples == tuple(range(1, 30))
-    elif "diff_hilbert" in path.name:
+    elif "diff_hilbert" in path.name or "s1000_k2000" in path.name:
         assert exp.resamples == tuple(range(30))
     elif "t500" in path.name:
         assert exp.resamples == tuple(range(30 if "iridis6" in path.name else 1))
@@ -297,6 +298,9 @@ def test_dictionary_arms_change_only_the_cap():
     config = dict(CHECKPOINT_THREE_ARMS["STC-C3-Lean-K2000"])
     assert config.pop("dictionary") == 2000
     assert config == CHECKPOINT_THREE_ARMS["STC-C3-Lean"]
+    config = dict(CHECKPOINT_THREE_ARMS["STC-C3-Lean-S1000-K2000"])
+    assert config.pop("dictionary") == 2000
+    assert config == CHECKPOINT_THREE_ARMS["STC-C3-Lean-S1000"]
 
 
 @pytest.mark.parametrize("n", [100, 240])

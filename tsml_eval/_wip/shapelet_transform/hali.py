@@ -198,7 +198,9 @@ def paired_module(experiment):
     # files of stc-speed-ucr-r0-29.
     c3_trees = experiment.name in ("stc-c3-t500-ucr-r0-29", "stc-c3-t500-ucr-r0")
     # First differences beside raw and Hilbert, all 30 resamples, vote only.
-    c3_diff_r = experiment.name == "stc-c3-diff-hilbert-ucr-r0-29"
+    # The STRIDE 0.4 candidate is run the same way.
+    c3_v4 = experiment.name == "stc-c3-lean-s1000-k2000-ucr-r0-29"
+    c3_diff_r = c3_v4 or experiment.name == "stc-c3-diff-hilbert-ucr-r0-29"
     resampled = checkpoint or slow or c2 or rotf_heads or c3 or c3_diff_r
     resampled = resampled or experiment.name == "stc-c3-t500-ucr-r0-29"
     if (
@@ -236,6 +238,7 @@ def paired_module(experiment):
                 CHECKPOINT_THREE_DIFF_HILBERT,
                 CHECKPOINT_THREE_DRAW_ARMS,
                 CHECKPOINT_THREE_LEAN_ARMS,
+                CHECKPOINT_THREE_LEAN_BOTH,
                 CHECKPOINT_THREE_LEAN_DICTIONARY,
                 CHECKPOINT_THREE_MCR3_D20K,
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
@@ -263,6 +266,7 @@ def paired_module(experiment):
                 CHECKPOINT_THREE_DIFF_HILBERT,
                 CHECKPOINT_THREE_DRAW_ARMS,
                 CHECKPOINT_THREE_LEAN_ARMS,
+                CHECKPOINT_THREE_LEAN_BOTH,
                 CHECKPOINT_THREE_LEAN_DICTIONARY,
                 CHECKPOINT_THREE_MCR3_D20K,
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
@@ -286,6 +290,8 @@ def paired_module(experiment):
             expected = {CHECKPOINT_TWO}
         elif c3 or c3_eeg or c3_trees:
             expected = {CHECKPOINT_THREE}
+        elif c3_v4:
+            expected = {CHECKPOINT_THREE_LEAN_BOTH}
         elif c3_diff_r:
             expected = {CHECKPOINT_THREE_DIFF_HILBERT}
         elif c3_diff:
