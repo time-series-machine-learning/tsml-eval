@@ -934,3 +934,8 @@ Against HC2: UCR 112 +0.07 accuracy (76 better, 30 worse, p<0.001) and +0.14 bal
 STRIDE 0.1 in HC2: +0.05 (87/40, p<0.001). Worst against HC2: EthanolLevel -7.8,
 PigAirwayPressure -5.6, DodgerLoopDay -3.1. Files: `D:/Results/STC/HC2-UCR142-variants/HC2+STRIDE0.4`
 (3,820; resamples 27 to 29 and part of 26 wait for HC2's other components).
+
+Fit time with train estimates, resample 0, UCR 142, one thread (last field of the results
+files): Arsenal 5.9 h, DrCIF-500 14.3 h, TDE 4.8 h, STC 32.2 h, STRIDE 0.4 0.45 h. So the sum
+is 57.1 h with STC and 25.4 h with STRIDE. This also fills in the STC time marked "not
+recorded" above. Components ran on different machines, so treat it as approximate.
