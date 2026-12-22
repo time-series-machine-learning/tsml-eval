@@ -916,3 +916,21 @@ p=0.02), log loss 0.399 against 0.392. HC2 fit 68 h, 7.4 GB.
 
 0.4 minus Shapeleter, accuracy: UCR 112 +0.01 (40 better, 65 worse, p=0.054); UCR 142
 +0.26 (58/77, p=0.36), or +0.04 without the three FloodModeling problems.
+
+## HC2 rebuilt with STRIDE 0.4 (22 Dec)
+
+STC replaced by STRIDE 0.4; Arsenal, DrCIF-500, TDE, weighting and prior correction (0.5)
+unchanged. Resamples 0 to 25, accuracy / balanced accuracy / log loss:
+
+| | UCR 112 | Extra 30 | UCR 142 |
+|---|---|---|---|
+| HC2 + STRIDE 0.4 | 89.47 / 87.99 / 0.346 | 83.67 / 81.27 / 0.505 | 88.24 / 86.57 / 0.380 |
+| HC2 + STRIDE 0.1 | 89.41 / 87.92 / 0.347 | 83.66 / 81.20 / 0.505 | 88.19 / 86.50 / 0.381 |
+| HC2 (STC) | 89.40 / 87.85 / 0.361 | 82.41 / 79.11 / 0.541 | 87.92 / 86.01 / 0.399 |
+| STRIDE 0.4 alone | 88.74 / 87.05 / 0.359 | 83.06 / 80.11 / 0.512 | 87.54 / 85.58 / 0.392 |
+
+Against HC2: UCR 112 +0.07 accuracy (76 better, 30 worse, p<0.001) and +0.14 balanced; UCR
+142 +0.32 (98/38, p<0.001) and +0.57. The same without resample 0 (+0.32, 97/38). Against
+STRIDE 0.1 in HC2: +0.05 (87/40, p<0.001). Worst against HC2: EthanolLevel -7.8,
+PigAirwayPressure -5.6, DodgerLoopDay -3.1. Files: `D:/Results/STC/HC2-UCR142-variants/HC2+STRIDE0.4`
+(3,820; resamples 27 to 29 and part of 26 wait for HC2's other components).
