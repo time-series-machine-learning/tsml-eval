@@ -185,7 +185,12 @@ def paired_module(experiment):
     c3_stop = experiment.name in ("stc-c3-stop-ucr-r0", "stc-c3-stop-mv-r0")
     # Study C over resamples 1-29, vote output only: Stop on UCR, Stop and
     # Stop-MaxD on the Multiverse, read against C3-STRIDE-0.1's STC-C3.
-    c3_stop_r = experiment.name in ("stc-c3-stop-ucr-r1-29", "stc-c3-stop-mv-r1-29")
+    # One to three random channels per shapelet, run the same way on the Multiverse.
+    c3_mcr3_r = experiment.name == "stc-c3-mcr3-mv-r1-29"
+    c3_stop_r = c3_mcr3_r or experiment.name in (
+        "stc-c3-stop-ucr-r1-29",
+        "stc-c3-stop-mv-r1-29",
+    )
     c3_cov = experiment.name == "stc-c3-cov-mv-r0"
     c3_mcr3ts = experiment.name in (
         "stc-c3-mcr3ts-eeg-core90-r0",
@@ -326,6 +331,8 @@ def paired_module(experiment):
             expected = {CHECKPOINT_THREE, "STC-C3-Stop"}
             if experiment.name.endswith("-mv-r0"):
                 expected = {CHECKPOINT_THREE, *CHECKPOINT_THREE_STOP_ARMS}
+        elif c3_mcr3_r:
+            expected = {CHECKPOINT_THREE + "-MCR3"}
         elif c3_stop_r:
             expected = set(CHECKPOINT_THREE_RESAMPLED_STOP)
             if experiment.name.startswith("stc-c3-stop-ucr"):

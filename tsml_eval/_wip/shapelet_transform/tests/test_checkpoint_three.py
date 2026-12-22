@@ -190,6 +190,7 @@ def test_stopping_arms_resample_with_vote_only(tmp_path, monkeypatch, rank):
         "hali_c3_stop_mv",
         "iridis6_c3_stop_r1_29_ucr",
         "iridis6_c3_stop_r1_29_mv",
+        "iridis6_c3_mcr3_r1_29_mv",
         "iridis6_c3_cov_mv",
         "iridis6_c3_mcr3ts_eeg_core90",
         "iridis6_c3_mcr3ts_mv66",
