@@ -893,3 +893,26 @@ classifiers, and two new comparators, `RDST-PreVal` and `Shapeleter-PreVal`
 (`_preval_comparators.py`). These keep the published features and replace the ridge with the
 prevalidated ridge from STRIDE's head, so they show how much of any difference, and of the
 log loss gap in particular, is the head and not the shapelets.
+
+## STRIDE 0.4, all 30 resamples (22 Dec)
+
+4,260 of 4,260 results, no failures, all splits match. Accuracy / balanced accuracy, and
+log loss on UCR 142. Fit time and largest memory are for resample 0 of UCR 142.
+
+| | UCR 112 | Extra 30 | UCR 142 | log loss | fit | memory |
+|---|---|---|---|---|---|---|
+| STRIDE 0.4 | 88.76 / 87.08 | 83.04 / 80.09 | 87.55 / 85.60 | 0.391 | 27 min | 0.6 GB |
+| STRIDE 0.2 | 88.57 / 86.85 | 82.88 / 79.89 | 87.36 / 85.38 | 0.394 | 34 min | 1.8 GB |
+| Shapeleter | 88.75 / 86.72 | 81.82 / 76.82 | 87.29 / 84.63 | 3.789 | 15.8 h | 21 GB |
+| MR-Hydra | 88.40 / 86.58 | 82.44 / 78.85 | 87.14 / 84.95 | 4.442 | 51 min | 11 GB |
+| RDST | 87.70 / 85.65 | 81.19 / 76.27 | 86.32 / 83.67 | 4.724 | 23 min | 9 GB |
+| STC | 86.30 / 84.10 | 76.44 / 71.06 | 84.21 / 81.35 | 0.545 | not recorded | not recorded |
+| Majority | 34.26 / 29.48 | 35.25 / 26.36 | 34.47 / 28.82 | 1.551 | | |
+
+HC2-latest has resamples 0 to 25 only. On those, HC2 against 0.4: UCR 112 89.40 / 87.85
+against 88.74 / 87.05 (0.4 minus HC2 -0.65 accuracy, p=0.002); extra 30 82.41 / 79.11
+against 83.06 / 80.11 (+0.65, p=0.35); UCR 142 87.92 / 86.01 against 87.54 / 85.58 (-0.38,
+p=0.02), log loss 0.399 against 0.392. HC2 fit 68 h, 7.4 GB.
+
+0.4 minus Shapeleter, accuracy: UCR 112 +0.01 (40 better, 65 worse, p=0.054); UCR 142
++0.26 (58/77, p=0.36), or +0.04 without the three FloodModeling problems.
