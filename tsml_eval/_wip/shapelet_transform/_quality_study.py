@@ -254,6 +254,12 @@ CHECKPOINT_THREE_DRAW_ARMS = {
     CHECKPOINT_THREE + f"-D{n // 1000}K": {**_C3_BASE, "draws": n}
     for n in (20000, 40000)
 }
+# A bigger dictionary from the same 10,000 draws, split 0 against STC-C3, which
+# keeps min(10 n, 1,000) shapelets for n training cases before the class floor.
+# Only the 1,000 changes, so problems with n <= 100 give STC-C3's own result.
+CHECKPOINT_THREE_DICTIONARY_ARMS = {
+    CHECKPOINT_THREE + f"-K{k}": {**_C3_BASE, "dictionary": k} for k in (2000, 4000)
+}
 # Study C, dynamic caps (NEXT_EXPERIMENTS.md), split 0 against STC-C3. Stop:
 # leave-one-out stopping on the prevalidated ridge (_stopping.py) with the usual
 # 10,000 maximum. MaxD: 10,000 x cbrt(d) draws for d input channels, no
@@ -313,6 +319,7 @@ CHECKPOINT_THREE_ARMS = {
     **CHECKPOINT_THREE_MULTICHANNEL_ARMS,
     **CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS,
     **CHECKPOINT_THREE_DRAW_ARMS,
+    **CHECKPOINT_THREE_DICTIONARY_ARMS,
     **CHECKPOINT_THREE_STOP_ARMS,
     **CHECKPOINT_THREE_COVARIANCE_ARMS,
     CHECKPOINT_THREE_MCR3_D20K: {

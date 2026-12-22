@@ -189,6 +189,11 @@ def evaluate(
         draws = config.get("draws", draws)
         if "draws_rule" in config:
             draws = channel_draws(draws, X_train[0].shape[0], config["draws_rule"])
+        if "dictionary" in config:
+            # The transform's own default is min(10 n, 1000).
+            channel_options["max_shapelets"] = min(
+                10 * len(y_train), config["dictionary"]
+            )
         options.update(
             checkpoint=name, **{f"checkpoint_{k}": v for k, v in config.items()}
         )

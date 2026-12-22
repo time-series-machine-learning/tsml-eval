@@ -252,6 +252,7 @@ class ClassFloorTransform(PoolingTransform):
         stopping=None,
         coupling=None,
         coupling_max_pairs=None,
+        max_shapelets=None,
     ):
         if coupling not in (None, "correlation", "covariance"):
             raise ValueError("coupling must be None, 'correlation', or 'covariance'")
@@ -268,6 +269,7 @@ class ClassFloorTransform(PoolingTransform):
             design,
             points=points,
             n_shapelet_samples=n_shapelet_samples,
+            max_shapelets=max_shapelets,
             random_state=random_state,
             shapelet_channels=shapelet_channels,
             proba_multichannel=proba_multichannel,

@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from tsml_eval._wip.shapelet_transform import compare, confirmation, hali
+from tsml_eval._wip.shapelet_transform._class_floor import ClassFloorTransform
 from tsml_eval._wip.shapelet_transform._probability_heads import VoteHead
 from tsml_eval._wip.shapelet_transform._quality_study import (
     CHECKPOINT,
@@ -194,6 +195,7 @@ def test_stopping_arms_resample_with_vote_only(tmp_path, monkeypatch, rank):
         "iridis6_c3_mcr3ts_mv66",
         "iridis6_c3_t500_ucr",
         "hali_c3_t500_ucr",
+        "hali_c3_dict_ucr",
         "iridis6_c3_diff_hilbert_ucr",
     ],
 )
@@ -282,6 +284,67 @@ def test_next_arms_change_one_thing():
         assert config.pop("proba_multichannel") == 1.0
         assert config.pop("channel_count") == "uniform"
         assert config == base
+
+
+def test_dictionary_arms_change_only_the_cap():
+    base = CHECKPOINT_THREE_ARMS[CHECKPOINT_THREE]
+    for k in (2000, 4000):
+        config = dict(CHECKPOINT_THREE_ARMS[f"STC-C3-K{k}"])
+        assert config.pop("dictionary") == k
+        assert config == base
+
+
+@pytest.mark.parametrize("n", [100, 240])
+def test_bigger_dictionaries_nest(n):
+    """Same draws, more kept; at 10 n <= 1,000 the arms equal STC-C3."""
+    rng = np.random.default_rng(3)
+    y = np.arange(n) % 2
+    X = rng.normal(size=(n, 1, 40))
+    X[y == 1, :, 10:20] += 1.5
+    kept, stats = {}, {}
+    for rank in ("STC-C3", "STC-C3-K2000", "STC-C3-K4000"):
+        cap = CHECKPOINT_THREE_ARMS[rank].get("dictionary")
+        t = ClassFloorTransform(
+            n_shapelet_samples=3000,
+            hilbert=True,
+            max_shapelets=None if cap is None else min(10 * n, cap),
+        ).fit(X, y)
+        kept[rank] = set(t.draw_ids_.tolist())
+        stats[rank] = (t.proposal_sha256_, t.n_shapelet_samples_)
+    small, middle, large = kept.values()
+    assert len(set(stats.values())) == 1
+    assert small <= middle <= large
+    if n == 100:
+        assert small == large
+    else:
+        assert len(small) <= 1000 < len(middle) <= 2000 < len(large) <= 2400
+
+
+@pytest.mark.parametrize("n, expected", [(30, 300), (300, 3000), (900, 4000)])
+def test_dictionary_cap_passed_by_compare(monkeypatch, n, expected):
+    from tsml_eval._wip.shapelet_transform import _class_floor
+
+    seen = {}
+
+    class Stop(Exception):
+        pass
+
+    class Spy(_class_floor.ClassFloorTransform):
+        def __init__(self, *args, **kwargs):
+            seen.update(kwargs)
+            super().__init__(*args, **kwargs)
+
+        def fit_transform(self, *args, **kwargs):
+            raise Stop
+
+    monkeypatch.setattr(_class_floor, "ClassFloorTransform", Spy)
+    X, y = np.random.default_rng(0).normal(size=(n, 1, 30)), np.arange(n) % 3
+    for rank, cap in (("STC-C3-K4000", expected), ("STC-C3", None)):
+        seen.clear()
+        with pytest.raises(Stop):
+            compare.evaluate(rank, X, y, X[:3], seed=0, draws=300, stc_steps=True)
+        assert seen.get("max_shapelets") == cap
+        assert seen["n_shapelet_samples"] == 300
 
 
 def test_draw_arms_use_more_draws(monkeypatch):

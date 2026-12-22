@@ -175,6 +175,8 @@ def paired_module(experiment):
     # baseline: more draws on both collections, random channel counts on the
     # Multiverse only.
     c3_next = experiment.name in ("stc-c3-next-ucr-r0", "stc-c3-next-mv-r0")
+    # Bigger dictionaries from the same draws, UCR split 0, with STC-C3 beside.
+    c3_dict = experiment.name == "stc-c3-dict-ucr-r0"
     # Study C, dynamic caps: leave-one-out stopping on both collections, the
     # channel-scaled maximum (alone and with stopping) on the Multiverse only.
     c3_stop = experiment.name in ("stc-c3-stop-ucr-r0", "stc-c3-stop-mv-r0")
@@ -201,6 +203,7 @@ def paired_module(experiment):
         or c3_diff
         or c3_mc
         or c3_next
+        or c3_dict
         or c3_stop
         or c3_stop_r
         or c3_cov
@@ -224,6 +227,7 @@ def paired_module(experiment):
                 ALPHA_ARMS,
                 CHECKPOINT_ARMS,
                 CHECKPOINT_THREE,
+                CHECKPOINT_THREE_DICTIONARY_ARMS,
                 CHECKPOINT_THREE_DIFF_ARMS,
                 CHECKPOINT_THREE_DIFF_HILBERT,
                 CHECKPOINT_THREE_DRAW_ARMS,
@@ -248,6 +252,7 @@ def paired_module(experiment):
                 ALPHA_ARMS,
                 CHECKPOINT_ARMS,
                 CHECKPOINT_THREE,
+                CHECKPOINT_THREE_DICTIONARY_ARMS,
                 CHECKPOINT_THREE_DIFF_ARMS,
                 CHECKPOINT_THREE_DIFF_HILBERT,
                 CHECKPOINT_THREE_DRAW_ARMS,
@@ -297,6 +302,8 @@ def paired_module(experiment):
             expected = {CHECKPOINT_THREE, *CHECKPOINT_THREE_DRAW_ARMS}
             if experiment.name.endswith("-mv-r0"):
                 expected |= set(CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS)
+        elif c3_dict:
+            expected = {CHECKPOINT_THREE, *CHECKPOINT_THREE_DICTIONARY_ARMS}
         elif c3_stop:
             expected = {CHECKPOINT_THREE, "STC-C3-Stop"}
             if experiment.name.endswith("-mv-r0"):
@@ -352,6 +359,7 @@ def paired_module(experiment):
                 or c3_diff
                 or c3_mc
                 or c3_next
+                or c3_dict
                 or c3_stop
                 or c3_stop_r
                 or c3_cov
@@ -403,6 +411,7 @@ C3_EXPERIMENTS = (
     "stc-c3-mc-mv-r0",
     "stc-c3-next-ucr-r0",
     "stc-c3-next-mv-r0",
+    "stc-c3-dict-ucr-r0",
     "stc-c3-stop-ucr-r0",
     "stc-c3-stop-mv-r0",
     "stc-c3-cov-mv-r0",
