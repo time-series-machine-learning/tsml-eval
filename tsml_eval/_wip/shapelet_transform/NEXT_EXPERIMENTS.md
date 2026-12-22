@@ -728,7 +728,7 @@ the UCR 142 fit time, at most 1,000 cases 8%; Crop is dominated by the forest.
 ## Less memory and time for many cases (22 Dec): `STC-C3-Lean`
 
 No location features (Tony): STRIDE stays with MAX and PPV. Three arms against STRIDE 0.2
-(`STC-C3-Diff-Hilbert`), `hali_c3_lean_ucr.toml`, UCR 142 split 0, not yet submitted.
+(`STC-C3-Diff-Hilbert`), `iridis6_c3_lean_ucr.toml`, UCR 142 split 0, run by orc.
 
 - **Lean**: the same model up to rounding. Float32 features written in blocks of cases,
   no training features held per candidate slot above 1,000 cases, the ridge from its Gram
