@@ -600,6 +600,18 @@ vote only, on the fast kernels (`ajb/stc-diff-hilbert`, `iridis6_c3_diff_hilbert
 on Iridis 6 by orc because Hali's compute partition is full. Same 10,000 draws, so the run
 time matches STC-C3's (0.98 times at split 0).
 
+### 500 trees, split 0 (22 Dec, Hali, complete)
+
+UCR 142, 500 against 200 trees on the fast kernels: accuracy 86.05 and 86.05 (24/39,
+p=0.38), balanced accuracy 84.08 and 84.07 (p=0.50), log loss 0.4204 and 0.4213 (88/54,
+p=0.014), at about 1.6 times the fit time (different nodes). No accuracy gain: keep 200.
+
+### Bigger dictionary, 4a (22 Dec, coded, not submitted)
+
+STC-C3-K2000 and STC-C3-K4000 keep up to min(10 n, 2,000 or 4,000) shapelets from the same
+10,000 draws (STC-C3: 1,000). The cap rises on 81 and 84 of the 142 problems; elsewhere the
+arms equal STC-C3. `hali_c3_dict_ucr.toml`, `ajb/stc-dict`, with STC-C3 as the control.
+
 ### HC2 with the shapelet component replaced (22 Dec)
 
 UCR 142, resample 0, rebuilt from files (Arsenal, DrCIF-500, TDE, prior correction 0.5):
