@@ -1,6 +1,7 @@
 """Compare dilated distance and convolution pooling under fixed STC sampling."""
 
 import hashlib
+from functools import partial
 
 import numpy as np
 from aeon.utils.numba.general import AEON_NUMBA_STD_THRESHOLD
@@ -466,6 +467,54 @@ def _centre(x, out):
 
 
 @njit(cache=True)
+def _rank_features(
+    maxima,
+    ppv,
+    candidates,
+    ids,
+    y,
+    counts,
+    klog,
+    scores,
+    cache,
+    both,
+    proportions,
+    ppv_wins,
+    measure,
+    exclude_source,
+    rows,
+    variable,
+):
+    """Score candidates from their MAX and PPV on ``rows``, for either kernel."""
+    y_rows = y[rows]
+    for i, slot in enumerate(ids):
+        case = candidates[slot, 0]
+        if variable is not None:
+            variable[slot] = (
+                maxima[i].max() > maxima[i].min() or ppv[i].max() > ppv[i].min()
+            )
+        exclude = -1
+        if exclude_source:
+            for r in range(len(rows)):
+                if rows[r] == case:
+                    exclude = r
+        # Scan high responses first, as _score does.
+        gain = _shapelet_quality(
+            -maxima[i], y_rows, y[case], counts, klog, measure, exclude
+        )
+        ppv_gain = (
+            _shapelet_quality(-ppv[i], y_rows, y[case], counts, klog, measure, exclude)
+            if both
+            else 0.0
+        )
+        ppv_wins[slot] = ppv_gain > gain
+        scores[slot] = max(gain, ppv_gain)
+        if len(cache):
+            cache[slot] = maxima[i]
+            proportions[slot] = ppv[i]
+
+
+@njit(cache=True)
 def _fast_score(
     values,
     offsets,
@@ -495,7 +544,6 @@ def _fast_score(
     Candidates are scored on the cases in ``rows``, with ``counts`` and ``klog``
     for those cases. The feature cache needs all the cases in order.
     """
-    y_rows = y[rows]
     size = len(ids)
     k = candidates[ids[0], 1]
     longest = np.max(np.diff(offsets)) // channels
@@ -541,32 +589,24 @@ def _fast_score(
                     x, templates[i], stride, norm, scales, cutoffs[ids[i]], out
                 )
         start = stop
-    for i, slot in enumerate(ids):
-        case = candidates[slot, 0]
-        if variable is not None:
-            variable[slot] = (
-                maxima[i].max() > maxima[i].min() or ppv[i].max() > ppv[i].min()
-            )
-        exclude = -1
-        if exclude_source:
-            for r in range(len(rows)):
-                if rows[r] == case:
-                    exclude = r
-        # Scan high responses first, as _score does.
-        gain = _shapelet_quality(
-            -maxima[i], y_rows, y[case], counts, klog, measure, exclude
-        )
-        ppv_gain = (
-            _shapelet_quality(-ppv[i], y_rows, y[case], counts, klog, measure, exclude)
-            if both
-            else 0.0
-        )
-        ppv_wins[slot] = ppv_gain > gain
-        scores[slot] = max(gain, ppv_gain)
-        if len(cache):
-            cache[slot] = maxima[i]
-            proportions[slot] = ppv[i]
-
+    _rank_features(
+        maxima,
+        ppv,
+        candidates,
+        ids,
+        y,
+        counts,
+        klog,
+        scores,
+        cache,
+        both,
+        proportions,
+        ppv_wins,
+        measure,
+        exclude_source,
+        rows,
+        variable,
+    )
 
 @njit(cache=True)
 def _fast_predict(
@@ -614,15 +654,22 @@ def _features(
     corrected,
     cutoffs,
     energy_raw=False,
+    kernel=None,
 ):
-    """MAX and PPV columns, from the fast kernel where it applies."""
+    """MAX and PPV columns, from the fast kernel where it applies.
+
+    ``kernel`` is a TorchKernel that takes the fast kernel's place.
+    """
     single = np.all(np.diff(set_bounds) == 1)
     one_length = len(set_bounds) > 1 and len(np.unique(np.diff(bounds))) == 1
     if single and one_length and not corrected and not energy_raw:
         dims = set_channels[set_bounds[0] : set_bounds[-1]]
-        return _fast_predict(
+        predict = _fast_predict if kernel is None else kernel.predict
+        return predict(
             values, offsets, channels, dims, templates, bounds, strides, flags, cutoffs
         )
+    if kernel is not None:
+        raise ValueError("The torch kernel needs single-channel shapelets")
     return _predict(
         values,
         offsets,
@@ -677,6 +724,8 @@ class _PoolState:
     fast = False
     # Training cases that score the candidates; None for all of them.
     rows = None
+    # A TorchKernel, or None for the CPU.
+    kernel = None
 
     def __init__(self, name, draws, seed):
         self.sampling_study = name in SAMPLING_ARMS
@@ -759,6 +808,25 @@ class _PoolState:
                 counts = np.bincount(y[rows], minlength=len(counts)).astype(
                     counts.dtype
                 )
+            if self.kernel is not None:
+                self._score_on_device(
+                    values,
+                    offsets,
+                    channels,
+                    candidates,
+                    slots,
+                    y,
+                    counts,
+                    klog,
+                    scores,
+                    cache,
+                    strides,
+                    flags,
+                    measure,
+                    rows,
+                )
+                self._digest(slots, flags)
+                return
             _fast_score(
                 values,
                 offsets,
@@ -785,6 +853,8 @@ class _PoolState:
             )
             self._digest(slots, flags)
             return
+        if self.kernel is not None:
+            raise ValueError("The torch kernel needs single-channel shapelets")
         if self.rows is not None:
             raise ValueError("Only the fast kernel scores a sample of the cases")
         _score(
@@ -818,6 +888,55 @@ class _PoolState:
             self.credit,
         )
         self._digest(slots, flags)
+
+    def _score_on_device(
+        self,
+        values,
+        offsets,
+        channels,
+        candidates,
+        slots,
+        y,
+        counts,
+        klog,
+        scores,
+        cache,
+        strides,
+        flags,
+        measure,
+        rows,
+    ):
+        """_fast_score with the responses pooled by the torch kernel."""
+        indices = self.ids[slots]
+        maxima, ppv, self.cutoffs[slots] = self.kernel.features(
+            values,
+            offsets,
+            channels,
+            candidates[slots],
+            strides[slots],
+            flags[slots],
+            self.refs[indices],
+            self.u[indices],
+            rows,
+        )
+        _rank_features(
+            maxima,
+            ppv,
+            candidates,
+            slots,
+            y,
+            counts,
+            klog,
+            scores,
+            cache,
+            self.ranking in ("best_ig", "best_score"),
+            self.ppv,
+            self.wins,
+            measure,
+            self.exclude,
+            rows,
+            getattr(self, "variable", None),
+        )
 
     def _digest(self, slots, flags):
         self.thresholds.update(self.cutoffs[slots])
@@ -911,6 +1030,10 @@ class PoolingTransform(BatchShapeletTransform):
             channel_count=channel_count,
         )
 
+    def _torch_kernel(self):
+        """The device kernel, or None for the CPU."""
+        return None
+
     def _fit_shapelets(self, X, y, cache_distance_vectors):
         state = _PoolState(self.design, self.n_shapelet_samples, self.random_state)
         first = super()._fit_shapelets(X, y, cache_distance_vectors, pool=state)
@@ -930,6 +1053,8 @@ class PoolingTransform(BatchShapeletTransform):
             )
         values, offsets = self._pack_collection(X)
         predict = _features if self._fast_kernel else _predict
+        if self._torch_kernel() is not None:
+            predict = partial(_features, kernel=self._torch_kernel())
         return predict(
             values,
             offsets,

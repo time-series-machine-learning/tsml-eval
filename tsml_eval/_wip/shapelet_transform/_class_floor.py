@@ -29,6 +29,8 @@ BASE = "STC-Rank-BinaryF"
 CACHE_CASES = 1000
 # Cases transformed at a time by the lean transform.
 BLOCK_CASES = 256
+# Series values transformed at a time on a device, 1 GB in float64.
+DEVICE_VALUES = 2**27
 # Candidates the lean transform scores together. They share the window standard
 # deviations of their channel and dilation, so more is faster, but the kernel
 # holds two float64 features per candidate and case: at most this many of each.
@@ -200,6 +202,7 @@ def _additional(model, y, missing, rng, values, offsets, design=BASE):
     seed = int(rng.integers(2**31))
     bank = _Reserve(design, n, seed)
     bank.rows = model._rows
+    bank.kernel = model._torch_kernel()
     bank.allocate(n, 0, y)
     bank.refs, bank.u = _calibration(y, n, seed, sources)
     draws = rng.random((n, 4))
@@ -278,6 +281,9 @@ class ClassFloorTransform(PoolingTransform):
     ``score_cases`` scores the candidates on at most that many training cases,
     shared evenly between classes. Candidates are still drawn from every case
     and the kept shapelets transform every case. It needs ``lean``.
+    ``device`` pools the responses with PyTorch there, for example "cuda". None
+    uses the CPU kernel. The model is the same up to rounding. It needs
+    single-channel shapelets.
     """
 
     _fast_kernel = True
@@ -303,6 +309,7 @@ class ClassFloorTransform(PoolingTransform):
         max_shapelets=None,
         lean=False,
         score_cases=None,
+        device=None,
     ):
         if coupling not in (None, "correlation", "covariance"):
             raise ValueError("coupling must be None, 'correlation', or 'covariance'")
@@ -316,6 +323,7 @@ class ClassFloorTransform(PoolingTransform):
         self.min_total = min_total
         self.lean = lean
         self.score_cases = score_cases
+        self.device = device
         self.random_fill = random_fill
         super().__init__(
             design,
@@ -338,11 +346,29 @@ class ClassFloorTransform(PoolingTransform):
         out = [np.concatenate((b, c), axis=0) for b, c in zip(base, couple)]
         return np.stack(out) if isinstance(X, np.ndarray) else out
 
+    def _torch_kernel(self):
+        """One kernel per fit, so the scoring cases are sent to the device once."""
+        if self.device is None:
+            return None
+        if getattr(self, "_kernel", None) is None:
+            from ._torch_kernel import TorchKernel
+
+            self._kernel = TorchKernel(self.device)
+        return self._kernel
+
+    def __getstate__(self):
+        state = super().__getstate__()
+        return {k: v for k, v in state.items() if k != "_kernel"}
+
     def _lean_features(self, X):
         """Float32 MAX and PPV columns, from the raw series a block at a time."""
         out = np.empty((len(X), 2 * len(self.shapelets)), dtype=np.float32)
-        for start in range(0, len(X), BLOCK_CASES):
-            block = slice(start, start + BLOCK_CASES)
+        size = BLOCK_CASES
+        if self.device is not None:
+            longest = max(x.shape[1] for x in X)
+            size = max(size, DEVICE_VALUES // (self.n_channels_ * longest))
+        for start in range(0, len(X), size):
+            block = slice(start, start + size)
             out[block] = super()._transform(self._represent(X[block]))
         return out
 
@@ -369,6 +395,7 @@ class ClassFloorTransform(PoolingTransform):
                 raise ValueError("score_cases must allow two cases per class")
         raw_X = X
         self._rows = None
+        self._kernel = None
         if self.score_cases is not None and len(y) > self.score_cases:
             codes = np.unique(y, return_inverse=True)[1]
             self._rows = _score_rows(codes, self.score_cases, self.random_state)
@@ -401,6 +428,7 @@ class ClassFloorTransform(PoolingTransform):
         if self.stopping not in (None, "loo"):
             raise ValueError("stopping must be None or 'loo'")
         bank.rows = self._rows
+        bank.kernel = self._torch_kernel()
         if self.lean and self.stopping is None:
             self.batch_size = _lean_batch(
                 len(y) if self._rows is None else len(self._rows)
@@ -686,6 +714,8 @@ class ClassFloorTransform(PoolingTransform):
                 features_cached=cached,
                 batch_size=self.batch_size,
             )
+        if self._kernel is not None:
+            self._kernel.release()
         if cache_distance_vectors and not cached:
             del values, X
             return self._lean_features(raw_X)
@@ -705,6 +735,7 @@ class ClassFloorTransform(PoolingTransform):
                 self.normalise_[start:],
                 False,
                 self.cutoffs_[start:],
+                **({} if self._kernel is None else {"kernel": self._kernel}),
             )
             return self._join(
                 (
