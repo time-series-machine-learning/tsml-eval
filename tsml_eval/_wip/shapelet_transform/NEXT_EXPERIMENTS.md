@@ -578,6 +578,30 @@ Univariate first; Multiverse work is held until it is done.
      the selector (lowest loss, only from 50 training cases up) can be evaluated from the
      result files without a separate selection run.
 
+## Speed of the implementation (21 Dec)
+
+Same method, faster code (a51d661e). Window scales are shared between shapelets with
+the same channel and stride, and the forest rotates a feature only at the nodes that try
+it. The old kernel remains as the reference for the tests, for multi-channel shapelets
+and for the closed pooling and ranking studies. Results can differ from stored C3 files
+at rounding level (accepted by Tony).
+
+Running on Hali from `ajb/stc-speed`, reference worktree at 7cf31445 (`speed.py`):
+
+| Experiment | Problems | Resamples | Results |
+|---|---|---|---|
+| `stc-speed-ucr-r0-29` | UCR 142 | 0-29 | `~/Results/STC/Speed-UCR142-r0-29` |
+| `stc-speed-mv-r0-29` | Multiverse 42 | 0-29 | `~/Results/STC/Speed-Multiverse-r0-29` |
+
+Each task runs, one after another on one node and one thread, STC-C3 on the new code with
+and without train estimates, aeon's RDST, and (resamples 0-2) STC-C3 on the old code. The
+header of each `STC-C3-Fast` test file holds the times, peak memory and differences.
+Accept the new code if accuracy, balanced accuracy and log loss show no systematic change
+and peak memory does not rise.
+
+Next, each tested alone: larger scoring tiles, a 32-bit kernel, a 32-bit forest, and
+keeping the features of class-floor additions (STRIDE_PROFILE.md, step 5).
+
 ## Later
 
 - Multi-channel shapelets across views of one channel (raw, Hilbert, first differences):
