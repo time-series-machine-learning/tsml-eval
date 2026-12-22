@@ -126,7 +126,9 @@ shapelet_based_classifiers = [
     ["shapelettransformclassifier", "stc"],
     "stc-unequal",
     ["rdstclassifier", "rdst"],
+    "rdst-preval",
     ["shapeleterclassifier", "shapeleter"],
+    "shapeleter-preval",
     ["randomshapeletforestclassifier", "randomshapeletforest", "rsf"],
     ["sastclassifier", "sast"],
     ["rsastclassifier", "rsast"],
@@ -1053,6 +1055,19 @@ def _set_classifier_shapelet_based(
         from aeon.classification.shapelet_based import ShapeleterClassifier
 
         return ShapeleterClassifier(random_state=random_state, **kwargs)
+    elif c == "rdst-preval":
+        from tsml_eval._wip.shapelet_transform._preval_comparators import (
+            make_rdst_preval,
+        )
+
+        return make_rdst_preval(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    elif c == "shapeleter-preval":
+        # In aeon after 1.7.0, as Shapeleter.
+        from tsml_eval._wip.shapelet_transform._preval_comparators import (
+            make_shapeleter_preval,
+        )
+
+        return make_shapeleter_preval(random_state=random_state, **kwargs)
     elif (
         c == "randomshapeletforestclassifier"
         or c == "randomshapeletforest"
