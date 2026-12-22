@@ -820,3 +820,24 @@ resamples, 4,260 tasks, `iridis6_c3_lean_s1000_k2000_ucr.toml`, run by orc. It b
 only if Tony adopts it. Main question: is UCR 112 accuracy level with Shapeleter, which
 leads 0.2 by 0.19 (p=0.002) over 30 resamples? 32-bit scoring for long series is left out
 on purpose and tested after this run (Tony).
+
+## STRIDE 0.2 on the Multiverse (22 Dec): `stc-c3-diff-hilbert-mv66-r0-29`
+
+62 of the 66 problems, those every classifier has, paired on shared resamples (30 for most;
+one for MR-Hydra on 10 large ones). p-values are against 0.2. Cost at resample 0, on
+different machines.
+
+| | Accuracy | Balanced accuracy | Log loss | Fit (h) | Largest memory (GB) |
+|---|---|---|---|---|---|
+| HC2 corrected | 80.99 (p=0.14) | 78.42 (p=0.29) | 0.503 | 814 | 48.4 |
+| STRIDE 0.2 | 80.07 | 77.79 | 0.503 | 1.5 | 3.4 |
+| STRIDE 0.1 | 80.43 (p=0.28) | 77.96 (p=0.47) | 0.504 | slow kernels | 2.9 |
+| MR-Hydra | 80.53 (p=0.89) | 77.12 (p=0.26) | 6.726 | 3.8 | 82.1 |
+| RDST | 79.79 (p=0.44) | 75.53 (p=0.043) | 6.982 | 18.6 | 36.7 |
+| STC | 76.18 (p<0.001) | 71.65 (p<0.001) | 0.627 | | |
+| Majority | | 31.25 | 1.393 | | |
+
+First differences do not help here (-0.36 accuracy on all 66, p=0.31). The transform is 39%
+of the total fit time over the 66, and 7 to 9% on the two largest (Tiselac,
+AustraliaRainfall), where the classifiers dominate. A GPU transform alone would make the
+whole collection at most 1.6 times faster.
