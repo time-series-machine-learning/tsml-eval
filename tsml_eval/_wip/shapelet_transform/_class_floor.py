@@ -24,6 +24,11 @@ from .pooling import (
 )
 
 BASE = "STC-Rank-BinaryF"
+# The lean transform recomputes the training features of the kept shapelets
+# above this many cases, instead of holding every candidate slot's.
+CACHE_CASES = 1000
+# Cases transformed at a time by the lean transform.
+BLOCK_CASES = 256
 
 
 def add_hilbert(X):
@@ -60,6 +65,27 @@ def add_representations(X, diff=False, hilbert=False):
             blocks.append(-np.imag(_analytic(x, axis=-1)))
         out.append(np.concatenate(blocks, axis=0))
     return np.stack(out) if isinstance(X, np.ndarray) else out
+
+
+def _score_rows(y, size, seed):
+    """At most ``size`` cases, shared as evenly between classes as they allow."""
+    counts = np.bincount(y)
+    take = np.zeros(len(counts), dtype=np.int64)
+    # The smallest classes first, so what they cannot use goes to the others.
+    left = size
+    order = np.argsort(counts, kind="stable")
+    for i, label in enumerate(order):
+        take[label] = min(counts[label], left // (len(order) - i))
+        left -= take[label]
+    rng = np.random.default_rng([seed, 10])
+    return np.sort(
+        np.concatenate(
+            [
+                rng.choice(np.flatnonzero(y == label), take[label], replace=False)
+                for label in range(len(counts))
+            ]
+        )
+    )
 
 
 class _Reserve(_PoolState):
@@ -163,6 +189,7 @@ def _additional(model, y, missing, rng, values, offsets, design=BASE):
     n = len(sources)
     seed = int(rng.integers(2**31))
     bank = _Reserve(design, n, seed)
+    bank.rows = model._rows
     bank.allocate(n, 0, y)
     bank.refs, bank.u = _calibration(y, n, seed, sources)
     draws = rng.random((n, 4))
@@ -230,7 +257,14 @@ def _additional(model, y, missing, rng, values, offsets, design=BASE):
 
 
 class ClassFloorTransform(PoolingTransform):
-    """Preserve baseline features, then fill deficits by score or random draws."""
+    """Preserve baseline features, then fill deficits by score or random draws.
+
+    ``lean`` returns float32 features, computed in blocks of cases, and does not
+    hold the training features of the candidate slots above CACHE_CASES cases.
+    ``score_cases`` scores the candidates on at most that many training cases,
+    shared evenly between classes. Candidates are still drawn from every case
+    and the kept shapelets transform every case. It needs ``lean``.
+    """
 
     _fast_kernel = True
 
@@ -253,6 +287,8 @@ class ClassFloorTransform(PoolingTransform):
         coupling=None,
         coupling_max_pairs=None,
         max_shapelets=None,
+        lean=False,
+        score_cases=None,
     ):
         if coupling not in (None, "correlation", "covariance"):
             raise ValueError("coupling must be None, 'correlation', or 'covariance'")
@@ -264,6 +300,8 @@ class ClassFloorTransform(PoolingTransform):
         self.coupling_max_pairs = coupling_max_pairs
         self.min_per_class = min_per_class
         self.min_total = min_total
+        self.lean = lean
+        self.score_cases = score_cases
         self.random_fill = random_fill
         super().__init__(
             design,
@@ -286,7 +324,22 @@ class ClassFloorTransform(PoolingTransform):
         out = [np.concatenate((b, c), axis=0) for b, c in zip(base, couple)]
         return np.stack(out) if isinstance(X, np.ndarray) else out
 
+    def _lean_features(self, X):
+        """Float32 MAX and PPV columns, from the raw series a block at a time."""
+        out = np.empty((len(X), 2 * len(self.shapelets)), dtype=np.float32)
+        for start in range(0, len(X), BLOCK_CASES):
+            block = slice(start, start + BLOCK_CASES)
+            out[block] = super()._transform(self._represent(X[block]))
+        return out
+
+    def _represent(self, X):
+        if self.coupling is not None:
+            return self._append_representations(X)
+        return add_representations(X, self.diff, self.hilbert)
+
     def _transform(self, X, y=None):
+        if self.lean:
+            return self._lean_features(X)
         if self.coupling is not None:
             return super()._transform(self._append_representations(X), y)
         return super()._transform(add_representations(X, self.diff, self.hilbert), y)
@@ -295,6 +348,20 @@ class ClassFloorTransform(PoolingTransform):
         # Candidates draw a channel uniformly, so the proposals split evenly
         # across the raw series and each added representation. A
         # multi-channel shapelet takes its channels from one representation.
+        if self.score_cases is not None:
+            if not self.lean or self.stopping is not None:
+                raise ValueError("score_cases needs lean, without stopping")
+            if self.score_cases < 2 * len(np.unique(y)):
+                raise ValueError("score_cases must allow two cases per class")
+        raw_X = X
+        self._rows = None
+        if self.score_cases is not None and len(y) > self.score_cases:
+            codes = np.unique(y, return_inverse=True)[1]
+            self._rows = _score_rows(codes, self.score_cases, self.random_state)
+        # The cache holds a row per candidate slot, so it outgrows the features.
+        cached = cache_distance_vectors and not (
+            self.lean and (self._rows is not None or len(y) > CACHE_CASES)
+        )
         if self.coupling is not None:
             raw_channels = X[0].shape[0]
             ref_length = int(np.median([case.shape[1] for case in X]))
@@ -319,11 +386,12 @@ class ClassFloorTransform(PoolingTransform):
         bank = _Reserve(self.design, self.n_shapelet_samples, self.random_state)
         if self.stopping not in (None, "loo"):
             raise ValueError("stopping must be None or 'loo'")
+        bank.rows = self._rows
         self._stopper = (
             LooStopper(self.n_shapelet_samples) if self.stopping == "loo" else None
         )
         maxima = BatchShapeletTransform._fit_shapelets(
-            self, X, y, cache_distance_vectors, pool=bank
+            self, X, y, cached, pool=bank
         )
         # The floor ranks only draws that were made. Without a stop this keeps
         # every array whole, so fits without stopping are unchanged.
@@ -593,9 +661,19 @@ class ClassFloorTransform(PoolingTransform):
                     self.n_classes_,
                 )
             )
+        if self.lean:
+            meta.update(
+                lean=True,
+                score_cases=len(y) if self._rows is None else len(self._rows),
+                features_cached=cached,
+            )
+        if cache_distance_vectors and not cached:
+            del values, X
+            return self._lean_features(raw_X)
         if cache_distance_vectors:
             if not additions:
-                return np.column_stack((maxima, bank.training_ppv))
+                parts = (maxima, bank.training_ppv)
+                return self._join(parts)
             more = _features(
                 values,
                 offsets,
@@ -609,7 +687,7 @@ class ClassFloorTransform(PoolingTransform):
                 False,
                 self.cutoffs_[start:],
             )
-            return np.column_stack(
+            return self._join(
                 (
                     maxima,
                     more[:, : len(additions)],
@@ -617,3 +695,8 @@ class ClassFloorTransform(PoolingTransform):
                     more[:, len(additions) :],
                 )
             )
+
+    def _join(self, parts):
+        if not self.lean:
+            return np.column_stack(parts)
+        return np.concatenate(parts, axis=1, dtype=np.float32, casting="same_kind")

@@ -22,6 +22,7 @@ import warnings
 from numbers import Integral
 
 import numpy as np
+from scipy.linalg import eigh
 from scipy.optimize import minimize
 from sklearn.base import BaseEstimator, ClassifierMixin, clone
 from sklearn.calibration import CalibratedClassifierCV
@@ -33,11 +34,22 @@ from sklearn.preprocessing import LabelBinarizer, StandardScaler
 from sklearn.svm import SVC
 
 EPS = np.finfo(np.float32).eps
+# Cases, or features, standardised at a time for float32 input.
+BLOCK = 1024
 LOG_EPS = np.log(EPS)
 KINDS = ("ridge-preval", "ridge-platt", "linear-svm", "rbf-svm", "mlp")
 # RBF SVM grid: C, and gamma as multiples of scikit-learn's "scale" value.
 RBF_C = (0.1, 1.0, 10.0, 100.0)
 RBF_GAMMA = (0.1, 1.0, 10.0)
+
+
+def _eigh_in_place(A):
+    """Eigendecomposition of a symmetric matrix, which it overwrites.
+
+    np.linalg.eigh needs about ten times the memory of a float32 matrix.
+    """
+    # LAPACK works on column-major data, which the transpose already is.
+    return eigh(A.T, overwrite_a=True, check_finite=False, driver="evd")
 
 
 def _softmax(X):
@@ -103,12 +115,22 @@ class PrevalidatedRidge(ClassifierMixin, BaseEstimator):
         R = U * S
         R2 = R**2
         RTY = R.T @ Y
+
+
+        def fits():
+            for lambda_ in lambdas:
+                alpha_hat = (1 / (S2[:, None] + lambda_)) * RTY
+                yield lambda_, alpha_hat, R @ alpha_hat, (R2 / (S2 + lambda_)).sum(1)
+
+        best_alpha = self._choose(fits(), Y, Y_signed, target_mean)
+        self._finish(V @ best_alpha, target_mean)
+        return self
+
+    def _choose(self, fits, Y, Y_signed, target_mean):
+        """Keep the ridge parameter and scale with the least leave-one-out loss."""
         best_loss = np.inf
-        for lambda_ in lambdas:
-            alpha_hat = (1 / (S2[:, None] + lambda_)) * RTY
-            Y_hat = R @ alpha_hat
+        for lambda_, alpha_hat, Y_hat, diag_H in fits:
             E = Y - Y_hat
-            diag_H = (R2 / (S2 + lambda_)).sum(1)
             Y_loocv = Y_hat - (E / (1 - diag_H[:, None]).clip(EPS) - E)
             result = minimize(
                 fun=_log_loss,
@@ -122,15 +144,108 @@ class PrevalidatedRidge(ClassifierMixin, BaseEstimator):
                 self.scale_ = np.float32(result.x.item())
                 self.lambda_ = np.float32(lambda_)
                 best_alpha, best_loocv = alpha_hat, Y_loocv
-        coef = self.scale_ * (V @ best_alpha)
-        self.intercept_ = target_mean + coef[0]
-        self.coef_ = np.zeros((len(self.classes_), self.n_atts_), dtype=coef.dtype)
-        self.coef_[:, ~self.mask_] = coef[1:].T
         # Softmax in float64 so the rows sum to one at results-file precision.
         self.loo_proba_ = _softmax(
             (self.scale_ * best_loocv + target_mean).astype(np.float64)
         )
         self.best_loss_ = float(best_loss)
+        return best_alpha
+
+    def _finish(self, coef, target_mean):
+        coef = self.scale_ * coef
+        self.intercept_ = target_mean + coef[0]
+        self.coef_ = np.zeros((len(self.classes_), self.n_atts_), dtype=coef.dtype)
+        self.coef_[:, ~self.mask_] = coef[1:].T
+
+    def fit_scaled(self, X, y, mean, scale):
+        """Fit on (X - mean) / scale for float32 X, without forming it.
+
+        The same solution as fit, up to rounding. It goes through the data in
+        blocks, so beyond X it holds matrices of the smaller side of X only.
+        """
+        lambdas = np.logspace(-3, 3, 10).astype(np.float32)
+        if self.lambdas is not None:
+            raise ValueError("fit_scaled supports the default lambdas only")
+        mean, scale = np.asarray(mean), np.asarray(scale)
+        n, self.n_atts_ = X.shape
+        starts = range(0, n, BLOCK)
+
+        def rows(start, keep=slice(None)):
+            Z = (X[start : start + BLOCK][:, keep] - mean[keep]) / scale[keep]
+            return Z.astype(np.float32)
+
+        total, square = np.zeros(self.n_atts_), np.zeros(self.n_atts_)
+        for start in starts:
+            Z = rows(start).astype(np.float64)
+            total += Z.sum(axis=0)
+            square += (Z**2).sum(axis=0)
+        self.mask_ = np.sqrt(np.maximum(square / n - (total / n) ** 2, 0)) < 1e-6
+        keep = np.flatnonzero(~self.mask_)
+        p = len(keep) + 1
+        self.label_binarizer_ = LabelBinarizer(neg_label=-1)
+        Y = self.label_binarizer_.fit_transform(y).astype(np.float32)
+        self.classes_ = self.label_binarizer_.classes_
+        if Y.shape[-1] == 1:
+            Y = np.hstack((-Y, Y))
+        Y_signed = Y
+        target_mean = Y.mean(0)
+        Y = Y - target_mean
+
+        if n >= p:
+
+            def design(start):
+                Z = rows(start, keep)
+                return np.hstack((np.ones((len(Z), 1), dtype=np.float32), Z))
+
+            gram = np.zeros((p, p), dtype=np.float32)
+            XTY = np.zeros((p, Y.shape[1]), dtype=np.float32)
+            for start in starts:
+                Z = design(start)
+                gram += Z.T @ Z
+                XTY += Z.T @ Y[start : start + BLOCK]
+            S2, V = _eigh_in_place(gram)
+            S2 = S2.clip(EPS)
+            RTY = V.T @ XTY
+            alphas = [(1 / (S2[:, None] + l)) * RTY for l in lambdas]
+            inverse = 1 / (S2[:, None] + lambdas)
+            Y_hats = np.empty((len(lambdas), *Y.shape), dtype=np.float32)
+            leverage = np.empty((n, len(lambdas)), dtype=np.float32)
+            for start in starts:
+                R = design(start) @ V
+                block = slice(start, start + BLOCK)
+                for i, alpha in enumerate(alphas):
+                    Y_hats[i, block] = R @ alpha
+                leverage[block] = R**2 @ inverse
+            fits = zip(lambdas, alphas, Y_hats, leverage.T)
+            best = self._choose(fits, Y, Y_signed, target_mean)
+            self._finish(V @ best, target_mean)
+            return self
+
+        columns = [keep[i : i + BLOCK] for i in range(0, len(keep), BLOCK)]
+
+        def features(cols):
+            return ((X[:, cols] - mean[cols]) / scale[cols]).astype(np.float32)
+
+        gram = np.ones((n, n), dtype=np.float32)
+        for cols in columns:
+            Z = features(cols)
+            gram += Z @ Z.T
+        S2, U = _eigh_in_place(gram)
+        S2 = S2.clip(EPS)
+        S = np.sqrt(S2)
+        R = U * S
+        RTY = R.T @ Y
+
+        def fits():
+            for l in lambdas:
+                alpha = (1 / (S2[:, None] + l)) * RTY
+                yield l, alpha, R @ alpha, R**2 @ (1 / (S2 + l))
+
+        best = self._choose(fits(), Y, Y_signed, target_mean)
+        dual = (U / S) @ best
+        coef = [dual.sum(axis=0, keepdims=True)]
+        coef += [features(cols).T @ dual for cols in columns]
+        self._finish(np.concatenate(coef), target_mean)
         return self
 
     def predict_proba(self, X):
@@ -201,15 +316,32 @@ class ProbabilityHead(ClassifierMixin, BaseEstimator):
             raise ValueError(f"kind must be one of {KINDS}")
         if not isinstance(self.n_folds, Integral) or self.n_folds < 2:
             raise ValueError("n_folds must be an integer of at least 2")
-        X = np.asarray(X, dtype=np.float64)
+        lean = self._lean(X)
+        X = np.asarray(X, dtype=np.float32 if lean else np.float64)
         self.classes_, codes = np.unique(np.asarray(y), return_inverse=True)
         self.seed_ = self._seed()
+        if lean:
+            self.scaler_ = StandardScaler()
+            for start in range(0, len(X), BLOCK):
+                self.scaler_.partial_fit(X[start : start + BLOCK].astype(np.float64))
+            self.model_ = None
+            if len(self.classes_) == 1:
+                self.prior_ = np.ones(1)
+            else:
+                self.model_ = PrevalidatedRidge().fit_scaled(
+                    X, codes, self.scaler_.mean_, self.scaler_.scale_
+                )
+            return self
         self.scaler_ = StandardScaler().fit(X)
         Z = self.scaler_.transform(X)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", ConvergenceWarning)
             self.model_ = self._fit_model(Z, codes)
         return self
+
+    def _lean(self, X):
+        """Float32 features go to the ridge in blocks, to save memory."""
+        return self.kind == "ridge-preval" and getattr(X, "dtype", None) == np.float32
 
     def _fit_model(self, Z, codes):
         seed = self.seed_
@@ -251,6 +383,13 @@ class ProbabilityHead(ClassifierMixin, BaseEstimator):
 
     def predict_proba(self, X):
         """Class probabilities, one column per training class."""
+        if self._lean(X) and len(X) > BLOCK:
+            return np.concatenate(
+                [
+                    self.predict_proba(X[start : start + BLOCK])
+                    for start in range(0, len(X), BLOCK)
+                ]
+            )
         Z = self.scaler_.transform(np.asarray(X, dtype=np.float64))
         out = np.zeros((Z.shape[0], len(self.classes_)))
         if self.model_ is None:
@@ -266,7 +405,7 @@ class ProbabilityHead(ClassifierMixin, BaseEstimator):
 
     def fit_predict_proba(self, X, y):
         """Fit on all cases and return train probabilities for weighting."""
-        X = np.asarray(X, dtype=np.float64)
+        X = np.asarray(X, dtype=np.float32 if self._lean(X) else np.float64)
         self.fit(X, y)
         codes = np.searchsorted(self.classes_, np.asarray(y))
         k = len(self.classes_)

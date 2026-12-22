@@ -487,16 +487,22 @@ def _fast_score(
     ppv_wins,
     measure,
     exclude_source,
+    rows,
     variable=None,
 ):
-    """_score for single-channel dot products with the single-reference rule."""
+    """_score for single-channel dot products with the single-reference rule.
+
+    Candidates are scored on the cases in ``rows``, with ``counts`` and ``klog``
+    for those cases. The feature cache needs all the cases in order.
+    """
+    y_rows = y[rows]
     size = len(ids)
     k = candidates[ids[0], 1]
     longest = np.max(np.diff(offsets)) // channels
     out, scales = np.empty(longest), np.empty(longest)
     sums, squares, centred = np.empty(longest), np.empty(longest), np.empty(longest)
     templates = np.empty((size, k))
-    maxima, ppv = np.empty((size, len(y))), np.empty((size, len(y)))
+    maxima, ppv = np.empty((size, len(rows))), np.empty((size, len(rows)))
     keys = np.empty(size, dtype=np.int64)
     for i, slot in enumerate(ids):
         case, length, pos, ch = candidates[slot]
@@ -523,8 +529,8 @@ def _fast_score(
             stop += 1
         slot = ids[order[start]]
         ch, stride, norm = candidates[slot, 3], strides[slot], flags[slot]
-        for r in range(len(y)):
-            x = _channel(values, offsets, channels, r, ch)
+        for r in range(len(rows)):
+            x = _channel(values, offsets, channels, rows[r], ch)
             n = _starts(len(x), k, stride)
             if norm:
                 x = _centre(x, centred)
@@ -541,13 +547,17 @@ def _fast_score(
             variable[slot] = (
                 maxima[i].max() > maxima[i].min() or ppv[i].max() > ppv[i].min()
             )
-        exclude = case if exclude_source else -1
+        exclude = -1
+        if exclude_source:
+            for r in range(len(rows)):
+                if rows[r] == case:
+                    exclude = r
         # Scan high responses first, as _score does.
         gain = _shapelet_quality(
-            -maxima[i], y, y[case], counts, klog, measure, exclude
+            -maxima[i], y_rows, y[case], counts, klog, measure, exclude
         )
         ppv_gain = (
-            _shapelet_quality(-ppv[i], y, y[case], counts, klog, measure, exclude)
+            _shapelet_quality(-ppv[i], y_rows, y[case], counts, klog, measure, exclude)
             if both
             else 0.0
         )
@@ -665,6 +675,8 @@ class _PoolState:
     # The closed pooling and ranking studies compare arms bit for bit, so they
     # stay on the reference kernel. The class floor transform turns this on.
     fast = False
+    # Training cases that score the candidates; None for all of them.
+    rows = None
 
     def __init__(self, name, draws, seed):
         self.sampling_study = name in SAMPLING_ARMS
@@ -738,6 +750,15 @@ class _PoolState:
             and measure not in (-1, _BEST_CLASS_F)
             and np.all(lengths == lengths[0])
         ):
+            rows = self.rows
+            if rows is None:
+                rows = np.arange(len(y))
+            else:
+                if len(cache):
+                    raise ValueError("Features are not cached when scoring a sample")
+                counts = np.bincount(y[rows], minlength=len(counts)).astype(
+                    counts.dtype
+                )
             _fast_score(
                 values,
                 offsets,
@@ -759,10 +780,13 @@ class _PoolState:
                 self.wins,
                 measure,
                 self.exclude,
+                rows,
                 getattr(self, "variable", None),
             )
             self._digest(slots, flags)
             return
+        if self.rows is not None:
+            raise ValueError("Only the fast kernel scores a sample of the cases")
         _score(
             values,
             offsets,

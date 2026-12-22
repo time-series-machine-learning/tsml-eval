@@ -42,6 +42,8 @@ def _reference(monkeypatch):
     def score(*a):
         # _fast_score's arguments, in _score's order.
         ids, candidates = a[4], a[3]
+        # The reference scores on every case, which a[20] must list.
+        np.testing.assert_array_equal(a[20], np.arange(len(a[5])))
         n = len(candidates)
         pooling._score(
             *a[:4],
@@ -56,7 +58,7 @@ def _reference(monkeypatch):
             a[18],
             a[19],
             np.zeros(len(ids)),
-            a[20],
+            a[21],
             None,
         )
 

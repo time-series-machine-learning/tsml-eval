@@ -180,6 +180,8 @@ def evaluate(
                 "stopping",
                 "coupling",
                 "coupling_max_pairs",
+                "lean",
+                "score_cases",
             )
             if k in config
         }

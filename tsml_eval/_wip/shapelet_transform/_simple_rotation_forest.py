@@ -33,6 +33,8 @@ from sklearn.utils import check_random_state
 FEATURE_THRESHOLD = 1e-7
 # Nodes with at least this many cases sort with _radix_sort_pairs.
 RADIX_CASES = 400
+# Cases predicted at a time for float32 features.
+BLOCK_CASES = 1024
 
 
 @njit(cache=True, nogil=True)
@@ -582,6 +584,12 @@ def _max_features(mf, n_features):
     raise ValueError("max_features must be 'sqrt', a positive int or fraction")
 
 
+def _as_float(X):
+    """Keep float32 features, so the forest's working copy is half the size."""
+    dtype = np.float32 if getattr(X, "dtype", None) == np.float32 else np.float64
+    return np.asarray(X, dtype=dtype)
+
+
 def _seed(random_state):
     """An int seed from an int, a RandomState or None."""
     if isinstance(random_state, Integral) and not isinstance(random_state, bool):
@@ -706,6 +714,13 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
 
     def predict_proba(self, X):
         """Mean of the trees' leaf class distributions."""
+        if getattr(X, "dtype", None) == np.float32 and len(X) > BLOCK_CASES:
+            return np.concatenate(
+                [
+                    self.predict_proba(X[start : start + BLOCK_CASES])
+                    for start in range(0, len(X), BLOCK_CASES)
+                ]
+            )
         X = self._prepare(X)
         out = np.zeros((X.shape[0], len(self.classes_)))
         if self._constant_ is not None:
@@ -737,7 +752,7 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
         return _max_features(self.max_features, n_features)
 
     def _prepare(self, X):
-        X = np.asarray(X, dtype=np.float64)
+        X = _as_float(X)
         if X.ndim != 2 or X.shape[1] != self.n_features_in_:
             raise ValueError(f"Expected 2D input with {self.n_features_in_} features")
         return self._scale(X).T.copy()
@@ -750,7 +765,7 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
         return XT
 
     def _fit(self, X, y, oob):
-        X = np.asarray(X, dtype=np.float64)
+        X = _as_float(X)
         if X.ndim != 2 or not np.isfinite(X).all():
             raise ValueError("X must be a finite 2D array")
         encoder = LabelEncoder()
