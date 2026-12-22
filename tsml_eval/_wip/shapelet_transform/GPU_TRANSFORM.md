@@ -21,6 +21,27 @@ STRIDE is unchanged.
 - **Speed.** Not measured on a GPU. PyTorch on one CPU thread is much slower than the Numba
   kernel, so `device="cpu"` is for tests only. `gpu_check.py` times both on real problems.
 
+## The rotation forest
+
+`TorchRotationForest` (`_torch_forest.py`) is `SimpleRotationForest(sampling="tree")` on a
+device. It is a separate class. STRIDE's head still uses the CPU forest.
+
+- **Method.** All nodes of many trees grow together, a level at a time. Splits are exact, not
+  binned: the rows are sorted by feature, node and value, and the Gini gain of each cut comes
+  from running sums. The memory does not depend on the number of classes.
+- **Same rules as the CPU forest.** Same rotations for the same seed (up to sign), features
+  per node, handling of constant features, thresholds and bootstrap train estimates. The
+  features tried at a node come from another random stream, so the trees differ as with
+  another seed. Arithmetic is float32.
+- **Accuracy.** Seven UCR problems (up to 399 cases and 37 classes) on STRIDE features, 3 to 5
+  seeds each: test accuracy higher than the CPU forest on five and lower on two, by 3.5
+  (MiddlePhalanxTW) and 1.6 (Adiac). With 12 new seeds those two were 1.5 and 0.3 higher, so
+  no difference was found. Larger problems are untested.
+- **Speed.** Not measured on a GPU. On one CPU thread PyTorch is about 10 times slower than
+  the Numba forest, so `device="cpu"` is for tests.
+- **Memory.** The features (4 bytes each: 16 GB for a million cases and 2,000 shapelets),
+  plus about 5 GB of working space at the default `max_values`.
+
 Not done: shapelets over several channels (refused for now), first differences and Hilbert
 on the device, reading series that do not fit in memory, the ridge in blocks from the
-device, a cap on the cases per tree.
+device.
