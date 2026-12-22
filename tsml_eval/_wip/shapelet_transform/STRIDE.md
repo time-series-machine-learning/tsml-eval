@@ -5,7 +5,15 @@ developed here. Version 0.1 is the reference system until the 30-resample run
 finishes; later changes (multi-channel shapelets, then sampling) are measured
 against it. It is checkpoint 3 (STC-C3 in code), named C3-STRIDE-0.1.
 
-## Definition
+## Current configuration: STRIDE 0.2 (22 Dec 2026)
+
+Version 0.1 below with first differences as a third representation beside raw and Hilbert,
+still 10,000 draws and 200 trees: `STC-C3-Diff-Hilbert` in code, on the fast kernels
+(`1e1ebca7`). UCR 142, 30 resamples, against 0.1: accuracy +0.24 (98/40, p<0.001), balanced
+accuracy +0.25, log loss -0.005 (both p<0.001), same fit time and memory. Adopted by Tony on
+22 Dec. Not yet run on the Multiverse at more than split 0. See NEXT_EXPERIMENTS.md.
+
+## Definition (0.1)
 
 - **Code name and results.** `STC-C3` in `compare.py` and `_quality_study.py`.
   Results on Hali in `~/Results/STC/C3-UCR-r0-29` and
