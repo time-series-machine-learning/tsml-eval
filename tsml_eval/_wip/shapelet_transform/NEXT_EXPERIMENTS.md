@@ -600,6 +600,25 @@ vote only, on the fast kernels (`ajb/stc-diff-hilbert`, `iridis6_c3_diff_hilbert
 on Iridis 6 by orc because Hali's compute partition is full. Same 10,000 draws, so the run
 time matches STC-C3's (0.98 times at split 0).
 
+### First differences beside raw and Hilbert: result (22 Dec, UCR 142, 30 resamples)
+
+STC-C3-Diff-Hilbert minus STC-C3, per-problem means (better/worse):
+
+| Collection | Accuracy | Balanced accuracy | Log loss |
+|---|---|---|---|
+| UCR 112 | +0.24 (81/27, p<0.001) | +0.25 (77/31, p<0.001) | -0.005 (74/38, p<0.001) |
+| Extra 30 | +0.23 (17/13, p=0.20) | +0.28 (17/13, p=0.14) | -0.005 (14/16, p=0.56) |
+| UCR 142 | +0.24 (98/40, p<0.001) | +0.25 (94/44, p<0.001) | -0.005 (88/54, p<0.001) |
+
+The same on resamples 1 to 29 only (+0.23, 95/41, p<0.001), and against the fast-kernel
+control where it exists (909 fits, +0.31, 96/35). Significantly better on 54 problems and
+worse on 9; the one large loss is PigAirwayPressure (-8.9). Largest gain above 1,000
+training cases (+0.55, 9/1). Problems where Shapeleter leads by 0.5 or more gain 0.63, the
+rest nothing. Against Shapeleter: UCR 112 accuracy -0.19 (36/70, p=0.002; STC-C3 -0.42).
+Against MR-Hydra: +0.17 (51/55, p=0.96). Fit time and memory match STC-C3's.
+With 500 trees as well (25 resamples so far, 3,182 fits): accuracy 0.00 (49/59, p=0.87), log
+loss -0.0017 (114/28, p<0.001).
+
 ### 500 trees, split 0 (22 Dec, Hali, complete)
 
 UCR 142, 500 against 200 trees on the fast kernels: accuracy 86.05 and 86.05 (24/39,
