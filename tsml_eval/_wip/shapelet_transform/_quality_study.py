@@ -287,17 +287,20 @@ CHECKPOINT_THREE_DIFF_HILBERT = CHECKPOINT_THREE + "-Diff-Hilbert"
 # Less memory and time for many cases, against STRIDE 0.2 (STC-C3-Diff-Hilbert).
 # Lean: float32 features, the ridge fitted in blocks and no copies of the
 # features, meant to give the same model up to rounding. S1000 and S500 also
-# score the candidates on at most that many training cases.
+# score the candidates on at most that many training cases. K2000 keeps up to
+# min(10 n, 2,000) shapelets instead of min(10 n, 1,000).
 _LEAN = {**CHECKPOINT_THREE_DIFF_ARMS[CHECKPOINT_THREE_DIFF_HILBERT], "lean": True}
 CHECKPOINT_THREE_LEAN_ARMS = {
     CHECKPOINT_THREE + "-Lean": _LEAN,
     CHECKPOINT_THREE + "-Lean-S1000": {**_LEAN, "score_cases": 1000},
     CHECKPOINT_THREE + "-Lean-S500": {**_LEAN, "score_cases": 500},
 }
+CHECKPOINT_THREE_LEAN_DICTIONARY = CHECKPOINT_THREE + "-Lean-K2000"
 CHECKPOINT_THREE_RESAMPLED = (
     *CHECKPOINT_THREE_RESAMPLED_STOP,
     CHECKPOINT_THREE_DIFF_HILBERT,
     *CHECKPOINT_THREE_LEAN_ARMS,
+    CHECKPOINT_THREE_LEAN_DICTIONARY,
 )
 DRAWS_RULES = {"cbrt": 1 / 3, "sqrt": 1 / 2}
 
@@ -333,6 +336,7 @@ CHECKPOINT_THREE_ARMS = {
     **CHECKPOINT_THREE_DICTIONARY_ARMS,
     **CHECKPOINT_THREE_STOP_ARMS,
     **CHECKPOINT_THREE_LEAN_ARMS,
+    CHECKPOINT_THREE_LEAN_DICTIONARY: {**_LEAN, "dictionary": 2000},
     **CHECKPOINT_THREE_COVARIANCE_ARMS,
     CHECKPOINT_THREE_MCR3_D20K: {
         **_C3_BASE,

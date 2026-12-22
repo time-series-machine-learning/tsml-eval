@@ -197,6 +197,7 @@ def test_stopping_arms_resample_with_vote_only(tmp_path, monkeypatch, rank):
         "hali_c3_t500_ucr",
         "hali_c3_dict_ucr",
         "iridis6_c3_lean_ucr",
+        "iridis6_c3_lean_k2000_ucr",
         "iridis6_c3_diff_hilbert_ucr",
     ],
 )
@@ -293,6 +294,9 @@ def test_dictionary_arms_change_only_the_cap():
         config = dict(CHECKPOINT_THREE_ARMS[f"STC-C3-K{k}"])
         assert config.pop("dictionary") == k
         assert config == base
+    config = dict(CHECKPOINT_THREE_ARMS["STC-C3-Lean-K2000"])
+    assert config.pop("dictionary") == 2000
+    assert config == CHECKPOINT_THREE_ARMS["STC-C3-Lean"]
 
 
 @pytest.mark.parametrize("n", [100, 240])

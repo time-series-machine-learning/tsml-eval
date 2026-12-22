@@ -782,3 +782,25 @@ it costs memory.
 
 The Hali speed studies `stc-speed-ucr-r0-29` and `stc-speed-mv-r0-29` were stopped by Tony
 on 22 Dec; resamples 0 to 2 are complete.
+
+## Low-memory STRIDE 0.2, result (22 Dec): `stc-c3-lean-ucr-r0`
+
+UCR 142, resample 0, one Iridis node. Fit and predict are totals; memory is the peak rise.
+
+| | Accuracy | Balanced accuracy | Log loss | Fit (min) | Predict (min) | Largest memory (MB) |
+|---|---|---|---|---|---|---|
+| 0.2 | 86.30 | 84.16 | 0.415 | 33.3 | 2.7 | 1,798 |
+| Lean | 86.31 | 84.17 | 0.415 | 26.8 | 2.5 | 588 |
+| Lean, scored on 1,000 cases | 86.31 | 84.17 | 0.415 | 24.0 | 2.5 | 588 |
+| Lean, scored on 500 cases | 86.29 | 84.15 | 0.415 | 20.0 | 2.5 | 586 |
+| Majority | 34.47 | 28.82 | 1.551 | | | |
+
+No accuracy difference from 0.2 (all p > 0.4). Lean kept 0.2's dictionary on all 142.
+
+## Dictionary rule under test (22 Dec): `stc-c3-lean-k2000-ucr-r0`
+
+Tony: keep up to min(10 n, 2,000) shapelets. In 0.1 the gain from 2,000 was unrelated to
+length, training set size or number of classes (rank correlations below 0.1, p > 0.5), so
+there is no length term; 4,000 added 0.04. Low-memory 0.2 with and without the new cap,
+UCR 142 split 0, `iridis6_c3_lean_k2000_ucr.toml`, 284 tasks, run by orc. The cap was
+chosen on UCR, so the Multiverse is the untuned check, after this.

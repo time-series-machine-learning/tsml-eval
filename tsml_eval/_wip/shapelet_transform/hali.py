@@ -178,7 +178,8 @@ def paired_module(experiment):
     # Bigger dictionaries from the same draws, UCR split 0, with STC-C3 beside.
     c3_dict = experiment.name == "stc-c3-dict-ucr-r0"
     # Low-memory STRIDE 0.2, alone and scoring on a sample, with 0.2 beside.
-    c3_lean = experiment.name == "stc-c3-lean-ucr-r0"
+    c3_lean_dict = experiment.name == "stc-c3-lean-k2000-ucr-r0"
+    c3_lean = c3_lean_dict or experiment.name == "stc-c3-lean-ucr-r0"
     # Study C, dynamic caps: leave-one-out stopping on both collections, the
     # channel-scaled maximum (alone and with stopping) on the Multiverse only.
     c3_stop = experiment.name in ("stc-c3-stop-ucr-r0", "stc-c3-stop-mv-r0")
@@ -235,6 +236,7 @@ def paired_module(experiment):
                 CHECKPOINT_THREE_DIFF_HILBERT,
                 CHECKPOINT_THREE_DRAW_ARMS,
                 CHECKPOINT_THREE_LEAN_ARMS,
+                CHECKPOINT_THREE_LEAN_DICTIONARY,
                 CHECKPOINT_THREE_MCR3_D20K,
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
                 CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS,
@@ -261,6 +263,7 @@ def paired_module(experiment):
                 CHECKPOINT_THREE_DIFF_HILBERT,
                 CHECKPOINT_THREE_DRAW_ARMS,
                 CHECKPOINT_THREE_LEAN_ARMS,
+                CHECKPOINT_THREE_LEAN_DICTIONARY,
                 CHECKPOINT_THREE_MCR3_D20K,
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
                 CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS,
@@ -309,6 +312,8 @@ def paired_module(experiment):
                 expected |= set(CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS)
         elif c3_dict:
             expected = {CHECKPOINT_THREE, *CHECKPOINT_THREE_DICTIONARY_ARMS}
+        elif c3_lean_dict:
+            expected = {CHECKPOINT_THREE + "-Lean", CHECKPOINT_THREE_LEAN_DICTIONARY}
         elif c3_lean:
             expected = {CHECKPOINT_THREE_DIFF_HILBERT, *CHECKPOINT_THREE_LEAN_ARMS}
         elif c3_stop:
