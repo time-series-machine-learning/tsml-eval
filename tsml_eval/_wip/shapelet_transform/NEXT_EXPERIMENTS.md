@@ -599,6 +599,25 @@ header of each `STC-C3-Fast` test file holds the times, peak memory and differen
 Accept the new code if accuracy, balanced accuracy and log loss show no systematic change
 and peak memory does not rise.
 
+Resample 0 (22 Dec), same node, one thread, summed over problems:
+
+| Collection | Arm | Accuracy | Balanced accuracy | Log loss | Fit (min) | Predict (min) | Largest peak (GB) |
+|---|---|---|---|---|---|---|---|
+| UCR 142 | new, no train estimates | 86.05 | 84.07 | 0.421 | 31.7 | 3.1 | 2.7 |
+| UCR 142 | new, train estimates | 86.05 | 84.07 | 0.421 | 36.4 | 3.1 | 2.7 |
+| UCR 142 | old, train estimates | 86.04 | 84.06 | 0.422 | 252.6 | 53.8 | 4.0 |
+| UCR 142 | RDST | 85.37 | 82.64 | 5.053 | 23.2 | 24.9 | 9.9 |
+| UCR 142 | Majority | 36.35 | 28.82 | 1.551 | | | |
+| Multiverse 41 | new, no train estimates | 78.65 | 76.01 | 0.531 | 9.7 | 0.4 | 0.9 |
+| Multiverse 41 | new, train estimates | 78.65 | 76.01 | 0.531 | 11.3 | 0.4 | 0.9 |
+| Multiverse 41 | old, train estimates | 78.63 | 76.06 | 0.531 | 64.4 | 5.0 | 1.1 |
+| Multiverse 41 | RDST | 77.37 | 72.93 | 7.816 | 22.6 | 12.9 | 7.0 |
+| Multiverse 41 | Majority | 43.51 | 31.39 | 1.370 | | | |
+
+The new code meets the acceptance rule: no significant difference from the old code in
+any measure (all p > 0.3) and peak memory at most 1.01 times the old. The dictionary
+changes on 24 of 142 UCR and 6 of 41 Multiverse problems, through ties at rounding level.
+
 Next, each tested alone: larger scoring tiles, a 32-bit kernel, a 32-bit forest, and
 keeping the features of class-floor additions (STRIDE_PROFILE.md, step 5).
 
