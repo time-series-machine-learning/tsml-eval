@@ -288,7 +288,8 @@ CHECKPOINT_THREE_DIFF_HILBERT = CHECKPOINT_THREE + "-Diff-Hilbert"
 # Lean: float32 features, the ridge fitted in blocks and no copies of the
 # features, meant to give the same model up to rounding. S1000 and S500 also
 # score the candidates on at most that many training cases. K2000 keeps up to
-# min(10 n, 2,000) shapelets instead of min(10 n, 1,000).
+# min(10 n, 2,000) shapelets instead of min(10 n, 1,000). STRIDE 0.3 is
+# STC-C3-Lean-S1000 (STRIDE.md).
 _LEAN = {**CHECKPOINT_THREE_DIFF_ARMS[CHECKPOINT_THREE_DIFF_HILBERT], "lean": True}
 CHECKPOINT_THREE_LEAN_ARMS = {
     CHECKPOINT_THREE + "-Lean": _LEAN,

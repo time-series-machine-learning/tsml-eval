@@ -5,7 +5,31 @@ developed here. Version 0.1 is the reference system until the 30-resample run
 finishes; later changes (multi-channel shapelets, then sampling) are measured
 against it. It is checkpoint 3 (STC-C3 in code), named C3-STRIDE-0.1.
 
-## Current configuration: STRIDE 0.2 (22 Dec 2026)
+## Current configuration: STRIDE 0.3 (22 Dec 2026)
+
+`STC-C3-Lean-S1000` in code (`bbef5aa5`). Adopted by Tony on 22 Dec. Version 0.2 below with
+two changes, both for speed and memory:
+
+- **Low-memory code.** Float32 features and forest, the ridge fitted in blocks, bigger
+  scoring batches. The same model as 0.2 up to rounding (same dictionary on all 142
+  UCR problems).
+- **Candidates scored on at most 1,000 training cases,** one sample per fit, shared equally
+  between classes; places a small class cannot fill go to the others. Candidates are still
+  drawn from every case, and the kept shapelets' features and both classifiers use every
+  case. Only problems with more than 1,000 training cases change (10 of UCR 142).
+
+Everything else is as in 0.2: raw, first differences and Hilbert; 10,000 draws; at most
+min(10 n, 1,000) shapelets with a floor of 100 per class; MAX and PPV; 200 trees and the
+ridge, averaged.
+
+UCR 142, resample 0, against 0.2 on one Iridis node: accuracy 86.31 against 86.30 (p=0.65),
+balanced accuracy 84.17 against 84.16, log loss 0.415 for both, fit 24.0 against 33.3
+minutes, largest memory 588 against 1,798 MB. On the 10 problems with more than 1,000 cases,
+accuracy 88.27 against 88.30 and fit 8.6 against 12.4 minutes. Scoring on 500 cases was
+faster (20.0 minutes) but 0.2 lower on those 10 (p=0.32), so Tony chose 1,000. Resample 0
+only so far. Under test: min(10 n, 2,000) shapelets (NEXT_EXPERIMENTS.md).
+
+## Previous: STRIDE 0.2 (22 Dec 2026)
 
 Version 0.1 below with first differences as a third representation beside raw and Hilbert,
 still 10,000 draws and 200 trees: `STC-C3-Diff-Hilbert` in code, on the fast kernels
