@@ -203,8 +203,11 @@ def paired_module(experiment):
     # files of stc-speed-ucr-r0-29.
     c3_trees = experiment.name in ("stc-c3-t500-ucr-r0-29", "stc-c3-t500-ucr-r0")
     # First differences beside raw and Hilbert, all 30 resamples, vote only.
-    # The STRIDE 0.4 candidate is run the same way.
-    c3_v4 = experiment.name == "stc-c3-lean-s1000-k2000-ucr-r0-29"
+    # STRIDE 0.4 is run the same way on UCR 142 and Multiverse core 66.
+    c3_v4 = experiment.name in (
+        "stc-c3-lean-s1000-k2000-ucr-r0-29",
+        "stc-c3-lean-s1000-k2000-mv66-r0-29",
+    )
     c3_diff_r = c3_v4 or experiment.name == "stc-c3-diff-hilbert-ucr-r0-29"
     resampled = checkpoint or slow or c2 or rotf_heads or c3 or c3_diff_r
     resampled = resampled or experiment.name == "stc-c3-t500-ucr-r0-29"

@@ -200,6 +200,7 @@ def test_stopping_arms_resample_with_vote_only(tmp_path, monkeypatch, rank):
         "iridis6_c3_lean_ucr",
         "iridis6_c3_lean_k2000_ucr",
         "iridis6_c3_lean_s1000_k2000_ucr",
+        "iridis6_c3_lean_s1000_k2000_mv66",
         "iridis6_c3_diff_hilbert_ucr",
     ],
 )
