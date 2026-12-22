@@ -700,3 +700,27 @@ keeping the features of class-floor additions (STRIDE_PROFILE.md, step 5).
 - Channel partners chosen by correlation or quality instead of at random, if Study A
   shows any multi-channel gain.
 - EEG (Neuroverse) on Iridis once the design is settled.
+
+## Is the remaining gap location? (22 Dec)
+
+Tony's question: does STRIDE 0.2 lose to Shapeleter and MR-Hydra where the class depends
+on location rather than shape? Tested with interval methods and with Rotation Forest on
+the raw series. Accuracy minus STRIDE 0.2, UCR 112, paired resamples (raw Rotation
+Forest mostly resample 0). "Hard" is the 23 problems where both lead by more than 1.
+
+| | Hard (23) | More than 1,000 cases (7) | Others (84) |
+|---|---|---|---|
+| Rotation Forest, raw | -5.21 | -4.86 | -10.82 |
+| TSF | -5.59 | -6.88 | -8.45 |
+| DrCIF | -1.25 | -0.02 | -2.71 |
+| QUANT | -0.55 | +0.04 | -2.33 |
+| RSTSF | -1.84 | -0.19 | -2.94 |
+| Arsenal (no location) | +1.11 | -2.04 | -2.25 |
+
+Mostly not location. Interval and tabular methods do not gain significantly on the hard
+problems relative to the others (all p > 0.1); Arsenal does (median +2.07, p < 0.001), and
+its gap tracks MR-Hydra's (rho 0.74 on split halves, against 0.22 to 0.35 for interval
+methods). Location does matter on a few aligned problems: ChlorineConcentration (raw
+Rotation Forest +13.5), MelbournePedestrian, Crop, PhalangesOutlinesCorrect and several
+other Phalanx problems. Scoring candidates on at most 500 cases would save up to 25% of
+the UCR 142 fit time, at most 1,000 cases 8%; Crop is dominated by the forest.
