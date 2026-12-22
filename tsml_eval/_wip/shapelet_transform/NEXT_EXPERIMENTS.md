@@ -841,3 +841,43 @@ First differences do not help here (-0.36 accuracy on all 66, p=0.31). The trans
 of the total fit time over the 66, and 7 to 9% on the two largest (Tiselac,
 AustraliaRainfall), where the classifiers dominate. A GPU transform alone would make the
 whole collection at most 1.6 times faster.
+
+## Shapelet comparison with the 0.4 candidate (22 Dec): `stc-c3-lean-s1000-k2000-ucr-r0-29`, resamples 0 to 20
+
+Partial: 21 of 30 resamples, all 142 problems (2,981 paired fits; RDST lacks Crop resample
+11). p-values are paired Wilcoxon tests over problems against the candidate. Cost is
+resample 0, on different machines.
+
+| | UCR 112 acc | bal | Extra 30 acc | bal | UCR 142 acc | bal | Log loss | Fit (min) | Largest memory (MB) |
+|---|---|---|---|---|---|---|---|---|---|
+| 0.4 candidate | 88.73 | 87.04 | 83.03 | 80.08 | 87.52 | 85.57 | 0.392 | 27 | 586 |
+| 0.2 | 88.54 | 86.81 | 82.86 | 79.89 | 87.34 (p<0.001) | 85.35 (p<0.001) | 0.395 | 34 | 1,798 |
+| Shapeleter | 88.71 (p=0.06) | 86.68 | 81.79 | 76.80 | 87.24 (p=0.42) | 84.59 (p=0.13) | 3.803 | 950 | 20,603 |
+| MR-Hydra | 88.35 | 86.54 | 82.38 | 78.82 | 87.09 (p=0.10) | 84.91 (p=0.015) | 4.458 | 51 | 10,846 |
+| RDST | 87.69 | 85.64 | 81.18 | 76.28 | 86.31 (p<0.001) | 83.66 (p<0.001) | 4.727 | 23 | 9,202 |
+| STC | 86.21 | 84.01 | 76.40 | 71.04 | 84.13 (p<0.001) | 81.27 (p<0.001) | 0.548 | not recorded | |
+| Majority | 34.26 | 29.48 | 35.25 | 26.36 | 34.47 | 28.82 | 1.551 | | |
+
+HC2-latest on UCR 112, same resamples: 89.36 and 87.82, ahead of the candidate (-0.64
+accuracy, p=0.002).
+
+The gain over 0.2 holds without resample 0, which suggested it: +0.18, 85 better and 29
+worse. On UCR 112 the mean equals Shapeleter's, but Shapeleter is ahead on 66 problems and
+behind on 37. Most of the mean accuracy lead over Shapeleter on UCR 142 comes from the three
+FloodModeling problems: +0.28 with them, +0.05 without.
+
+Other shapelet classifiers, resample 0, accuracy with the candidate on the same problems:
+InterpGN 79.55 against 86.49 (142 problems), SBM 75.16 (142), ShapeConv 67.62 (142), RSAST
+79.54 against 86.97 (114), SAST 82.58 against 89.00 (70), CSL 76.03 against 87.10 (90). All
+p<0.001. RSAST, SAST and CSL are partial and lack mostly the slow problems.
+
+**Where the candidate is behind** (resamples 0 to 20, accuracy):
+
+- More than 1,000 training cases (10 problems): behind MR-Hydra on all 10, by 0.82 on
+  average (p=0.002); behind Shapeleter on 8, by 0.09.
+- Length up to 150 (39 problems): behind Shapeleter on 25, by 0.16 (p=0.04).
+- Behind Shapeleter, RDST and MR-Hydra: PLAID (-4.6 against Shapeleter), Lightning2,
+  Colposcopy, CricketY, ECG200, Ham and MelbournePedestrian, among 13 by more than 0.5. It is
+  ahead of all three by more than 0.5 on 28.
+- HC2 is far ahead on PigAirwayPressure (16), SemgHandMovementCh2 (10), EthanolLevel (7) and
+  Lightning2 (7).
