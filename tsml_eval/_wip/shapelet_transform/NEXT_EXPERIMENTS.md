@@ -756,3 +756,29 @@ batches made the transform 1.9 to 2.5 times faster there and 1.4 to 1.5 times on
 PhalangesOutlinesCorrect and Adiac, with identical features. On short series growing the
 trees is about 60% of the fit, and half of the trees are the bootstrap ones for the train
 estimate, which only HIVE-COTE needs.
+
+## Bigger dictionary, result (22 Dec): `stc-c3-dict-ucr-r0`
+
+UCR 142, resample 0, based on STRIDE 0.1 (no differences). p-values are against 1,000.
+
+| Shapelets kept, at most | Accuracy | Balanced accuracy | Log loss | Fit (min) | Predict (min) | Median memory (MB) |
+|---|---|---|---|---|---|---|
+| 1,000 (0.1) | 86.05 | 84.07 | 0.421 | 38.2 | 3.4 | 26 |
+| 2,000 | 86.30 (p<0.001) | 84.31 (p=0.001) | 0.417 | 43.8 | 4.9 | 47 |
+| 4,000 | 86.34 (p=0.001) | 84.31 (p=0.002) | 0.417 | 48.0 | 6.9 | 56 |
+| Majority | 36.35 | 28.82 | 1.551 | | | |
+
+2,000 gets nearly all of the gain. Not adopted: not yet tested with first differences, and
+it costs memory.
+
+## Speed ideas still open (22 Dec)
+
+- Skip the 200 bootstrap trees when no train estimate is needed: fit 36.4 to 31.7 minutes
+  on UCR 142 for 0.1, same predictions. Already in the code (plain `fit`).
+- 32-bit scoring: the inner loop alone, on the desktop, is 1.2 times faster at length 500,
+  1.3 at 2,000 and 1.4 at 4,700, but 0.9 at 80. Use for long series only. Not built.
+- Scoring tile size: no gain (256 to 2,048 all within noise or slower). Closed.
+- Keeping class-floor features: closed, works against the memory aim.
+
+The Hali speed studies `stc-speed-ucr-r0-29` and `stc-speed-mv-r0-29` were stopped by Tony
+on 22 Dec; resamples 0 to 2 are complete.
