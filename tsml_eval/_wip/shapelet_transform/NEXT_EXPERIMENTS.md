@@ -578,6 +578,31 @@ Univariate first; Multiverse work is held until it is done.
      the selector (lowest loss, only from 50 training cases up) can be evaluated from the
      result files without a separate selection run.
 
+### Where Shapeleter beats STRIDE (22 Dec)
+
+Accuracy, all shared resamples (26 to 30), UCR 142: Shapeleter is significantly better on
+70 problems and worse on 29 (about |t| > 2 over resamples). Most gaps are small and
+persistent (median +0.42), so this is a systematic difference, not a few bad problems.
+- STRIDE trails MR-Hydra and RDST on the same problems (Spearman 0.71 and 0.58, on separate
+  resamples). Shapeleter and MR-Hydra both use first differences; all three keep far more
+  features than STRIDE's cap of about 1,000 shapelets.
+- First differences: adding them to raw + Hilbert (STC-C3-Diff-Hilbert) gives +0.36
+  accuracy (64/34, p=0.011), +0.19 balanced accuracy (p=0.13) and better log loss (81/45,
+  p<0.001) on 126 problems. The gain is on the problems where Shapeleter leads (+0.66,
+  36/14, p=0.004; chosen from resamples 1 to 29) and about zero elsewhere (+0.10).
+  Replacing Hilbert by differences does nothing overall (+0.05). One resample only.
+- More draws do not help on those problems (40,000 draws: -0.43).
+- Shapeleter leads most with at least 1,000 training cases (+0.93, 9/1), which fits the
+  dictionary cap.
+
+### HC2 with the shapelet component replaced (22 Dec)
+
+UCR 142, resample 0, rebuilt from files (Arsenal, DrCIF-500, TDE, prior correction 0.5):
+balanced accuracy HC2 84.80, +STRIDE 85.34 (p=0.025), +RDST 84.40 (p=0.024, worse),
++Shapeleter 84.78. Over resamples 0 to 25, +STRIDE against HC2: accuracy +0.27 (p=0.004),
+balanced accuracy +0.49 (p<0.001). Files: `D:/Results/STC/HC2-UCR142-variants` and, for the
+126 problems at resamples 1 to 22, `HC2-UCR-r0-22`.
+
 ## Speed of the implementation (21 Dec)
 
 Same method, faster code (a51d661e). Window scales are shared between shapelets with
