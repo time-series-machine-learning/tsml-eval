@@ -192,7 +192,9 @@ def paired_module(experiment):
     # The split-0 version runs on the fast kernels, read against the STC-C3-Fast
     # files of stc-speed-ucr-r0-29.
     c3_trees = experiment.name in ("stc-c3-t500-ucr-r0-29", "stc-c3-t500-ucr-r0")
-    resampled = checkpoint or slow or c2 or rotf_heads or c3
+    # First differences beside raw and Hilbert, all 30 resamples, vote only.
+    c3_diff_r = experiment.name == "stc-c3-diff-hilbert-ucr-r0-29"
+    resampled = checkpoint or slow or c2 or rotf_heads or c3 or c3_diff_r
     resampled = resampled or experiment.name == "stc-c3-t500-ucr-r0-29"
     if (
         c3_eeg
@@ -223,6 +225,7 @@ def paired_module(experiment):
                 CHECKPOINT_ARMS,
                 CHECKPOINT_THREE,
                 CHECKPOINT_THREE_DIFF_ARMS,
+                CHECKPOINT_THREE_DIFF_HILBERT,
                 CHECKPOINT_THREE_DRAW_ARMS,
                 CHECKPOINT_THREE_MCR3_D20K,
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
@@ -246,6 +249,7 @@ def paired_module(experiment):
                 CHECKPOINT_ARMS,
                 CHECKPOINT_THREE,
                 CHECKPOINT_THREE_DIFF_ARMS,
+                CHECKPOINT_THREE_DIFF_HILBERT,
                 CHECKPOINT_THREE_DRAW_ARMS,
                 CHECKPOINT_THREE_MCR3_D20K,
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
@@ -269,6 +273,8 @@ def paired_module(experiment):
             expected = {CHECKPOINT_TWO}
         elif c3 or c3_eeg or c3_trees:
             expected = {CHECKPOINT_THREE}
+        elif c3_diff_r:
+            expected = {CHECKPOINT_THREE_DIFF_HILBERT}
         elif c3_diff:
             expected = set(CHECKPOINT_THREE_DIFF_ARMS)
         elif c3_mc:
@@ -335,7 +341,7 @@ def paired_module(experiment):
                 if rotf_heads
                 else ("--c3-trees",)
                 if c3_trees
-                else ("--c3-only",) if fill_c3 or c3_stop_r else ()
+                else ("--c3-only",) if fill_c3 or c3_stop_r or c3_diff_r else ()
             )
             or getattr(experiment, "train_files", False)
             != (
@@ -352,6 +358,7 @@ def paired_module(experiment):
                 or c3_mcr3ts
                 or c3_mcr3_d20k
                 or c3_trees
+                or c3_diff_r
             )
             or experiment.n_jobs != 1
             or {e.name for e in experiment.estimators} != expected

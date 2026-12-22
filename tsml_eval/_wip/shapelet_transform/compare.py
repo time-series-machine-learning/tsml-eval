@@ -44,7 +44,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     CHECKPOINT_THREE_ARMS,
     CHECKPOINT_THREE_EXTRA,
     CHECKPOINT_THREE_HEAD,
-    CHECKPOINT_THREE_RESAMPLED_STOP,
+    CHECKPOINT_THREE_RESAMPLED,
     CHECKPOINT_THREE_TREES,
     CHECKPOINT_THREE_TREES_HEAD,
     CHECKPOINT_TWO,
@@ -705,8 +705,8 @@ def compare(
             f"{CHECKPOINT_TWO} and {CHECKPOINT_THREE} always write train files, "
             "other arms never"
         )
-    if c3_only and rank not in (CHECKPOINT_THREE, *CHECKPOINT_THREE_RESAMPLED_STOP):
-        raise ValueError("--c3-only runs only STC-C3 and its stopping arms")
+    if c3_only and rank not in (CHECKPOINT_THREE, *CHECKPOINT_THREE_RESAMPLED):
+        raise ValueError("--c3-only runs only STC-C3 and its resampled arms")
     if c3_trees and (rank != CHECKPOINT_THREE or c3_only):
         raise ValueError("--c3-trees runs only STC-C3, without --c3-only")
     if simple_heads and rank != CHECKPOINT_TWO:
@@ -771,7 +771,7 @@ def compare(
                     *CHECKPOINT_ARMS,
                     CHECKPOINT_TWO,
                     CHECKPOINT_THREE,
-                    *(CHECKPOINT_THREE_RESAMPLED_STOP if c3_only else ()),
+                    *(CHECKPOINT_THREE_RESAMPLED if c3_only else ()),
                 )
             )
             or any(step_studies)

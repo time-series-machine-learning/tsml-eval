@@ -595,6 +595,11 @@ persistent (median +0.42), so this is a systematic difference, not a few bad pro
 - Shapeleter leads most with at least 1,000 training cases (+0.93, 9/1), which fits the
   dictionary cap.
 
+Tony (22 Dec): test this first. `stc-c3-diff-hilbert-ucr-r0-29`, UCR 142, 30 resamples,
+vote only, on the fast kernels (`ajb/stc-diff-hilbert`, `iridis6_c3_diff_hilbert_ucr.toml`),
+on Iridis 6 by orc because Hali's compute partition is full. Same 10,000 draws, so the run
+time matches STC-C3's (0.98 times at split 0).
+
 ### HC2 with the shapelet component replaced (22 Dec)
 
 UCR 142, resample 0, rebuilt from files (Arsenal, DrCIF-500, TDE, prior correction 0.5):

@@ -275,6 +275,13 @@ CHECKPOINT_THREE_RESAMPLED_STOP = (
     CHECKPOINT_THREE + "-Stop",
     CHECKPOINT_THREE + "-Stop-MaxD",
 )
+# First differences beside raw and Hilbert over resamples 0-29, vote output only,
+# after its gain at split 0 (NEXT_EXPERIMENTS.md, where Shapeleter beats STRIDE).
+CHECKPOINT_THREE_DIFF_HILBERT = CHECKPOINT_THREE + "-Diff-Hilbert"
+CHECKPOINT_THREE_RESAMPLED = (
+    *CHECKPOINT_THREE_RESAMPLED_STOP,
+    CHECKPOINT_THREE_DIFF_HILBERT,
+)
 DRAWS_RULES = {"cbrt": 1 / 3, "sqrt": 1 / 2}
 
 

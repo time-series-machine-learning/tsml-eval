@@ -15,7 +15,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     CHECKPOINT_THREE,
     CHECKPOINT_THREE_ARMS,
     CHECKPOINT_THREE_EXTRA,
-    CHECKPOINT_THREE_RESAMPLED_STOP,
+    CHECKPOINT_THREE_RESAMPLED,
     CHECKPOINT_THREE_TREES,
     CHECKPOINT_THREE_TREES_HEAD,
     checkpoint_three_outputs,
@@ -152,7 +152,7 @@ def test_only_c3_itself_runs_resamples():
                 compare.compare(".", ".", "Toy", 3, rank=rank, train=True)
 
 
-@pytest.mark.parametrize("rank", CHECKPOINT_THREE_RESAMPLED_STOP)
+@pytest.mark.parametrize("rank", CHECKPOINT_THREE_RESAMPLED)
 def test_stopping_arms_resample_with_vote_only(tmp_path, monkeypatch, rank):
     """Study C's resamples 1-29 write the vote alone, as at split 0."""
     X, y, Z, v = _data()
@@ -169,7 +169,7 @@ def test_stopping_arms_resample_with_vote_only(tmp_path, monkeypatch, rank):
         old, new = ((tmp_path / f"0{only}" / path).read_text().splitlines()[3:] for only in (False, True))
         assert old and old == new
         assert (tmp_path / "3True" / rank / "Predictions" / "Toy" / f"{kind}Resample3.csv").exists()
-    for other in set(CHECKPOINT_THREE_ARMS) - {CHECKPOINT_THREE, *CHECKPOINT_THREE_RESAMPLED_STOP}:
+    for other in set(CHECKPOINT_THREE_ARMS) - {CHECKPOINT_THREE, *CHECKPOINT_THREE_RESAMPLED}:
         with pytest.raises(ValueError):
             compare.compare(".", tmp_path, "Toy", 0, rank=other, train=True, c3_only=True)
 
@@ -194,6 +194,7 @@ def test_stopping_arms_resample_with_vote_only(tmp_path, monkeypatch, rank):
         "iridis6_c3_mcr3ts_mv66",
         "iridis6_c3_t500_ucr",
         "hali_c3_t500_ucr",
+        "iridis6_c3_diff_hilbert_ucr",
     ],
 )
 def test_c3_hali(config):
@@ -217,6 +218,8 @@ def test_c3_hali(config):
     assert hali.paired_module(exp).endswith(".compare")
     if "r1_29" in path.name:
         assert exp.resamples == tuple(range(1, 30))
+    elif "diff_hilbert" in path.name:
+        assert exp.resamples == tuple(range(30))
     elif "t500" in path.name:
         assert exp.resamples == tuple(range(30 if "iridis6" in path.name else 1))
     else:
