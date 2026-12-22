@@ -41,7 +41,7 @@ def _forests(row, F, y, G, z, trees, device):
     )
     for name, forest in models:
         # Compile and start up on a few cases first.
-        forest.fit_predict_proba(F[:50], np.arange(50) % 2)
+        forest.fit_predict_proba(F[:50], np.arange(len(F[:50])) % 2)
         if device == "cuda":
             torch.cuda.empty_cache()
             torch.cuda.reset_peak_memory_stats()
