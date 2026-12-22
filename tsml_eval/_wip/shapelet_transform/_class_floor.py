@@ -29,6 +29,16 @@ BASE = "STC-Rank-BinaryF"
 CACHE_CASES = 1000
 # Cases transformed at a time by the lean transform.
 BLOCK_CASES = 256
+# Candidates the lean transform scores together. They share the window standard
+# deviations of their channel and dilation, so more is faster, but the kernel
+# holds two float64 features per candidate and case: at most this many of each.
+MAX_BATCH = 2500
+BATCH_FEATURES = 500_000
+
+
+def _lean_batch(cases):
+    """Candidates per batch, a multiple of 100, for this many scoring cases."""
+    return max(100, min(MAX_BATCH, BATCH_FEATURES // cases // 100 * 100))
 
 
 def add_hilbert(X):
@@ -237,22 +247,26 @@ def _additional(model, y, missing, rng, values, offsets, design=BASE):
         width > 1 and model.channel_count == "uniform",
     )
     bank.record(0, slots, flags)
-    bank.score(
-        values,
-        offsets,
-        model.n_channels_,
-        bank.candidates,
-        channel_sets,
-        set_sizes,
-        slots,
-        y,
-        model._class_counts,
-        model._klog,
-        bank.scores,
-        np.empty((0, len(y))),
-        bank.strides,
-        flags,
-    )
+    step = n
+    if model.lean:
+        step = _lean_batch(len(y) if bank.rows is None else len(bank.rows))
+    for first in range(0, n, step):
+        bank.score(
+            values,
+            offsets,
+            model.n_channels_,
+            bank.candidates,
+            channel_sets,
+            set_sizes,
+            slots[first : first + step],
+            y,
+            model._class_counts,
+            model._klog,
+            bank.scores,
+            np.empty((0, len(y))),
+            bank.strides,
+            flags,
+        )
     return bank
 
 
@@ -387,6 +401,10 @@ class ClassFloorTransform(PoolingTransform):
         if self.stopping not in (None, "loo"):
             raise ValueError("stopping must be None or 'loo'")
         bank.rows = self._rows
+        if self.lean and self.stopping is None:
+            self.batch_size = _lean_batch(
+                len(y) if self._rows is None else len(self._rows)
+            )
         self._stopper = (
             LooStopper(self.n_shapelet_samples) if self.stopping == "loo" else None
         )
@@ -666,6 +684,7 @@ class ClassFloorTransform(PoolingTransform):
                 lean=True,
                 score_cases=len(y) if self._rows is None else len(self._rows),
                 features_cached=cached,
+                batch_size=self.batch_size,
             )
         if cache_distance_vectors and not cached:
             del values, X

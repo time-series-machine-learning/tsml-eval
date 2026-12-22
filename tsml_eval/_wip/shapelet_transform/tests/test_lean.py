@@ -47,6 +47,22 @@ def test_lean_transform_matches(monkeypatch, cache_cases):
     )
 
 
+def test_batch_size_leaves_the_result_unchanged(monkeypatch):
+    X, y = _data()
+    fits = []
+    # 450 features per batch is the smallest batch, 100, for 90 cases.
+    for features in (450, 27_000, 500_000):
+        monkeypatch.setattr(_class_floor, "BATCH_FEATURES", features)
+        # A floor above the quota draws extra candidates, scored in chunks.
+        t = ClassFloorTransform(lean=True, **{**ARGS, "min_per_class": 350})
+        fits.append((t, t.fit_transform(X, y)))
+    assert [t.batch_size for t, _ in fits] == [100, 300, 2500]
+    for t, features in fits[1:]:
+        assert t.n_shapelet_samples_ == fits[0][0].n_shapelet_samples_ > 600
+        np.testing.assert_array_equal(t.draw_ids_, fits[0][0].draw_ids_)
+        np.testing.assert_array_equal(features, fits[0][1])
+
+
 def test_score_rows_shares_cases_between_classes():
     y = np.repeat([0, 1, 2], [5, 200, 300])
     rows = _score_rows(y, 105, 0)

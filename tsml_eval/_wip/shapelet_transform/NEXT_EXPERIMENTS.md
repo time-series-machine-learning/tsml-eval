@@ -724,3 +724,35 @@ methods). Location does matter on a few aligned problems: ChlorineConcentration 
 Rotation Forest +13.5), MelbournePedestrian, Crop, PhalangesOutlinesCorrect and several
 other Phalanx problems. Scoring candidates on at most 500 cases would save up to 25% of
 the UCR 142 fit time, at most 1,000 cases 8%; Crop is dominated by the forest.
+
+## Less memory and time for many cases (22 Dec): `STC-C3-Lean`
+
+No location features (Tony): STRIDE stays with MAX and PPV. Three arms against STRIDE 0.2
+(`STC-C3-Diff-Hilbert`), `hali_c3_lean_ucr.toml`, UCR 142 split 0, not yet submitted.
+
+- **Lean**: the same model up to rounding. Float32 features written in blocks of cases,
+  no training features held per candidate slot above 1,000 cases, the ridge from its Gram
+  matrix in blocks with an in-place eigendecomposition, a float32 forest copy, and bigger
+  scoring batches (100 to 2,500 candidates, at most 500,000 features).
+- **Lean-S1000, Lean-S500**: candidates also scored on at most that many cases, shared
+  evenly between classes. They are still drawn from every case.
+
+Desktop, one thread, split 0. Lean kept 0.2's dictionary on every problem below.
+
+| | n | m | Fit (s), 0.2 | Fit (s), Lean | Memory (MB), 0.2 | Lean |
+|---|---|---|---|---|---|---|
+| PhalangesOutlinesCorrect | 1,800 | 80 | 73.5 | 63.1 | 217 | 86 |
+| Adiac | 390 | 176 | 20.4 | 15.1 | 107 | 80 |
+| Computers | 250 | 720 | 15.4 | 7.0 | 20 | 27 |
+| ACSF1 | 100 | 1,460 | 9.9 | 5.7 | 12 | 16 |
+
+Desktop load varied, so the PhalangesOutlinesCorrect times are rough. One test label of
+391 changed on Adiac, none of 858 on PhalangesOutlinesCorrect.
+
+**Profile of 0.2.** Over UCR 142 at split 0 (Iridis) the transform takes 66% of the fit:
+17% for series up to 100 long, 85% over 700. Inside scoring on Computers and ACSF1, window
+standard deviations took 62 to 69%, because only candidates in one batch share them; bigger
+batches made the transform 1.9 to 2.5 times faster there and 1.4 to 1.5 times on
+PhalangesOutlinesCorrect and Adiac, with identical features. On short series growing the
+trees is about 60% of the fit, and half of the trees are the bootstrap ones for the train
+estimate, which only HIVE-COTE needs.
