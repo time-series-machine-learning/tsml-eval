@@ -29,6 +29,7 @@ from ._shapelet_quality import (
     _best_class_f,
     _shapelet_quality,
 )
+from ._threads import run, split
 from .occurrence import _distances, augment
 
 _DESIGNS = {**POOL_DESIGNS, **CALIB_DESIGNS}
@@ -514,7 +515,7 @@ def _rank_features(
             proportions[slot] = ppv[i]
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def _fast_score(
     values,
     offsets,
@@ -608,7 +609,7 @@ def _fast_score(
         variable,
     )
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def _fast_predict(
     values, offsets, channels, dims, templates, bounds, strides, flags, cutoffs
 ):
@@ -655,19 +656,27 @@ def _features(
     cutoffs,
     energy_raw=False,
     kernel=None,
+    n_jobs=1,
 ):
     """MAX and PPV columns, from the fast kernel where it applies.
 
-    ``kernel`` is a TorchKernel that takes the fast kernel's place.
+    ``kernel`` is a TorchKernel that takes the fast kernel's place. The fast
+    kernel shares the cases between ``n_jobs`` threads.
     """
     single = np.all(np.diff(set_bounds) == 1)
     one_length = len(set_bounds) > 1 and len(np.unique(np.diff(bounds))) == 1
     if single and one_length and not corrected and not energy_raw:
         dims = set_channels[set_bounds[0] : set_bounds[-1]]
-        predict = _fast_predict if kernel is None else kernel.predict
-        return predict(
-            values, offsets, channels, dims, templates, bounds, strides, flags, cutoffs
-        )
+        rest = channels, dims, templates, bounds, strides, flags, cutoffs
+        if kernel is not None:
+            return kernel.predict(values, offsets, *rest)
+
+        def part(cases):
+            return _fast_predict(values, offsets[cases[0] : cases[-1] + 2], *rest)
+
+        cases = split(np.arange(len(offsets) - 1), n_jobs)
+        blocks = run(part, cases, n_jobs)
+        return blocks[0] if len(blocks) == 1 else np.concatenate(blocks)
     if kernel is not None:
         raise ValueError("The torch kernel needs single-channel shapelets")
     return _predict(
@@ -726,6 +735,8 @@ class _PoolState:
     rows = None
     # A TorchKernel, or None for the CPU.
     kernel = None
+    # Threads that score the candidates.
+    n_jobs = 1
 
     def __init__(self, name, draws, seed):
         self.sampling_study = name in SAMPLING_ARMS
@@ -827,30 +838,38 @@ class _PoolState:
                 )
                 self._digest(slots, flags)
                 return
-            _fast_score(
-                values,
-                offsets,
-                channels,
-                candidates,
-                slots,
-                y,
-                counts,
-                klog,
-                scores,
-                cache,
-                strides,
-                flags,
-                self.refs[indices],
-                self.u[indices],
-                self.ranking in ("best_ig", "best_score"),
-                self.cutoffs,
-                self.ppv,
-                self.wins,
-                measure,
-                self.exclude,
-                rows,
-                getattr(self, "variable", None),
-            )
+            # Neighbours in this order share window statistics.
+            keys = np.arange(len(slots))
+            if self.n_jobs > 1:
+                keys = np.lexsort((strides[slots], candidates[slots, 3], flags[slots]))
+
+            def part(p):
+                _fast_score(
+                    values,
+                    offsets,
+                    channels,
+                    candidates,
+                    slots[p],
+                    y,
+                    counts,
+                    klog,
+                    scores,
+                    cache,
+                    strides,
+                    flags,
+                    self.refs[indices[p]],
+                    self.u[indices[p]],
+                    self.ranking in ("best_ig", "best_score"),
+                    self.cutoffs,
+                    self.ppv,
+                    self.wins,
+                    measure,
+                    self.exclude,
+                    rows,
+                    getattr(self, "variable", None),
+                )
+
+            run(part, split(keys, self.n_jobs), self.n_jobs)
             self._digest(slots, flags)
             return
         if self.kernel is not None:
@@ -1045,7 +1064,8 @@ class PoolingTransform(BatchShapeletTransform):
             return np.column_stack((first, state.training_ppv))
         return None
 
-    def _transform(self, X, y=None):
+    def _transform(self, X, y=None, n_jobs=None):
+        n_jobs = self._n_jobs if n_jobs is None else n_jobs
         response, feature, _ = _DESIGNS[self.design]
         if response == "distance":
             return augment(
@@ -1055,6 +1075,8 @@ class PoolingTransform(BatchShapeletTransform):
         predict = _features if self._fast_kernel else _predict
         if self._torch_kernel() is not None:
             predict = partial(_features, kernel=self._torch_kernel())
+        elif self._fast_kernel and n_jobs > 1:
+            predict = partial(_features, n_jobs=n_jobs)
         return predict(
             values,
             offsets,

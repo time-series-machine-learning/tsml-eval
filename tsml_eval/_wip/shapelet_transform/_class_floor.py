@@ -3,6 +3,7 @@
 import hashlib
 
 import numpy as np
+from aeon.utils.validation import check_n_jobs
 from scipy.signal import hilbert as _analytic
 
 from ._batch_shapelet_transform import (
@@ -14,6 +15,7 @@ from ._batch_shapelet_transform import (
 )
 from ._coupling import compute_coupling_series, sample_coupling_spec
 from ._stopping import LooStopper
+from ._threads import run
 from .occurrence import dictionary_digest
 from .pooling import (
     PoolingTransform,
@@ -203,6 +205,7 @@ def _additional(model, y, missing, rng, values, offsets, design=BASE):
     bank = _Reserve(design, n, seed)
     bank.rows = model._rows
     bank.kernel = model._torch_kernel()
+    bank.n_jobs = model._n_jobs
     bank.allocate(n, 0, y)
     bank.refs, bank.u = _calibration(y, n, seed, sources)
     draws = rng.random((n, 4))
@@ -284,6 +287,8 @@ class ClassFloorTransform(PoolingTransform):
     ``device`` pools the responses with PyTorch there, for example "cuda". None
     uses the CPU kernel. The model is the same up to rounding. It needs
     single-channel shapelets.
+    ``n_jobs`` threads share the candidates while scoring and the cases while
+    computing features. The model does not depend on it.
     """
 
     _fast_kernel = True
@@ -310,6 +315,7 @@ class ClassFloorTransform(PoolingTransform):
         lean=False,
         score_cases=None,
         device=None,
+        n_jobs=1,
     ):
         if coupling not in (None, "correlation", "covariance"):
             raise ValueError("coupling must be None, 'correlation', or 'covariance'")
@@ -335,6 +341,7 @@ class ClassFloorTransform(PoolingTransform):
             proba_multichannel=proba_multichannel,
             channel_count=channel_count,
         )
+        self.n_jobs = n_jobs
 
     def _append_representations(self, X):
         base = add_representations(X, self.diff, self.hilbert)
@@ -367,9 +374,19 @@ class ClassFloorTransform(PoolingTransform):
         if self.device is not None:
             longest = max(x.shape[1] for x in X)
             size = max(size, DEVICE_VALUES // (self.n_channels_ * longest))
-        for start in range(0, len(X), size):
+        starts = range(0, len(X), size)
+        # Threads take whole blocks, or share each block when there are few.
+        outer = self._n_jobs if len(starts) >= self._n_jobs else 1
+        if self.device is not None:
+            outer = 1
+        inner = self._n_jobs if outer == 1 else 1
+        transform = super()._transform
+
+        def part(start):
             block = slice(start, start + size)
-            out[block] = super()._transform(self._represent(X[block]))
+            out[block] = transform(self._represent(X[block]), n_jobs=inner)
+
+        run(part, starts, outer)
         return out
 
     def _represent(self, X):
@@ -429,6 +446,7 @@ class ClassFloorTransform(PoolingTransform):
             raise ValueError("stopping must be None or 'loo'")
         bank.rows = self._rows
         bank.kernel = self._torch_kernel()
+        bank.n_jobs = check_n_jobs(self.n_jobs)
         if self.lean and self.stopping is None:
             self.batch_size = _lean_batch(
                 len(y) if self._rows is None else len(self._rows)
@@ -736,6 +754,7 @@ class ClassFloorTransform(PoolingTransform):
                 False,
                 self.cutoffs_[start:],
                 **({} if self._kernel is None else {"kernel": self._kernel}),
+                **({} if self._n_jobs == 1 else {"n_jobs": self._n_jobs}),
             )
             return self._join(
                 (

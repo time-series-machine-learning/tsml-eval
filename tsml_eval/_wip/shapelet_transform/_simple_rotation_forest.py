@@ -21,13 +21,18 @@ without its label.
 
 __all__ = ["GiniTree", "SimpleRotationForest"]
 
+from contextlib import nullcontext
 from numbers import Integral, Real
 
 import numpy as np
+from aeon.utils.validation import check_n_jobs
 from numba import njit
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.preprocessing import LabelEncoder
 from sklearn.utils import check_random_state
+from threadpoolctl import threadpool_limits
+
+from ._threads import run, split
 
 # scikit-learn's tree treats feature values this close as equal.
 FEATURE_THRESHOLD = 1e-7
@@ -670,6 +675,9 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
         Minimum training cases in a leaf. 1 grows trees in full.
     random_state : int, RandomState instance or None, default=None
         Seed for rotations, trees and bootstrap samples.
+    n_jobs : int, default=1
+        Threads, or -1 for all. They grow different trees and predict different
+        cases, so the forest and its probabilities do not depend on the number.
 
     Attributes
     ----------
@@ -689,6 +697,7 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
         max_features="sqrt",
         min_samples_leaf=1,
         random_state=None,
+        n_jobs=1,
     ):
         self.n_estimators = n_estimators
         self.group_size = group_size
@@ -697,6 +706,7 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
         self.max_features = max_features
         self.min_samples_leaf = min_samples_leaf
         self.random_state = random_state
+        self.n_jobs = n_jobs
 
     def fit(self, X, y):
         """Fit the forest on all training cases."""
@@ -715,20 +725,30 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
     def predict_proba(self, X):
         """Mean of the trees' leaf class distributions."""
         if getattr(X, "dtype", None) == np.float32 and len(X) > BLOCK_CASES:
-            return np.concatenate(
-                [
-                    self.predict_proba(X[start : start + BLOCK_CASES])
-                    for start in range(0, len(X), BLOCK_CASES)
-                ]
+            jobs = check_n_jobs(self.n_jobs)
+            starts = range(0, len(X), BLOCK_CASES)
+            outer = jobs if len(starts) >= jobs else 1
+            inner = jobs if outer == 1 else 1
+            blocks = run(
+                lambda s: self._predict_block(X[s : s + BLOCK_CASES], inner),
+                starts,
+                outer,
             )
+            return np.concatenate(blocks)
+        return self._predict_block(X, check_n_jobs(self.n_jobs))
+
+    def _predict_block(self, X, n_jobs):
         X = self._prepare(X)
         out = np.zeros((X.shape[0], len(self.classes_)))
         if self._constant_ is not None:
             out[:] = self._constant_
             return out
-        cases = np.arange(X.shape[0])
-        for tree in self.estimators_:
-            _add_rotated_proba(X, cases, *tree, out)
+
+        def vote(cases):
+            for tree in self.estimators_:
+                _add_rotated_proba(X, cases, *tree, out)
+
+        run(vote, split(np.arange(X.shape[0]), n_jobs), n_jobs)
         return out / len(self.estimators_)
 
     def predict(self, X):
@@ -792,7 +812,9 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
         oob_sum = np.zeros((n, k))
         oob_count = np.zeros(n)
         everyone = np.arange(n, dtype=np.int64)
-        for child in np.random.SeedSequence(entropy).spawn(self.n_estimators):
+
+        def grow(child):
+            """A tree, and with oob its bootstrap twin and the cases that left out."""
             rotation_seq, tree_seq, boot_seq = child.spawn(3)
             rotation = _rotation(
                 X,
@@ -803,37 +825,52 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
                 codes,
             )
             inputs, weights = _sparse_rotation(rotation, len(XT), self.group_size)
-            tree = _grow_rotated(
-                XT,
-                inputs,
-                weights,
-                codes,
-                everyone,
-                k,
-                max_features,
-                self.min_samples_leaf,
-                int(tree_seq.generate_state(1)[0]),
-            )
-            self.estimators_.append(tree)
-            if oob:
-                rng = np.random.default_rng(boot_seq)
-                boot = rng.integers(0, n, n).astype(np.int64)
-                left_out = np.ones(n, dtype=bool)
-                left_out[boot] = False
-                if left_out.any():
-                    bag = _grow_rotated(
-                        XT,
-                        inputs,
-                        weights,
-                        codes,
-                        boot,
-                        k,
-                        max_features,
-                        self.min_samples_leaf,
-                        int(rng.integers(np.iinfo(np.uint32).max)),
-                    )
-                    _add_rotated_proba(X, np.flatnonzero(left_out), *bag, oob_sum)
-                    oob_count[left_out] += 1
+
+            def on(rows, seed):
+                return _grow_rotated(
+                    XT,
+                    inputs,
+                    weights,
+                    codes,
+                    rows,
+                    k,
+                    max_features,
+                    self.min_samples_leaf,
+                    seed,
+                )
+
+            tree = on(everyone, int(tree_seq.generate_state(1)[0]))
+            if not oob:
+                return tree, None, None
+            rng = np.random.default_rng(boot_seq)
+            boot = rng.integers(0, n, n).astype(np.int64)
+            left_out = np.ones(n, dtype=bool)
+            left_out[boot] = False
+            if not left_out.any():
+                return tree, None, None
+            bag = on(boot, int(rng.integers(np.iinfo(np.uint32).max)))
+            return tree, bag, left_out
+
+        jobs = check_n_jobs(self.n_jobs)
+        children = np.random.SeedSequence(entropy).spawn(self.n_estimators)
+        parts = split(everyone, jobs)
+        # Bootstrap trees are held for one wave only. Threads then share the cases,
+        # so each case adds its votes in tree order whatever n_jobs is.
+        wave = 1 if jobs == 1 else 4 * jobs
+        with threadpool_limits(1, "blas") if jobs > 1 else nullcontext():
+            for start in range(0, len(children), wave):
+                grown = run(grow, children[start : start + wave], jobs)
+                self.estimators_.extend(tree for tree, _, _ in grown)
+
+                def vote(cases, grown=grown):
+                    for _, bag, left_out in grown:
+                        if bag is not None:
+                            mine = cases[left_out[cases]]
+                            _add_rotated_proba(X, mine, *bag, oob_sum)
+                            oob_count[mine] += 1
+
+                if oob:
+                    run(vote, parts, jobs)
         if not oob:
             return None
         # A case no bootstrap left out (vanishingly rare) gets uniform probabilities.
