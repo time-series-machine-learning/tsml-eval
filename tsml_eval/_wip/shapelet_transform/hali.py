@@ -189,8 +189,11 @@ def paired_module(experiment):
     c3_mcr3_d20k = experiment.name == "stc-c3-mcr3-d20k-mv-r0"
     # Univariate wrap-up: the STC-C3 transform with 500 trees in SimpleRotF
     # (--c3-trees writes only STC-C3-T500), all 30 resamples, with train files.
-    c3_trees = experiment.name == "stc-c3-t500-ucr-r0-29"
-    resampled = checkpoint or slow or c2 or rotf_heads or c3 or c3_trees
+    # The split-0 version runs on the fast kernels, read against the STC-C3-Fast
+    # files of stc-speed-ucr-r0-29.
+    c3_trees = experiment.name in ("stc-c3-t500-ucr-r0-29", "stc-c3-t500-ucr-r0")
+    resampled = checkpoint or slow or c2 or rotf_heads or c3
+    resampled = resampled or experiment.name == "stc-c3-t500-ucr-r0-29"
     if (
         c3_eeg
         or c3_diff
@@ -208,6 +211,7 @@ def paired_module(experiment):
         or diffs
         or alphas
         or resampled
+        or c3_trees
         or extra
         or rotf
         or sampling
@@ -436,6 +440,7 @@ def configure(runner):
             "stc-rotf-heads-ucr-r0-29": (study.CHECKPOINT_TWO, *study.SIMPLE_HEAD_ARMS),
             "stc-rotf-heads-mv-r0-29": (study.CHECKPOINT_TWO, *study.SIMPLE_HEAD_ARMS),
             "stc-c3-t500-ucr-r0-29": (study.CHECKPOINT_THREE_TREES,),
+            "stc-c3-t500-ucr-r0": (study.CHECKPOINT_THREE_TREES,),
         }
         if experiment.name in SPEED_EXPERIMENTS:
             # speed.py writes this arm last.

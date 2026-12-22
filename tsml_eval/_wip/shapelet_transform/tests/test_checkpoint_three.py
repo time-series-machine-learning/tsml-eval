@@ -193,6 +193,7 @@ def test_stopping_arms_resample_with_vote_only(tmp_path, monkeypatch, rank):
         "iridis6_c3_mcr3ts_eeg_core90",
         "iridis6_c3_mcr3ts_mv66",
         "iridis6_c3_t500_ucr",
+        "hali_c3_t500_ucr",
     ],
 )
 def test_c3_hali(config):
@@ -217,7 +218,7 @@ def test_c3_hali(config):
     if "r1_29" in path.name:
         assert exp.resamples == tuple(range(1, 30))
     elif "t500" in path.name:
-        assert exp.resamples == tuple(range(30))
+        assert exp.resamples == tuple(range(30 if "iridis6" in path.name else 1))
     else:
         assert exp.resamples == (tuple(range(30)) if study == "c3" else (0,))
     for change in ({"train_files": False}, {"resamples": (0, 1)}):
