@@ -881,3 +881,15 @@ p<0.001. RSAST, SAST and CSL are partial and lack mostly the slow problems.
   ahead of all three by more than 0.5 on 28.
 - HC2 is far ahead on PigAirwayPressure (16), SemgHandMovementCh2 (10), EthanolLevel (7) and
   Lightning2 (7).
+
+## Univariate finished, back-fill running (22 Dec)
+
+Tony: stop changing the univariate design, back-fill every shapelet classifier on UCR 142
+over 30 resamples, then settle multivariate and regression. The threaded and GPU versions
+(`ajb/stc-gpu`) are tested after that, so the GPU timing check is cancelled.
+
+Requested from orc: the rest of the 0.4 candidate, RSAST, SAST, the six deep shapelet
+classifiers, and two new comparators, `RDST-PreVal` and `Shapeleter-PreVal`
+(`_preval_comparators.py`). These keep the published features and replace the ridge with the
+prevalidated ridge from STRIDE's head, so they show how much of any difference, and of the
+log loss gap in particular, is the head and not the shapelets.
