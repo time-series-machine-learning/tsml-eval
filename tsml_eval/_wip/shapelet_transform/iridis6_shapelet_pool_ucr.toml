@@ -1,5 +1,5 @@
 # Shapelets from other problems in STRIDE 0.4 (SHAPELET_POOL.md). UCR 142, resamples 0 to
-# 4, test files only: 12 arms, 8,520 tasks and CSVs. NOT APPROVED TO RUN YET.
+# 4, test files only: 12 arms, 8,520 tasks and CSVs. Approved by Tony, 23 Dec 2026.
 #
 # Build the pools first (SHAPELET_POOL.md, "To run"). Standard runner, no adapter:
 #   python <runner>/tsml_slurm.py check iridis6_shapelet_pool_ucr.toml

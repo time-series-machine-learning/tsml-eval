@@ -1,7 +1,7 @@
 # Shapelets from other problems (side study, 23 Dec 2026)
 
 Does a shared pool of shapelets from other problems add anything to STRIDE 0.4? A first,
-cheap test of transfer learning. **Set up and tested; no cluster run yet.** Branch
+cheap test of transfer learning. **Handed to orc on 23 Dec (Iridis 6).** Branch
 `ajb/stc-shapelet-pool`. Univariate only, separate from the main plan.
 
 ## Arms
@@ -81,5 +81,5 @@ Then `check` and `start` `iridis6_shapelet_pool_ucr.toml` with the standard runn
 ## Related work
 
 UniShape (AAAI 2026, arXiv 2601.06429) and VQShape (NeurIPS 2024, arXiv 2411.01006) are deep
-pretrained models built on shapes. Neither is in our comparisons. UniShape was pretrained
+pretrained models built on shapes, wrapped on `ajb/stc-shape-fms`. UniShape was pretrained
 on the UCR and UEA training splits, so its results on UCR are not on unseen problems.
