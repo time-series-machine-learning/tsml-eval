@@ -1,0 +1,50 @@
+# Four deep shapelet classifiers on the Multiverse core 66, original split only: 264 tasks,
+# test files only. SoftShape and MILLET are univariate, so they are left out.
+#
+# Before the first check (orc):
+#   git -C ~/Code/tsml-eval fetch origin ajb/stc-mv-comparators
+#   git -C ~/Code/tsml-eval worktree add -b ajb/stc-mv-comparators ~/Code/tsml-eval-stc-mv-comparators origin/ajb/stc-mv-comparators
+#   python <runner checkout>/_tsml_research_resources/slurm/tsml_slurm.py check \
+#       ~/Code/tsml-eval-stc-mv-comparators/tsml_eval/_wip/shapelet_transform/iridisx_deep_shapelets_mv66.toml
+[experiment]
+name = "deep-shapelets-mv66-r0"
+cluster = "iridisx"
+resources = "gpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-stc-mv-comparators"
+branch = "ajb/stc-mv-comparators"
+pin_commit = true
+data_dir = "{home}/Data/Multiverse"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/multiverse_core66.txt"
+results_dir = "{home}/Results/DeepShapelets/Multiverse66-r0"
+resamples = 1
+priority = "estimator"
+smallest_datasets_first = true
+email = ""
+
+[estimators]
+DeepLearning = ["SBM", "InterpGN", "ShapeConv", "CSL"]
+
+[estimator_kwargs.SBM]
+device = "cuda"
+
+[estimator_kwargs.InterpGN]
+device = "cuda"
+
+[estimator_kwargs.ShapeConv]
+device = "cuda"
+
+[estimator_kwargs.CSL]
+device = "cuda"
+
+[slurm]
+env_name = "tsml-eval-torch"
+gpu_check = "torch"
+# pink7002 failed CUDA start-up in the UCR runs.
+extra_sbatch = ["--exclude=pink7002"]
+setup = [
+    'export PYTHONNOUSERSITE=1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'test "$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+]

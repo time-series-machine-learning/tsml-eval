@@ -1,0 +1,37 @@
+# RDST with the prevalidated ridge on the Multiverse core 66, original split: 66 tasks,
+# test files only.
+#
+# Before the first check (orc):
+#   git -C ~/Code/tsml-eval fetch origin ajb/stc-mv-comparators
+#   git -C ~/Code/tsml-eval worktree add -b ajb/stc-mv-comparators ~/Code/tsml-eval-stc-mv-comparators origin/ajb/stc-mv-comparators
+#   python <runner checkout>/_tsml_research_resources/slurm/tsml_slurm.py check \
+#       ~/Code/tsml-eval-stc-mv-comparators/tsml_eval/_wip/shapelet_transform/iridis6_rdst_preval_mv66_r0.toml
+[experiment]
+name = "stc-rdst-preval-mv66-r0"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-stc-mv-comparators"
+branch = "ajb/stc-mv-comparators"
+pin_commit = true
+data_dir = "{home}/Data/Multiverse"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/multiverse_core66.txt"
+results_dir = "{home}/Results/STC-Backfill/Multiverse"
+resamples = 1
+priority = "resample"
+n_jobs = 1
+smallest_datasets_first = true
+email = ""
+
+[estimators]
+ShapeletBased = ["RDST-PreVal"]
+
+[slurm]
+env_name = "tsml-eval-torch"
+memory_gb = [8, 16, 32, 64, 128, 256, 620]
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'test "$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+]
