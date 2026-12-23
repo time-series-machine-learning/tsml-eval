@@ -343,8 +343,12 @@ def _predict(
 # normalised template sums to zero, so a window's mean cancels in the dot product
 # and only 1 / std is needed. That depends on the case, channel and stride but not
 # the template, so templates are grouped to share it. Responses are built for many
-# starts at once, which the compiler can vectorise.
+# starts at once, which the compiler can vectorise. Windows that vary little about
+# their own mean lose digits this way, so _inverse_std marks them and _repair redoes
+# their dot products about a local origin, from the series as given.
 _TILE = 512
+# Variance over mean square, after centring the series, below which a window is redone.
+_NEARLY_FLAT = 1e-6
 _FASTMATH = {"nnan", "nsz", "contract"}
 
 
@@ -376,12 +380,14 @@ def _dots(x, t, stride, first, n, out):
 
 
 @njit(cache=True, fastmath=_FASTMATH, error_model="numpy")
-def _inverse_std(x, k, stride, n, sums, squares, out):
-    """1 / std of the n dilated windows of the centred series x, 0 if flat.
+def _inverse_std(x, raw, k, stride, n, sums, squares, out, marks):
+    """1 / std of the n dilated windows of a series, 0 if flat, and marked windows.
 
-    Direct sums, not rolling ones, so a spike leaves no error in later windows.
-    The variance of a nearly flat window loses precision to cancellation, so
-    those are recomputed about a local origin by _window_moments.
+    ``x`` is ``raw`` less its mean. Direct sums, not rolling ones, so a spike leaves
+    no error in later windows. The variance of a nearly flat window loses precision to
+    cancellation, so those are recomputed about a local origin by _window_moments, from
+    ``raw`` because centring rounds too. The starts of those that are not flat are
+    written to ``marks``, in order, and their number is returned.
     """
     sums, squares, out = sums[:n], squares[:n], out[:n]
     for i in range(n):
@@ -398,15 +404,39 @@ def _inverse_std(x, k, stride, n, sums, squares, out):
         mean = sums[i] * scale
         square = squares[i] * scale
         variance = square - mean * mean
-        flat = variance <= 1e-9 * square + 1e-15
+        flat = variance <= _NEARLY_FLAT * square + 1e-15
         suspect += flat
         out[i] = 1.0 / np.sqrt(1.0 if flat else variance)
         sums[i] = 1.0 if flat else 0.0
+    marked = 0
     if suspect:
         for i in range(n):
             if sums[i] == 1.0:
-                std = _window_moments(x[i::stride], 0, k)[4]
-                out[i] = 1.0 / std if std > AEON_NUMBA_STD_THRESHOLD else 0.0
+                std = _window_moments(raw[i::stride], 0, k)[4]
+                out[i] = 0.0
+                if std > AEON_NUMBA_STD_THRESHOLD:
+                    out[i] = 1.0 / std
+                    marks[marked] = i
+                    marked += 1
+    return marked
+
+
+@njit(cache=True)
+def _repair(raw, t, stride, marks, at, stop, out):
+    """Redo the dot products of the marked windows before ``stop``.
+
+    ``marks`` is read from ``at``, and the position reached is returned, so that tiles
+    are repaired in turn. ``out`` holds the tile that ends at ``stop``.
+    """
+    first = stop - len(out)
+    while at < len(marks) and marks[at] < stop:
+        i = marks[at]
+        value = 0.0
+        for j in range(1, len(t)):
+            value += t[j] * (raw[i + j * stride] - raw[i])
+        out[i - first] = value
+        at += 1
+    return at
 
 
 @njit(cache=True, fastmath=_FASTMATH)
@@ -431,15 +461,17 @@ def _reduce_scaled(responses, scales, n, cutoff, best):
 
 
 @njit(cache=True)
-def _fast_pool(x, t, stride, norm, scales, cutoff, out):
+def _fast_pool(x, raw, t, stride, norm, scales, marks, cutoff, out):
     """MAX and PPV as _pool, in tiles that stay in the first-level cache."""
     n = len(x) - (len(t) - 1) * stride
     best = -np.inf
-    hits = 0
+    hits, at = 0, 0
     for lo in range(0, n, _TILE):
         size = min(_TILE, n - lo)
         _dots(x, t, stride, lo, size, out)
         if norm:
+            if at < len(marks):
+                at = _repair(raw, t, stride, marks, at, lo + size, out[:size])
             best, h = _reduce_scaled(out, scales[lo : lo + size], size, cutoff, best)
         else:
             best, h = _reduce(out, size, cutoff, best)
@@ -548,6 +580,7 @@ def _fast_score(
     longest = np.max(np.diff(offsets)) // channels
     out, scales = np.empty(longest), np.empty(longest)
     sums, squares, centred = np.empty(longest), np.empty(longest), np.empty(longest)
+    marks, marked = np.empty(longest, dtype=np.int64), 0
     templates = np.empty((size, k))
     maxima, ppv = np.empty((size, len(rows))), np.empty((size, len(rows)))
     keys = np.empty(size, dtype=np.int64)
@@ -561,7 +594,8 @@ def _fast_score(
         if norm:
             c = _centre(x, centred)
             _dots(c, templates[i], stride, 0, n, out)
-            _inverse_std(c, k, stride, n, sums, squares, scales)
+            marked = _inverse_std(c, x, k, stride, n, sums, squares, scales, marks)
+            _repair(x, templates[i], stride, marks[:marked], 0, n, out[:n])
             for q in range(n):
                 out[q] *= scales[q]
         else:
@@ -577,15 +611,26 @@ def _fast_score(
         slot = ids[order[start]]
         ch, stride, norm = candidates[slot, 3], strides[slot], flags[slot]
         for r in range(len(rows)):
-            x = _channel(values, offsets, channels, rows[r], ch)
-            n = _starts(len(x), k, stride)
+            raw = _channel(values, offsets, channels, rows[r], ch)
+            n = _starts(len(raw), k, stride)
+            x = raw
             if norm:
-                x = _centre(x, centred)
-                _inverse_std(x, k, stride, n, sums, squares, scales)
+                x = _centre(raw, centred)
+                marked = _inverse_std(
+                    x, raw, k, stride, n, sums, squares, scales, marks
+                )
             for g in range(start, stop):
                 i = order[g]
                 maxima[i, r], ppv[i, r] = _fast_pool(
-                    x, templates[i], stride, norm, scales, cutoffs[ids[i]], out
+                    x,
+                    raw,
+                    templates[i],
+                    stride,
+                    norm,
+                    scales,
+                    marks[:marked],
+                    cutoffs[ids[i]],
+                    out,
                 )
         start = stop
     _rank(
@@ -618,25 +663,40 @@ def _fast_predict(
     longest = np.max(np.diff(offsets)) // channels
     buffer, scales = np.empty(longest), np.empty(longest)
     sums, squares, centred = np.empty(longest), np.empty(longest), np.empty(longest)
+    marks, marked = np.empty(longest, dtype=np.int64), 0
     out = np.empty((len(offsets) - 1, 2 * width))
     keys = np.empty(width, dtype=np.int64)
     for j in range(width):
         keys[j] = (int(flags[j]) * channels + dims[j]) * (longest + 1) + strides[j]
     order = np.argsort(keys, kind="mergesort")
     for r in range(len(out)):
+        # Refuse a case that is too short for any template. The keys cannot be relied on
+        # for this, because a stride above the longest series can repeat another's key.
+        _starts((offsets[r + 1] - offsets[r]) // channels, k, np.max(strides))
         last = -1
-        x = centred
+        x = raw = centred
         for j in order:
             if keys[j] != last:
                 last = keys[j]
-                x = _channel(values, offsets, channels, r, dims[j])
-                n = _starts(len(x), k, strides[j])
+                raw = _channel(values, offsets, channels, r, dims[j])
+                n = _starts(len(raw), k, strides[j])
+                x = raw
                 if flags[j]:
-                    x = _centre(x, centred)
-                    _inverse_std(x, k, strides[j], n, sums, squares, scales)
+                    x = _centre(raw, centred)
+                    marked = _inverse_std(
+                        x, raw, k, strides[j], n, sums, squares, scales, marks
+                    )
             t = templates[bounds[j] : bounds[j + 1]]
             out[r, j], out[r, width + j] = _fast_pool(
-                x, t, strides[j], flags[j], scales, cutoffs[j], buffer
+                x,
+                raw,
+                t,
+                strides[j],
+                flags[j],
+                scales,
+                marks[:marked],
+                cutoffs[j],
+                buffer,
             )
     return out
 
@@ -654,45 +714,98 @@ def _add_scaled(total, out, scales, n):
 
 
 @njit(cache=True)
-def _prepare(x, k, stride, centred, scales, sums, squares):
-    """Centre one channel and store 1 / std of its dilated windows."""
+def _prepare(x, k, stride, centred, scales, marks, sums, squares):
+    """Centre one channel, store 1 / std of its windows and count the marked ones."""
     c = _centre(x, centred)
-    _inverse_std(c, k, stride, _starts(len(x), k, stride), sums, squares, scales)
+    n = _starts(len(x), k, stride)
+    return _inverse_std(c, x, k, stride, n, sums, squares, scales, marks)
 
 
 @njit(cache=True)
 def _set_sum(
-    x, base, gap, size, dims, t, stride, norm, scales, longest, lo, n, out, total
+    values,
+    base,
+    size,
+    dims,
+    t,
+    stride,
+    norm,
+    centred,
+    scales,
+    marks,
+    marked,
+    at,
+    lo,
+    n,
+    out,
+    total,
 ):
     """Responses summed over ``dims`` for the ``n`` starts from ``lo``.
 
-    Channel ``d`` is the ``size`` values of ``x`` from ``base + d * gap``, already
-    centred if ``norm``, and its scales start at ``d * longest``.
+    Channel ``d`` is the ``size`` values from ``base + d * size``. If ``norm``, row
+    ``d`` of ``centred``, ``scales`` and ``marks`` holds what _prepare made of it, with
+    ``marked[d]`` marks. ``at[c]`` is the next mark to repair for ``dims[c]``.
     """
     k = len(t) // len(dims)
     total[:n] = 0.0
     for c in range(len(dims)):
-        first = base + dims[c] * gap
-        _dots(x[first : first + size], t[c * k : (c + 1) * k], stride, lo, n, out)
+        d = dims[c]
+        tc = t[c * k : (c + 1) * k]
+        x = values[base + d * size : base + (d + 1) * size]
         if norm:
-            at = dims[c] * longest + lo
-            _add_scaled(total, out, scales[at : at + n], n)
+            _dots(centred[d, :size], tc, stride, lo, n, out)
+            if at[c] < marked[d]:
+                at[c] = _repair(
+                    x, tc, stride, marks[d, : marked[d]], at[c], lo + n, out[:n]
+                )
+            _add_scaled(total, out, scales[d, lo : lo + n], n)
         else:
+            _dots(x, tc, stride, lo, n, out)
             _add(total, out, n)
 
 
 @njit(cache=True)
 def _fast_set_pool(
-    x, base, gap, size, dims, t, stride, norm, scales, longest, cutoff, out, total
+    values,
+    base,
+    size,
+    dims,
+    t,
+    stride,
+    norm,
+    centred,
+    scales,
+    marks,
+    marked,
+    cutoff,
+    at,
+    out,
+    total,
 ):
     """MAX and PPV as _set_pool, in tiles that stay in the first-level cache."""
     n = _starts(size, len(t) // len(dims), stride)
     best = -np.inf
     hits = 0
+    at[:] = 0
     for lo in range(0, n, _TILE):
         m = min(_TILE, n - lo)
         _set_sum(
-            x, base, gap, size, dims, t, stride, norm, scales, longest, lo, m, out, total
+            values,
+            base,
+            size,
+            dims,
+            t,
+            stride,
+            norm,
+            centred,
+            scales,
+            marks,
+            marked,
+            at,
+            lo,
+            m,
+            out,
+            total,
         )
         best, h = _reduce(total, m, cutoff, best)
         hits += h
@@ -736,7 +849,10 @@ def _fast_set_score(
     longest = np.max(np.diff(offsets)) // channels
     out, total = np.empty(longest), np.empty(longest)
     sums, squares = np.empty(longest), np.empty(longest)
-    centred, scales = np.empty(channels * longest), np.empty(channels * longest)
+    centred, scales = np.empty((channels, longest)), np.empty((channels, longest))
+    marks = np.empty((channels, longest), dtype=np.int64)
+    marked = np.zeros(channels, dtype=np.int64)
+    at = np.zeros(channel_sets.shape[1], dtype=np.int64)
     ready = np.full(channels, -1, dtype=np.int64)
     templates = np.empty((size, k * channel_sets.shape[1]))
     maxima, ppv = np.empty((size, len(rows))), np.empty((size, len(rows)))
@@ -754,27 +870,30 @@ def _fast_set_score(
         n = _starts(m, k, stride)
         if norm:
             for d in dims:
-                at = d * longest
-                _prepare(
+                marked[d] = _prepare(
                     values[base + d * m : base + (d + 1) * m],
                     k,
                     stride,
-                    centred[at : at + longest],
-                    scales[at : at + longest],
+                    centred[d],
+                    scales[d],
+                    marks[d],
                     sums,
                     squares,
                 )
+        at[:] = 0
         _set_sum(
-            centred if norm else values,
-            0 if norm else base,
-            longest if norm else m,
+            values,
+            base,
             m,
             dims,
             t,
             stride,
             norm,
+            centred,
             scales,
-            longest,
+            marks,
+            marked,
+            at,
             0,
             n,
             out,
@@ -800,28 +919,30 @@ def _fast_set_score(
                     for d in dims:
                         if ready[d] != stamp:
                             ready[d] = stamp
-                            at = d * longest
-                            _prepare(
+                            marked[d] = _prepare(
                                 values[base + d * m : base + (d + 1) * m],
                                 k,
                                 stride,
-                                centred[at : at + longest],
-                                scales[at : at + longest],
+                                centred[d],
+                                scales[d],
+                                marks[d],
                                 sums,
                                 squares,
                             )
                 maxima[i, r], ppv[i, r] = _fast_set_pool(
-                    centred if norm else values,
-                    0 if norm else base,
-                    longest if norm else m,
+                    values,
+                    base,
                     m,
                     dims,
                     templates[i, : k * len(dims)],
                     stride,
                     norm,
+                    centred,
                     scales,
-                    longest,
+                    marks,
+                    marked,
                     cutoffs[slot],
+                    at,
                     out,
                     total,
                 )
@@ -866,7 +987,10 @@ def _fast_set_predict(
     longest = np.max(np.diff(offsets)) // channels
     buffer, total = np.empty(longest), np.empty(longest)
     sums, squares = np.empty(longest), np.empty(longest)
-    centred, scales = np.empty(channels * longest), np.empty(channels * longest)
+    centred, scales = np.empty((channels, longest)), np.empty((channels, longest))
+    marks = np.empty((channels, longest), dtype=np.int64)
+    marked = np.zeros(channels, dtype=np.int64)
+    at = np.zeros(np.max(np.diff(set_bounds)), dtype=np.int64)
     ready = np.full(channels, -1, dtype=np.int64)
     out = np.empty((len(offsets) - 1, 2 * width))
     order = np.argsort(2 * strides[:width] + flags[:width], kind="mergesort")
@@ -885,28 +1009,30 @@ def _fast_set_predict(
                 for d in dims:
                     if ready[d] != stamp:
                         ready[d] = stamp
-                        at = d * longest
-                        _prepare(
+                        marked[d] = _prepare(
                             values[base + d * m : base + (d + 1) * m],
                             k,
                             stride,
-                            centred[at : at + longest],
-                            scales[at : at + longest],
+                            centred[d],
+                            scales[d],
+                            marks[d],
                             sums,
                             squares,
                         )
             out[r, j], out[r, width + j] = _fast_set_pool(
-                centred if norm else values,
-                0 if norm else base,
-                longest if norm else m,
+                values,
+                base,
                 m,
                 dims,
                 templates[bounds[j] : bounds[j + 1]],
                 stride,
                 norm,
+                centred,
                 scales,
-                longest,
+                marks,
+                marked,
                 cutoffs[j],
+                at,
                 buffer,
                 total,
             )

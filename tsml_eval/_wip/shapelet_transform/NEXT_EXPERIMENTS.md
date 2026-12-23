@@ -1021,6 +1021,23 @@ Read it against STRIDER 1.0 (`C3LeanS1000K2000-Multiverse66-r0-29`), decided bef
    in direction;
 3. report fit time and memory beside both.
 
+## Two kernel bugs fixed (23 Dec)
+
+Found by orc on 22 Dec, fixed in `pooling.py` for the one-channel and channel-set kernels.
+- **Nearly flat windows.** Windows whose variance is below 1e-6 of their mean square (after
+  centring the series) are redone about a local origin, both the standard deviation and the
+  dot product, from the original values. Errors against the reference kernel: 0.34 to 4e-14
+  on opposite offsets of 1e7, 2e-6 to 4e-9 on ACSF1. ACSF1's remaining PPV differences (up
+  to 0.2) are not errors: about 290 identical windows have a true response equal to the
+  cutoff to 1e-15, and the last digit decides.
+- **Short queries.** A case too short for a template is always refused. Before, a stride
+  longer than the series could share another template's key and return -inf.
+
+Old against new on nine problems (5,000 draws, up to 200 cases, the first six UCR): the same
+shapelets on all nine, features equal to 2e-6. The transform takes 5 to 10% longer, 24% on
+EthanolLevel, where 15% of the windows are nearly flat. Results before this commit used the
+old kernels. Accuracy on both collections at split 0 is still to be checked.
+
 ## STRIDER 1.0 on the EEG core 90 (23 Dec): `stc-c3-lean-s1000-k2000-mcr3-eeg-core90-r0`
 
 Approved by Tony, for orc on Iridis 6 after the Multiverse run above. Two arms, STRIDER 1.0

@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from tsml_eval._wip.shapelet_transform import _class_floor, pooling
+from tsml_eval._wip.shapelet_transform._batch_shapelet_transform import _template
 from tsml_eval._wip.shapelet_transform._class_floor import ClassFloorTransform
 from tsml_eval._wip.shapelet_transform._simple_rotation_forest import (
     SimpleRotationForest,
@@ -150,6 +151,79 @@ def test_fast_channel_sets_match_the_reference(monkeypatch, kind):
     atol = 1e-7 if kind == "offset" else 1e-9
     np.testing.assert_allclose(F, F0, rtol=1e-9, atol=atol)
     np.testing.assert_allclose(G, G0, rtol=1e-9, atol=atol)
+
+
+def _templates(X, count, strides, sets):
+    """Arguments of _predict for normalised templates cut from X."""
+    rng = np.random.default_rng(2)
+    n, channels, m = X.shape
+    k = 11
+    templates, cutoffs = [], []
+    for i in range(count):
+        for d in sets[i]:
+            p = rng.integers(m - (k - 1) * strides[i])
+            x = X[rng.integers(n), d].copy()
+            templates.append(_template(x, p, k, strides[i], True)[0])
+        cutoffs.append(rng.normal())
+    sizes = np.array([len(d) for d in sets])
+    return (
+        X.reshape(-1).copy(),
+        np.arange(n + 1) * channels * m,
+        channels,
+        np.concatenate(([0], np.cumsum(sizes))),
+        np.concatenate(sets),
+        np.concatenate(templates),
+        np.concatenate(([0], np.cumsum(sizes) * k)),
+        np.asarray(strides),
+        np.ones(count, dtype=bool),
+        False,
+        np.array(cutoffs),
+    )
+
+
+@pytest.mark.parametrize("width", [1, 3])
+@pytest.mark.parametrize("kind", ["levels", "stretch", "drift"])
+def test_nearly_flat_windows_keep_their_digits(kind, width):
+    """Small variation on a large local level, over more than one tile."""
+    rng = np.random.default_rng(1)
+    X = rng.normal(size=(6, 3, 1300))
+    if kind == "levels":
+        X *= 1e-7
+        X[:, :, :650] += 1e7
+        X[:, :, 650:] -= 1e7
+    elif kind == "stretch":
+        X[:, :, 300:1100] = -0.4661 + 1e-4 * X[:, :, 300:1100]
+    else:
+        X = 1e-3 * X + np.linspace(-1e4, 1e4, 1300)
+    sets = [np.sort(rng.choice(3, width, replace=False)) for _ in range(30)]
+    args = _templates(X, 30, [1, 2, 4] * 10, sets)
+    fast, slow = pooling._features(*args), pooling._predict(*args)
+    np.testing.assert_allclose(fast[:, :30], slow[:, :30], rtol=0, atol=1e-8)
+    np.testing.assert_allclose(fast[:, 30:], slow[:, 30:], rtol=0, atol=1e-12)
+
+
+def test_short_query_is_refused_when_keys_collide():
+    """Channel 0 at stride 50 once shared the key of channel 2 at stride 8."""
+    X = np.random.default_rng(0).normal(size=(2, 4, 20))
+    for sets in ([2, 0], [[1, 2], [0, 1]]):
+        sets = [np.atleast_1d(d) for d in sets]
+        sizes = np.array([len(d) for d in sets])
+        args = (
+            X.reshape(-1).copy(),
+            np.arange(3) * 80,
+            4,
+            np.concatenate(([0], np.cumsum(sizes))),
+            np.concatenate(sets),
+            np.tile([1.0, -1.0], sizes.sum()),
+            np.concatenate(([0], np.cumsum(sizes) * 2)),
+            np.array([8, 50]),
+            np.zeros(2, dtype=bool),
+            False,
+            np.zeros(2),
+        )
+        for kernel in (pooling._predict, pooling._features):
+            with pytest.raises(ValueError, match="shorter"):
+                kernel(*args)
 
 
 def test_channel_sets_scored_on_a_sample(monkeypatch):
