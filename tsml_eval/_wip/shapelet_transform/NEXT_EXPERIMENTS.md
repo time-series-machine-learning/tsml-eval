@@ -1038,6 +1038,31 @@ shapelets on all nine, features equal to 2e-6. The transform takes 5 to 10% long
 EthanolLevel, where 15% of the windows are nearly flat. Results before this commit used the
 old kernels. Accuracy on both collections at split 0 is still to be checked.
 
+## Stopping with STRIDER 1.0 (23 Dec): shelved, not run
+
+STOP (Study C) was made to work with scoring on a sample and tried on the desktop. No
+accuracy was measured. It is not worth a cluster run:
+- **Little to save.** STRIDER 1.0's transform is half of the fit on UCR 142 and most of the
+  rest is the forest. With Study C's draw counts at split 0 and free checks, the fit would
+  fall by at most 19% on UCR 142 and 6% on the 42 Multiverse problems.
+- **The checks cost more than that.** Transform time with STOP, over the time without, for
+  a check that computes the loss only, on at most 500 cases (one run each, training split):
+
+| Problem | Cases | Draws used | Time |
+|---|---|---|---|
+| ACSF1 | 100 | 4,000 | 0.42x |
+| Coffee | 28 | 4,000 | 0.99x |
+| Heartbeat (1 to 3 channels) | 204 | 10,000 | 1.02x |
+| BasicMotions (1 to 3 channels) | 40 | 4,000 | 1.04x |
+| GunPoint | 50 | 4,000 | 1.12x |
+| NATOPS (1 to 3 channels) | 180 | 10,000 | 1.29x |
+| ECG5000 | 500 | 10,000 | 1.32x |
+| Wafer | 1,000 | 10,000 | 1.34x |
+| Adiac | 390 | 10,000 | 1.51x |
+| Symbols | 25 | 5,700 | 1.67x |
+
+It helps only on long series with few cases. The code is in a git stash on goblin.
+
 ## STRIDER 1.0 on the EEG core 90 (23 Dec): `stc-c3-lean-s1000-k2000-mcr3-eeg-core90-r0`
 
 Approved by Tony, for orc on Iridis 6 after the Multiverse run above. Two arms, STRIDER 1.0
