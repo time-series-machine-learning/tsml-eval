@@ -208,7 +208,13 @@ def paired_module(experiment):
         "stc-c3-lean-s1000-k2000-ucr-r0-29",
         "stc-c3-lean-s1000-k2000-mv66-r0-29",
     )
-    c3_diff_r = c3_v4 or experiment.name == "stc-c3-diff-hilbert-ucr-r0-29"
+    # STRIDE 0.4 with 1 to 3 channels per shapelet, Multiverse core 66.
+    c3_v4_channels = experiment.name == "stc-c3-lean-s1000-k2000-mcr3-mv66-r0-29"
+    c3_diff_r = (
+        c3_v4
+        or c3_v4_channels
+        or experiment.name == "stc-c3-diff-hilbert-ucr-r0-29"
+    )
     resampled = checkpoint or slow or c2 or rotf_heads or c3 or c3_diff_r
     resampled = resampled or experiment.name == "stc-c3-t500-ucr-r0-29"
     if (
@@ -247,6 +253,7 @@ def paired_module(experiment):
                 CHECKPOINT_THREE_DRAW_ARMS,
                 CHECKPOINT_THREE_LEAN_ARMS,
                 CHECKPOINT_THREE_LEAN_BOTH,
+                CHECKPOINT_THREE_LEAN_CHANNELS,
                 CHECKPOINT_THREE_LEAN_DICTIONARY,
                 CHECKPOINT_THREE_MCR3_D20K,
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
@@ -275,6 +282,7 @@ def paired_module(experiment):
                 CHECKPOINT_THREE_DRAW_ARMS,
                 CHECKPOINT_THREE_LEAN_ARMS,
                 CHECKPOINT_THREE_LEAN_BOTH,
+                CHECKPOINT_THREE_LEAN_CHANNELS,
                 CHECKPOINT_THREE_LEAN_DICTIONARY,
                 CHECKPOINT_THREE_MCR3_D20K,
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
@@ -300,6 +308,8 @@ def paired_module(experiment):
             expected = {CHECKPOINT_THREE}
         elif c3_v4:
             expected = {CHECKPOINT_THREE_LEAN_BOTH}
+        elif c3_v4_channels:
+            expected = {CHECKPOINT_THREE_LEAN_CHANNELS}
         elif c3_diff_r:
             expected = {CHECKPOINT_THREE_DIFF_HILBERT}
         elif c3_diff:

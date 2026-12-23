@@ -201,6 +201,7 @@ def test_stopping_arms_resample_with_vote_only(tmp_path, monkeypatch, rank):
         "iridis6_c3_lean_k2000_ucr",
         "iridis6_c3_lean_s1000_k2000_ucr",
         "iridis6_c3_lean_s1000_k2000_mv66",
+        "iridis6_c3_lean_s1000_k2000_mcr3_mv66",
         "iridis6_c3_diff_hilbert_ucr",
     ],
 )
@@ -303,6 +304,11 @@ def test_dictionary_arms_change_only_the_cap():
     config = dict(CHECKPOINT_THREE_ARMS["STC-C3-Lean-S1000-K2000"])
     assert config.pop("dictionary") == 2000
     assert config == CHECKPOINT_THREE_ARMS["STC-C3-Lean-S1000"]
+    config = dict(CHECKPOINT_THREE_ARMS["STC-C3-Lean-S1000-K2000-MCR3"])
+    assert config.pop("shapelet_channels") == 3
+    assert config.pop("proba_multichannel") == 1.0
+    assert config.pop("channel_count") == "uniform"
+    assert config == CHECKPOINT_THREE_ARMS["STC-C3-Lean-S1000-K2000"]
 
 
 @pytest.mark.parametrize("n", [100, 240])

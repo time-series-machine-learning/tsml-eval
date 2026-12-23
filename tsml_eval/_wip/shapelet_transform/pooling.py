@@ -338,12 +338,12 @@ def _predict(
     return out
 
 
-# Fast single-channel kernels. They compute what _score and _predict compute,
-# which stay as the reference, up to rounding. A normalised template sums to
-# zero, so a window's mean cancels in the dot product and only 1 / std is
-# needed. That depends on the case, channel and stride but not the template, so
-# templates are grouped by channel and stride to share it. Responses are built
-# for many starts at once, which the compiler can vectorise.
+# Fast kernels, for one channel and then for channel sets. They compute what
+# _score and _predict compute, which stay as the reference, up to rounding. A
+# normalised template sums to zero, so a window's mean cancels in the dot product
+# and only 1 / std is needed. That depends on the case, channel and stride but not
+# the template, so templates are grouped to share it. Responses are built for many
+# starts at once, which the compiler can vectorise.
 _TILE = 512
 _FASTMATH = {"nnan", "nsz", "contract"}
 
@@ -466,6 +466,54 @@ def _centre(x, out):
 
 
 @njit(cache=True)
+def _rank(
+    maxima,
+    ppv,
+    candidates,
+    ids,
+    y,
+    counts,
+    klog,
+    scores,
+    cache,
+    both,
+    proportions,
+    ppv_wins,
+    measure,
+    exclude_source,
+    rows,
+    variable,
+):
+    """Score candidates on their MAX and PPV over the cases in ``rows``."""
+    y_rows = y[rows]
+    for i, slot in enumerate(ids):
+        case = candidates[slot, 0]
+        if variable is not None:
+            variable[slot] = (
+                maxima[i].max() > maxima[i].min() or ppv[i].max() > ppv[i].min()
+            )
+        exclude = -1
+        if exclude_source:
+            for r in range(len(rows)):
+                if rows[r] == case:
+                    exclude = r
+        # Scan high responses first, as _score does.
+        gain = _shapelet_quality(
+            -maxima[i], y_rows, y[case], counts, klog, measure, exclude
+        )
+        ppv_gain = (
+            _shapelet_quality(-ppv[i], y_rows, y[case], counts, klog, measure, exclude)
+            if both
+            else 0.0
+        )
+        ppv_wins[slot] = ppv_gain > gain
+        scores[slot] = max(gain, ppv_gain)
+        if len(cache):
+            cache[slot] = maxima[i]
+            proportions[slot] = ppv[i]
+
+
+@njit(cache=True)
 def _fast_score(
     values,
     offsets,
@@ -495,7 +543,6 @@ def _fast_score(
     Candidates are scored on the cases in ``rows``, with ``counts`` and ``klog``
     for those cases. The feature cache needs all the cases in order.
     """
-    y_rows = y[rows]
     size = len(ids)
     k = candidates[ids[0], 1]
     longest = np.max(np.diff(offsets)) // channels
@@ -541,31 +588,24 @@ def _fast_score(
                     x, templates[i], stride, norm, scales, cutoffs[ids[i]], out
                 )
         start = stop
-    for i, slot in enumerate(ids):
-        case = candidates[slot, 0]
-        if variable is not None:
-            variable[slot] = (
-                maxima[i].max() > maxima[i].min() or ppv[i].max() > ppv[i].min()
-            )
-        exclude = -1
-        if exclude_source:
-            for r in range(len(rows)):
-                if rows[r] == case:
-                    exclude = r
-        # Scan high responses first, as _score does.
-        gain = _shapelet_quality(
-            -maxima[i], y_rows, y[case], counts, klog, measure, exclude
-        )
-        ppv_gain = (
-            _shapelet_quality(-ppv[i], y_rows, y[case], counts, klog, measure, exclude)
-            if both
-            else 0.0
-        )
-        ppv_wins[slot] = ppv_gain > gain
-        scores[slot] = max(gain, ppv_gain)
-        if len(cache):
-            cache[slot] = maxima[i]
-            proportions[slot] = ppv[i]
+    _rank(
+        maxima,
+        ppv,
+        candidates,
+        ids,
+        y,
+        counts,
+        klog,
+        scores,
+        cache,
+        both,
+        proportions,
+        ppv_wins,
+        measure,
+        exclude_source,
+        rows,
+        variable,
+    )
 
 
 @njit(cache=True)
@@ -601,6 +641,278 @@ def _fast_predict(
     return out
 
 
+@njit(cache=True, fastmath=_FASTMATH)
+def _add(total, out, n):
+    for i in range(n):
+        total[i] += out[i]
+
+
+@njit(cache=True, fastmath=_FASTMATH)
+def _add_scaled(total, out, scales, n):
+    for i in range(n):
+        total[i] += out[i] * scales[i]
+
+
+@njit(cache=True)
+def _prepare(x, k, stride, centred, scales, sums, squares):
+    """Centre one channel and store 1 / std of its dilated windows."""
+    c = _centre(x, centred)
+    _inverse_std(c, k, stride, _starts(len(x), k, stride), sums, squares, scales)
+
+
+@njit(cache=True)
+def _set_sum(
+    x, base, gap, size, dims, t, stride, norm, scales, longest, lo, n, out, total
+):
+    """Responses summed over ``dims`` for the ``n`` starts from ``lo``.
+
+    Channel ``d`` is the ``size`` values of ``x`` from ``base + d * gap``, already
+    centred if ``norm``, and its scales start at ``d * longest``.
+    """
+    k = len(t) // len(dims)
+    total[:n] = 0.0
+    for c in range(len(dims)):
+        first = base + dims[c] * gap
+        _dots(x[first : first + size], t[c * k : (c + 1) * k], stride, lo, n, out)
+        if norm:
+            at = dims[c] * longest + lo
+            _add_scaled(total, out, scales[at : at + n], n)
+        else:
+            _add(total, out, n)
+
+
+@njit(cache=True)
+def _fast_set_pool(
+    x, base, gap, size, dims, t, stride, norm, scales, longest, cutoff, out, total
+):
+    """MAX and PPV as _set_pool, in tiles that stay in the first-level cache."""
+    n = _starts(size, len(t) // len(dims), stride)
+    best = -np.inf
+    hits = 0
+    for lo in range(0, n, _TILE):
+        m = min(_TILE, n - lo)
+        _set_sum(
+            x, base, gap, size, dims, t, stride, norm, scales, longest, lo, m, out, total
+        )
+        best, h = _reduce(total, m, cutoff, best)
+        hits += h
+    return best, hits / n
+
+
+@njit(cache=True)
+def _fast_set_score(
+    values,
+    offsets,
+    channels,
+    candidates,
+    channel_sets,
+    set_sizes,
+    ids,
+    y,
+    counts,
+    klog,
+    scores,
+    cache,
+    strides,
+    flags,
+    refs,
+    fractions,
+    both,
+    cutoffs,
+    proportions,
+    ppv_wins,
+    measure,
+    exclude_source,
+    rows,
+    variable=None,
+):
+    """_fast_score for candidates of one length on one or more channels.
+
+    Candidates are grouped by stride. Within a case and group, each channel is
+    centred and its scales computed once, when a candidate first needs them.
+    """
+    size = len(ids)
+    k = candidates[ids[0], 1]
+    longest = np.max(np.diff(offsets)) // channels
+    out, total = np.empty(longest), np.empty(longest)
+    sums, squares = np.empty(longest), np.empty(longest)
+    centred, scales = np.empty(channels * longest), np.empty(channels * longest)
+    ready = np.full(channels, -1, dtype=np.int64)
+    templates = np.empty((size, k * channel_sets.shape[1]))
+    maxima, ppv = np.empty((size, len(rows))), np.empty((size, len(rows)))
+    keys = np.empty(size, dtype=np.int64)
+    for i, slot in enumerate(ids):
+        case, length, pos, _ = candidates[slot]
+        stride, norm = strides[slot], flags[slot]
+        dims = channel_sets[slot, : set_sizes[slot]]
+        t = templates[i, : k * len(dims)]
+        t[:] = _channel_template(
+            values, offsets, channels, case, dims, pos, length, stride, norm
+        )[0]
+        base = offsets[refs[i]]
+        m = (offsets[refs[i] + 1] - base) // channels
+        n = _starts(m, k, stride)
+        if norm:
+            for d in dims:
+                at = d * longest
+                _prepare(
+                    values[base + d * m : base + (d + 1) * m],
+                    k,
+                    stride,
+                    centred[at : at + longest],
+                    scales[at : at + longest],
+                    sums,
+                    squares,
+                )
+        _set_sum(
+            centred if norm else values,
+            0 if norm else base,
+            longest if norm else m,
+            m,
+            dims,
+            t,
+            stride,
+            norm,
+            scales,
+            longest,
+            0,
+            n,
+            out,
+            total,
+        )
+        cutoffs[slot] = _upper_cutoff(total[:n], fractions[i])
+        keys[i] = 2 * stride + int(norm)
+    order = np.argsort(keys, kind="mergesort")
+    start, stamp = 0, 0
+    while start < size:
+        stop = start + 1
+        while stop < size and keys[order[stop]] == keys[order[start]]:
+            stop += 1
+        stride, norm = strides[ids[order[start]]], flags[ids[order[start]]]
+        for r in range(len(rows)):
+            base = offsets[rows[r]]
+            m = (offsets[rows[r] + 1] - base) // channels
+            for g in range(start, stop):
+                i = order[g]
+                slot = ids[i]
+                dims = channel_sets[slot, : set_sizes[slot]]
+                if norm:
+                    for d in dims:
+                        if ready[d] != stamp:
+                            ready[d] = stamp
+                            at = d * longest
+                            _prepare(
+                                values[base + d * m : base + (d + 1) * m],
+                                k,
+                                stride,
+                                centred[at : at + longest],
+                                scales[at : at + longest],
+                                sums,
+                                squares,
+                            )
+                maxima[i, r], ppv[i, r] = _fast_set_pool(
+                    centred if norm else values,
+                    0 if norm else base,
+                    longest if norm else m,
+                    m,
+                    dims,
+                    templates[i, : k * len(dims)],
+                    stride,
+                    norm,
+                    scales,
+                    longest,
+                    cutoffs[slot],
+                    out,
+                    total,
+                )
+            stamp += 1
+        start = stop
+    _rank(
+        maxima,
+        ppv,
+        candidates,
+        ids,
+        y,
+        counts,
+        klog,
+        scores,
+        cache,
+        both,
+        proportions,
+        ppv_wins,
+        measure,
+        exclude_source,
+        rows,
+        variable,
+    )
+
+
+@njit(cache=True)
+def _fast_set_predict(
+    values,
+    offsets,
+    channels,
+    set_bounds,
+    set_channels,
+    templates,
+    bounds,
+    strides,
+    flags,
+    cutoffs,
+):
+    """_predict for templates of one length on one or more channels."""
+    width = len(set_bounds) - 1
+    k = (bounds[1] - bounds[0]) // (set_bounds[1] - set_bounds[0])
+    longest = np.max(np.diff(offsets)) // channels
+    buffer, total = np.empty(longest), np.empty(longest)
+    sums, squares = np.empty(longest), np.empty(longest)
+    centred, scales = np.empty(channels * longest), np.empty(channels * longest)
+    ready = np.full(channels, -1, dtype=np.int64)
+    out = np.empty((len(offsets) - 1, 2 * width))
+    order = np.argsort(2 * strides[:width] + flags[:width], kind="mergesort")
+    stamp = 0
+    for r in range(len(out)):
+        base = offsets[r]
+        m = (offsets[r + 1] - base) // channels
+        last = -1
+        for j in order:
+            stride, norm = strides[j], flags[j]
+            if stride != last:
+                last = stride
+                stamp += 1
+            dims = set_channels[set_bounds[j] : set_bounds[j + 1]]
+            if norm:
+                for d in dims:
+                    if ready[d] != stamp:
+                        ready[d] = stamp
+                        at = d * longest
+                        _prepare(
+                            values[base + d * m : base + (d + 1) * m],
+                            k,
+                            stride,
+                            centred[at : at + longest],
+                            scales[at : at + longest],
+                            sums,
+                            squares,
+                        )
+            out[r, j], out[r, width + j] = _fast_set_pool(
+                centred if norm else values,
+                0 if norm else base,
+                longest if norm else m,
+                m,
+                dims,
+                templates[bounds[j] : bounds[j + 1]],
+                stride,
+                norm,
+                scales,
+                longest,
+                cutoffs[j],
+                buffer,
+                total,
+            )
+    return out
+
+
 def _features(
     values,
     offsets,
@@ -616,9 +928,23 @@ def _features(
     energy_raw=False,
 ):
     """MAX and PPV columns, from the fast kernel where it applies."""
-    single = np.all(np.diff(set_bounds) == 1)
-    one_length = len(set_bounds) > 1 and len(np.unique(np.diff(bounds))) == 1
-    if single and one_length and not corrected and not energy_raw:
+    counts = np.diff(set_bounds)
+    one_length = len(counts) > 0 and len(np.unique(np.diff(bounds) // counts)) == 1
+    fast = one_length and not corrected and not energy_raw
+    if fast and np.any(counts > 1):
+        return _fast_set_predict(
+            values,
+            offsets,
+            channels,
+            set_bounds,
+            set_channels,
+            templates,
+            bounds,
+            strides,
+            flags,
+            cutoffs,
+        )
+    if fast:
         dims = set_channels[set_bounds[0] : set_bounds[-1]]
         return _fast_predict(
             values, offsets, channels, dims, templates, bounds, strides, flags, cutoffs
@@ -744,7 +1070,6 @@ class _PoolState:
         lengths = candidates[slots, 1]
         if (
             self.fast
-            and channel_sets.shape[1] == 1
             and not self.corrected
             and self.rule == "single"
             and measure not in (-1, _BEST_CLASS_F)
@@ -759,11 +1084,14 @@ class _PoolState:
                 counts = np.bincount(y[rows], minlength=len(counts)).astype(
                     counts.dtype
                 )
-            _fast_score(
+            # A set width of one keeps the single-channel kernel.
+            multi = channel_sets.shape[1] > 1
+            (_fast_set_score if multi else _fast_score)(
                 values,
                 offsets,
                 channels,
                 candidates,
+                *((channel_sets, set_sizes) if multi else ()),
                 slots,
                 y,
                 counts,

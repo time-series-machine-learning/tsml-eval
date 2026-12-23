@@ -973,12 +973,21 @@ and memory at resample 0:
 (36/25, p=0.09). Against RDST: +2.62 (p=0.02). At resample 0 alone HC2 is 1.6 ahead on 66
 problems (p=0.04). HC2 has only resample 0 on 11 large problems.
 
-### HC2 with STRIDE 0.4 on the Multiverse, resample 0 (57 of 66 problems so far)
+### HC2 with STRIDE 0.4 on the Multiverse, resample 0
 
-Both rebuilt from the same component files, which have train files for resample 0 only.
-HC2 79.09 / 76.40 / 0.546; HC2 with STRIDE 0.4 in place of STC 79.12 / 77.33 / 0.539;
-STRIDE 0.4 alone 77.14 / 74.77 / 0.560. The swap gives +0.93 balanced accuracy (32/15,
-p=0.02) and no change in accuracy (p=0.56). The nine left include the largest problems.
+Both rebuilt from the same component files, which have train files for resample 0 only, so
+this is one resample. 65 of 66 problems: CrowdSourced has no TDE train file.
+
+| Classifier | Acc | Bal acc | Log loss |
+|---|---|---|---|
+| HC2 with STRIDE 0.4 | 80.01 | 77.50 | 0.535 |
+| HC2 | 80.01 | 76.61 | 0.539 |
+
+The swap gives +0.89 balanced accuracy (39/16, p=0.01), the same accuracy (33/22, p=0.34)
+and log loss -0.005 (p=0.11). On the 62 problems MR-Hydra also has (accuracy / balanced
+accuracy / log loss): HC2 with STRIDE 79.75 / 77.89 / 0.534, HC2 79.81 / 77.09 / 0.543,
+STRIDE 0.4 77.63 / 75.21 / 0.554, MR-Hydra 77.49 / 74.25 / 7.774, Majority balanced 30.58,
+log loss 1.422.
 
 ## Shapelets over several channels, resamples 1 to 29 (23 Dec): `stc-c3-mcr3-mv-r1-29`
 
@@ -989,8 +998,28 @@ resample 0 (+1.49) but in the same direction. At 83.19 / 80.27 / 0.446 it is ahe
 corrected HC2 on the same fits (82.73 / 80.01 / 0.460, not significant). The gain is on
 Handwriting, Libras and KIMORE; it loses on PhotoStimulation.
 
-Next to test: MCR3 with the 0.4 settings on the core 66. The 24 problems outside the
-development set would be a clean check.
+Next: MCR3 with the 0.4 settings on the core 66, below.
+
+## STRIDE 0.4 with several channels per shapelet (23 Dec): `stc-c3-lean-s1000-k2000-mcr3-mv66-r0-29`
+
+Approved by Tony, for orc on Iridis 6. `STC-C3-Lean-S1000-K2000-MCR3` is STRIDE 0.4 with one
+change: each candidate spans 1 to 3 channels, the number drawn uniformly, all from the same
+representation (raw, difference or Hilbert). 66 problems, resamples 0 to 29, 1,980 tasks,
+test and train files. With one channel it is 0.4 itself, so the UCR results stand.
+
+0.4 scores candidates on at most 1,000 cases, which only the fast kernel supports, and that
+kernel took one channel per shapelet. This run would have failed on the 24 problems with
+more than 1,000 training cases. `pooling.py` now has a fast kernel for channel sets, tested
+against the original: same shapelets, 5 to 8 times faster (one thread, three problems),
+which leaves the transform 1.3 to 1.8 times the cost of 0.4's. It also replaces the slower kernel in the earlier MCR3 arms, whose
+scores change only by rounding.
+
+Read it against STRIDE 0.4 (`C3LeanS1000K2000-Multiverse66-r0-29`), decided before the run:
+1. adopt it for the Multiverse if balanced accuracy over the 66 problems and 30 resamples
+   is higher (Wilcoxon p < 0.05) and log loss is not worse;
+2. the 24 problems outside the 42 used in development are the clean check, and should agree
+   in direction;
+3. report fit time and memory beside both.
 
 ## Prevalidated ridge for RDST and Shapeleter (23 Dec)
 

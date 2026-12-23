@@ -118,6 +118,84 @@ def test_fast_path_is_used_only_where_it_applies(monkeypatch):
     assert not calls
 
 
+CHANNELS = {
+    "shapelet_channels": 3,
+    "proba_multichannel": 1.0,
+    "channel_count": "uniform",
+}
+
+
+@pytest.mark.parametrize("kind", ["plain", "spiky", "offset", "unequal"])
+def test_fast_channel_sets_match_the_reference(monkeypatch, kind):
+    """One to three channels per shapelet, on six channels before Hilbert."""
+    X, y = _collection(kind)
+    rng = np.random.default_rng(5)
+    more = [np.vstack((x, x[::-1] + rng.normal(size=x.shape), x * 3)) for x in X]
+    X = more if kind == "unequal" else np.stack(more)
+
+    def fit():
+        t = ClassFloorTransform(
+            points=9, n_shapelet_samples=400, min_per_class=50, hilbert=True, **CHANNELS
+        )
+        return t, t.fit_transform(X[:36], y[:36]), t.transform(X[36:])
+
+    fast, F, G = fit()
+    assert {len(c) for c in fast.shapelet_channels_} == {1, 2, 3}
+    assert fast.normalise_.any() and not fast.normalise_.all()
+    monkeypatch.setattr(_class_floor._Reserve, "fast", False)
+    monkeypatch.setattr(pooling, "_features", pooling._predict)
+    monkeypatch.setattr(_class_floor, "_features", pooling._predict)
+    slow, F0, G0 = fit()
+    np.testing.assert_array_equal(fast.draw_ids_, slow.draw_ids_)
+    atol = 1e-7 if kind == "offset" else 1e-9
+    np.testing.assert_allclose(F, F0, rtol=1e-9, atol=atol)
+    np.testing.assert_allclose(G, G0, rtol=1e-9, atol=atol)
+
+
+def test_channel_sets_scored_on_a_sample(monkeypatch):
+    """Cases outside the sample are not read, and every case is transformed."""
+    X, y = _collection("plain")
+    X = np.concatenate((X, X[:, ::-1] * 2), axis=1)
+    real, seen = pooling._fast_set_score, []
+
+    def spy(*a):
+        real(*a)
+        rows, ids = a[22], a[6]
+        assert len(rows) == 24
+        # Every case outside the sample becomes noise: the scores must not move.
+        values, scores, cutoffs = a[0].copy(), a[10].copy(), a[17].copy()
+        used = set(rows) | set(a[14]) | set(a[3][ids, 0])
+        for case in set(range(len(a[7]))) - used:
+            values[a[1][case] : a[1][case + 1]] = np.nan
+        real(values, *a[1:10], scores, *a[11:17], cutoffs, *a[18:])
+        np.testing.assert_array_equal(scores[ids], a[10][ids])
+        seen.append(len(ids))
+
+    monkeypatch.setattr(pooling, "_fast_set_score", spy)
+    t = ClassFloorTransform(
+        points=9,
+        n_shapelet_samples=300,
+        min_per_class=20,
+        hilbert=True,
+        diff=True,
+        lean=True,
+        score_cases=24,
+        **CHANNELS,
+    )
+    F = t.fit_transform(X, y)
+    assert sum(seen) >= 300 and F.dtype == np.float32
+    np.testing.assert_array_equal(F, t.transform(X))
+
+
+def test_one_channel_is_unchanged_by_channel_sets():
+    X, y = _collection("plain")
+    args = dict(n_shapelet_samples=300, min_per_class=20, hilbert=True, diff=True)
+    args.update(lean=True, score_cases=24)
+    A = ClassFloorTransform(**args).fit_transform(X[:, :1], y)
+    B = ClassFloorTransform(**args, **CHANNELS).fit_transform(X[:, :1], y)
+    np.testing.assert_array_equal(A, B)
+
+
 def test_short_query_is_refused():
     X, y = _collection("plain")
     t = ClassFloorTransform(points=9, n_shapelet_samples=100, min_per_class=5)
