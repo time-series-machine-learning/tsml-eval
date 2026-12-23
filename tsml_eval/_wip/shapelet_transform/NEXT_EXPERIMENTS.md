@@ -939,3 +939,80 @@ Fit time with train estimates, resample 0, UCR 142, one thread (last field of th
 files): Arsenal 5.9 h, DrCIF-500 14.3 h, TDE 4.8 h, STC 32.2 h, STRIDE 0.4 0.45 h. So the sum
 is 57.1 h with STC and 25.4 h with STRIDE. This also fills in the STC time marked "not
 recorded" above. Components ran on different machines, so treat it as approximate.
+
+## STRIDE 0.4 on the Multiverse (23 Dec): `stc-c3-lean-s1000-k2000-mv66-r0-29`
+
+Ran on Iridis 6 (orc, `538e3eb0`): 1,980 fits, no failures. 0.4 generalises: it is a
+little better than 0.1 and 0.2 on all 66 problems, and faster.
+
+Core 66, 30 resamples (accuracy / balanced accuracy / log loss, CPU hours per resample):
+
+| Classifier | Acc | Bal acc | Log loss | Fit |
+|---|---|---|---|---|
+| STRIDE 0.4 | 82.97 | 80.18 | 0.456 | 2.2 h |
+| STRIDE 0.1 | 82.77 | 79.99 | 0.459 | 10.0 h (older code) |
+| STRIDE 0.2 | 82.74 | 79.96 | 0.458 | 2.7 h |
+| Majority | | 30.18 | 1.436 | |
+
+0.4 against 0.2: +0.22 balanced accuracy (42/18, p<0.001). Against 0.1: +0.20 (46/19,
+p=0.02).
+
+The 62 problems that every classifier has, on the resamples they share (1,541 fits); time
+and memory at resample 0:
+
+| Classifier | Acc | Bal acc | Log loss | Fit | Most memory |
+|---|---|---|---|---|---|
+| HC2 (corrected) | 80.99 | 78.42 | 0.503 | 814 h | 48 GB |
+| STRIDE 0.4 | 80.66 | 78.15 | 0.501 | 1.1 h | 3.4 GB |
+| MR-Hydra | 80.53 | 77.12 | 6.726 | 3.8 h | 82 GB |
+| RDST | 79.79 | 75.53 | 6.982 | 19 h | 37 GB |
+| STC | 76.18 | 71.65 | 0.627 | about 105 h with train estimate | not recorded |
+| Majority | | 31.25 | 1.393 | | |
+
+0.4 against HC2: -0.27 balanced accuracy (25/37, p=0.41). Against MR-Hydra: +1.03
+(36/25, p=0.09). Against RDST: +2.62 (p=0.02). At resample 0 alone HC2 is 1.6 ahead on 66
+problems (p=0.04). HC2 has only resample 0 on 11 large problems.
+
+### HC2 with STRIDE 0.4 on the Multiverse, resample 0 (57 of 66 problems so far)
+
+Both rebuilt from the same component files, which have train files for resample 0 only.
+HC2 79.09 / 76.40 / 0.546; HC2 with STRIDE 0.4 in place of STC 79.12 / 77.33 / 0.539;
+STRIDE 0.4 alone 77.14 / 74.77 / 0.560. The swap gives +0.93 balanced accuracy (32/15,
+p=0.02) and no change in accuracy (p=0.56). The nine left include the largest problems.
+
+## Shapelets over several channels, resamples 1 to 29 (23 Dec): `stc-c3-mcr3-mv-r1-29`
+
+MCR3 (each candidate spans 1 to 3 channels) against STRIDE 0.1, 42 development problems,
+29 new resamples: accuracy +0.64 (30/11, p=0.003), balanced accuracy +0.50 (24/17,
+p=0.08), log loss -0.016 (14/28, p=0.005), 1.17 times the fit time. Smaller than at
+resample 0 (+1.49) but in the same direction. At 83.19 / 80.27 / 0.446 it is ahead of the
+corrected HC2 on the same fits (82.73 / 80.01 / 0.460, not significant). The gain is on
+Handwriting, Libras and KIMORE; it loses on PhotoStimulation.
+
+Next to test: MCR3 with the 0.4 settings on the core 66. The 24 problems outside the
+development set would be a clean check.
+
+## Prevalidated ridge for RDST and Shapeleter (23 Dec)
+
+UCR 142. RDST-PreVal, 30 resamples: 86.12 / 84.30 / 0.612 against RDST 86.32 / 83.67 /
+4.724. Shapeleter-PreVal, resamples 0 to 18: 87.03 / 85.29 / 0.489 against Shapeleter
+87.24 / 84.59 / 3.806. The head repairs log loss and gains 0.6 to 0.7 balanced accuracy,
+but STRIDE 0.4 is still ahead of RDST-PreVal (+1.30 balanced accuracy, 94/46, p<0.001),
+and has the better log loss than both. Against Shapeleter-PreVal it is level over the 142
+(+0.25, 54/80, p=0.11) and slightly behind on UCR 112 (-0.23, 38/66, p=0.008).
+
+## Deep shapelet classifiers, resample 0 (23 Dec)
+
+UCR 142 on H200 GPUs, balanced accuracy / log loss: InterpGN 77.15 / 1.312, CSL 73.75 /
+0.724, SBM 71.90 / 0.711, SoftShape 69.43 / 2.701, ShapeConv 64.93 / 1.858; STRIDE 0.4 84.40
+/ 0.411. MILLET is still running. These are our ports, not the authors' code.
+
+## UniShape and VQShape (23 Dec): wrapped, not run
+
+Branch `ajb/stc-shape-fms`, `_wip/shape_foundation/README.md`. Resample 0 only, because
+both were pretrained on the archives' original train splits.
+
+## Transfer learning (23 Dec): `stride-shapelet-pool-ucr-r0-4`
+
+Handed to orc for Iridis 6, ahead of the RSAST and SAST back-fill. Design and decision rule:
+`SHAPELET_POOL.md` on `ajb/stc-shapelet-pool` (`202b6d20`).
