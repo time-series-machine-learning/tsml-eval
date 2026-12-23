@@ -1,11 +1,33 @@
-# STRIDE 0.1 (checkpoint C3-STRIDE-0.1)
+# STRIDER 1.0 (STRIDE 0.1 to 0.3 below)
+
+**STRIDER**: **S**hapelet **T**ransform with **R**andom **I**nformative **D**ilated
+shapelets, **E**nsembling **R**idge and rotation forest. Name and version agreed by Tony on
+23 Dec 2026. STRIDER 1.0 is what was called STRIDE 0.4 until then: the same model, with no
+rerun. Versions 0.1 to 0.3 keep the name STRIDE.
+
+`STC-C3-Lean-S1000-K2000` in code. Code, configs and results folders keep their `STC-C3-...`
+and `STRIDE0.4` names, and so do branches and commits.
+
+- Raw series, first differences and Hilbert envelope; 10,000 random draws of 11-point
+  dilated shapelets, 80% z-normalised.
+- Candidates scored by Binary F on at most 1,000 training cases, shared between classes.
+- At most min(10 n, 2,000) shapelets, with a floor of 100 per class. The larger maximum is
+  the only change from 0.3. MAX and PPV features.
+- Head: the mean of SimpleRotationForest (200 trees) and the prevalidated ridge.
+
+Results over 30 resamples (accuracy / balanced accuracy / log loss): UCR 142 87.55 / 85.60 /
+0.391; Multiverse core 66 82.97 / 80.18 / 0.456. Comparisons, time and memory are in
+NEXT_EXPERIMENTS.md. Under test for the Multiverse: 1 to 3 channels per shapelet
+(`STC-C3-Lean-S1000-K2000-MCR3`), which is STRIDER 1.0 itself on one channel.
+
+## STRIDE 0.1 (checkpoint C3-STRIDE-0.1)
 
 19 Dec 2026. STRIDE is the working title of the shapelet transform classifier
 developed here. Version 0.1 is the reference system until the 30-resample run
 finishes; later changes (multi-channel shapelets, then sampling) are measured
 against it. It is checkpoint 3 (STC-C3 in code), named C3-STRIDE-0.1.
 
-## Current configuration: STRIDE 0.3 (22 Dec 2026)
+## Previous: STRIDE 0.3 (22 Dec 2026)
 
 `STC-C3-Lean-S1000` in code (`bbef5aa5`). Adopted by Tony on 22 Dec. Version 0.2 below with
 two changes, both for speed and memory:
@@ -27,7 +49,7 @@ balanced accuracy 84.17 against 84.16, log loss 0.415 for both, fit 24.0 against
 minutes, largest memory 588 against 1,798 MB. On the 10 problems with more than 1,000 cases,
 accuracy 88.27 against 88.30 and fit 8.6 against 12.4 minutes. Scoring on 500 cases was
 faster (20.0 minutes) but 0.2 lower on those 10 (p=0.32), so Tony chose 1,000. Resample 0
-only so far. Under test: min(10 n, 2,000) shapelets (NEXT_EXPERIMENTS.md).
+only.
 
 ## Previous: STRIDE 0.2 (22 Dec 2026)
 

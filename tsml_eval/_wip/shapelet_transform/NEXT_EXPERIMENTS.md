@@ -813,10 +813,10 @@ chosen on UCR, so the Multiverse is the untuned check, after this.
 | 2,000 | 86.50 (p=0.007) | 84.42 (p=0.007) | 0.411 | 29.4 | 3.5 | 36 | 585 |
 | Majority | 34.47 | 28.82 | 1.551 | | | | |
 
-## STRIDE 0.4 candidate (22 Dec): `stc-c3-lean-s1000-k2000-ucr-r0-29`
+## STRIDER 1.0 candidate, then called STRIDE 0.4 (22 Dec): `stc-c3-lean-s1000-k2000-ucr-r0-29`
 
 0.3 with up to min(10 n, 2,000) shapelets: `STC-C3-Lean-S1000-K2000`. UCR 142, 30
-resamples, 4,260 tasks, `iridis6_c3_lean_s1000_k2000_ucr.toml`, run by orc. It becomes 0.4
+resamples, 4,260 tasks, `iridis6_c3_lean_s1000_k2000_ucr.toml`, run by orc. It becomes STRIDER 1.0
 only if Tony adopts it. Main question: is UCR 112 accuracy level with Shapeleter, which
 leads 0.2 by 0.19 (p=0.002) over 30 resamples? 32-bit scoring for long series is left out
 on purpose and tested after this run (Tony).
@@ -842,7 +842,7 @@ of the total fit time over the 66, and 7 to 9% on the two largest (Tiselac,
 AustraliaRainfall), where the classifiers dominate. A GPU transform alone would make the
 whole collection at most 1.6 times faster.
 
-## Shapelet comparison with the 0.4 candidate (22 Dec): `stc-c3-lean-s1000-k2000-ucr-r0-29`, resamples 0 to 20
+## Shapelet comparison with the STRIDER 1.0 candidate (22 Dec): `stc-c3-lean-s1000-k2000-ucr-r0-29`, resamples 0 to 20
 
 Partial: 21 of 30 resamples, all 142 problems (2,981 paired fits; RDST lacks Crop resample
 11). p-values are paired Wilcoxon tests over problems against the candidate. Cost is
@@ -850,7 +850,7 @@ resample 0, on different machines.
 
 | | UCR 112 acc | bal | Extra 30 acc | bal | UCR 142 acc | bal | Log loss | Fit (min) | Largest memory (MB) |
 |---|---|---|---|---|---|---|---|---|---|
-| 0.4 candidate | 88.73 | 87.04 | 83.03 | 80.08 | 87.52 | 85.57 | 0.392 | 27 | 586 |
+| STRIDER 1.0 candidate | 88.73 | 87.04 | 83.03 | 80.08 | 87.52 | 85.57 | 0.392 | 27 | 586 |
 | 0.2 | 88.54 | 86.81 | 82.86 | 79.89 | 87.34 (p<0.001) | 85.35 (p<0.001) | 0.395 | 34 | 1,798 |
 | Shapeleter | 88.71 (p=0.06) | 86.68 | 81.79 | 76.80 | 87.24 (p=0.42) | 84.59 (p=0.13) | 3.803 | 950 | 20,603 |
 | MR-Hydra | 88.35 | 86.54 | 82.38 | 78.82 | 87.09 (p=0.10) | 84.91 (p=0.015) | 4.458 | 51 | 10,846 |
@@ -888,20 +888,20 @@ Tony: stop changing the univariate design, back-fill every shapelet classifier o
 over 30 resamples, then settle multivariate and regression. The threaded and GPU versions
 (`ajb/stc-gpu`) are tested after that, so the GPU timing check is cancelled.
 
-Requested from orc: the rest of the 0.4 candidate, RSAST, SAST, the six deep shapelet
+Requested from orc: the rest of the STRIDER 1.0 candidate, RSAST, SAST, the six deep shapelet
 classifiers, and two new comparators, `RDST-PreVal` and `Shapeleter-PreVal`
 (`_preval_comparators.py`). These keep the published features and replace the ridge with the
 prevalidated ridge from STRIDE's head, so they show how much of any difference, and of the
 log loss gap in particular, is the head and not the shapelets.
 
-## STRIDE 0.4, all 30 resamples (22 Dec)
+## STRIDER 1.0, all 30 resamples (22 Dec)
 
 4,260 of 4,260 results, no failures, all splits match. Accuracy / balanced accuracy, and
 log loss on UCR 142. Fit time and largest memory are for resample 0 of UCR 142.
 
 | | UCR 112 | Extra 30 | UCR 142 | log loss | fit | memory |
 |---|---|---|---|---|---|---|
-| STRIDE 0.4 | 88.76 / 87.08 | 83.04 / 80.09 | 87.55 / 85.60 | 0.391 | 27 min | 0.6 GB |
+| STRIDER 1.0 | 88.76 / 87.08 | 83.04 / 80.09 | 87.55 / 85.60 | 0.391 | 27 min | 0.6 GB |
 | STRIDE 0.2 | 88.57 / 86.85 | 82.88 / 79.89 | 87.36 / 85.38 | 0.394 | 34 min | 1.8 GB |
 | Shapeleter | 88.75 / 86.72 | 81.82 / 76.82 | 87.29 / 84.63 | 3.789 | 15.8 h | 21 GB |
 | MR-Hydra | 88.40 / 86.58 | 82.44 / 78.85 | 87.14 / 84.95 | 4.442 | 51 min | 11 GB |
@@ -909,25 +909,25 @@ log loss on UCR 142. Fit time and largest memory are for resample 0 of UCR 142.
 | STC | 86.30 / 84.10 | 76.44 / 71.06 | 84.21 / 81.35 | 0.545 | not recorded | not recorded |
 | Majority | 34.26 / 29.48 | 35.25 / 26.36 | 34.47 / 28.82 | 1.551 | | |
 
-HC2-latest has resamples 0 to 25 only. On those, HC2 against 0.4: UCR 112 89.40 / 87.85
-against 88.74 / 87.05 (0.4 minus HC2 -0.65 accuracy, p=0.002); extra 30 82.41 / 79.11
+HC2-latest has resamples 0 to 25 only. On those, HC2 against STRIDER 1.0: UCR 112 89.40 / 87.85
+against 88.74 / 87.05 (STRIDER 1.0 minus HC2 -0.65 accuracy, p=0.002); extra 30 82.41 / 79.11
 against 83.06 / 80.11 (+0.65, p=0.35); UCR 142 87.92 / 86.01 against 87.54 / 85.58 (-0.38,
 p=0.02), log loss 0.399 against 0.392. HC2 fit 68 h, 7.4 GB.
 
-0.4 minus Shapeleter, accuracy: UCR 112 +0.01 (40 better, 65 worse, p=0.054); UCR 142
+STRIDER 1.0 minus Shapeleter, accuracy: UCR 112 +0.01 (40 better, 65 worse, p=0.054); UCR 142
 +0.26 (58/77, p=0.36), or +0.04 without the three FloodModeling problems.
 
-## HC2 rebuilt with STRIDE 0.4 (22 Dec)
+## HC2 rebuilt with STRIDER 1.0 (22 Dec)
 
-STC replaced by STRIDE 0.4; Arsenal, DrCIF-500, TDE, weighting and prior correction (0.5)
+STC replaced by STRIDER 1.0; Arsenal, DrCIF-500, TDE, weighting and prior correction (0.5)
 unchanged. Resamples 0 to 25, accuracy / balanced accuracy / log loss:
 
 | | UCR 112 | Extra 30 | UCR 142 |
 |---|---|---|---|
-| HC2 + STRIDE 0.4 | 89.47 / 87.99 / 0.346 | 83.67 / 81.27 / 0.505 | 88.24 / 86.57 / 0.380 |
+| HC2 + STRIDER 1.0 | 89.47 / 87.99 / 0.346 | 83.67 / 81.27 / 0.505 | 88.24 / 86.57 / 0.380 |
 | HC2 + STRIDE 0.1 | 89.41 / 87.92 / 0.347 | 83.66 / 81.20 / 0.505 | 88.19 / 86.50 / 0.381 |
 | HC2 (STC) | 89.40 / 87.85 / 0.361 | 82.41 / 79.11 / 0.541 | 87.92 / 86.01 / 0.399 |
-| STRIDE 0.4 alone | 88.74 / 87.05 / 0.359 | 83.06 / 80.11 / 0.512 | 87.54 / 85.58 / 0.392 |
+| STRIDER 1.0 alone | 88.74 / 87.05 / 0.359 | 83.06 / 80.11 / 0.512 | 87.54 / 85.58 / 0.392 |
 
 Against HC2: UCR 112 +0.07 accuracy (76 better, 30 worse, p<0.001) and +0.14 balanced; UCR
 142 +0.32 (98/38, p<0.001) and +0.57. The same without resample 0 (+0.32, 97/38). Against
@@ -936,25 +936,25 @@ PigAirwayPressure -5.6, DodgerLoopDay -3.1. Files: `D:/Results/STC/HC2-UCR142-va
 (3,820; resamples 27 to 29 and part of 26 wait for HC2's other components).
 
 Fit time with train estimates, resample 0, UCR 142, one thread (last field of the results
-files): Arsenal 5.9 h, DrCIF-500 14.3 h, TDE 4.8 h, STC 32.2 h, STRIDE 0.4 0.45 h. So the sum
-is 57.1 h with STC and 25.4 h with STRIDE. This also fills in the STC time marked "not
+files): Arsenal 5.9 h, DrCIF-500 14.3 h, TDE 4.8 h, STC 32.2 h, STRIDER 1.0 0.45 h. So the sum
+is 57.1 h with STC and 25.4 h with STRIDER 1.0. This also fills in the STC time marked "not
 recorded" above. Components ran on different machines, so treat it as approximate.
 
-## STRIDE 0.4 on the Multiverse (23 Dec): `stc-c3-lean-s1000-k2000-mv66-r0-29`
+## STRIDER 1.0 on the Multiverse (23 Dec): `stc-c3-lean-s1000-k2000-mv66-r0-29`
 
-Ran on Iridis 6 (orc, `538e3eb0`): 1,980 fits, no failures. 0.4 generalises: it is a
+Ran on Iridis 6 (orc, `538e3eb0`): 1,980 fits, no failures. STRIDER 1.0 generalises: it is a
 little better than 0.1 and 0.2 on all 66 problems, and faster.
 
 Core 66, 30 resamples (accuracy / balanced accuracy / log loss, CPU hours per resample):
 
 | Classifier | Acc | Bal acc | Log loss | Fit |
 |---|---|---|---|---|
-| STRIDE 0.4 | 82.97 | 80.18 | 0.456 | 2.2 h |
+| STRIDER 1.0 | 82.97 | 80.18 | 0.456 | 2.2 h |
 | STRIDE 0.1 | 82.77 | 79.99 | 0.459 | 10.0 h (older code) |
 | STRIDE 0.2 | 82.74 | 79.96 | 0.458 | 2.7 h |
 | Majority | | 30.18 | 1.436 | |
 
-0.4 against 0.2: +0.22 balanced accuracy (42/18, p<0.001). Against 0.1: +0.20 (46/19,
+STRIDER 1.0 against 0.2: +0.22 balanced accuracy (42/18, p<0.001). Against 0.1: +0.20 (46/19,
 p=0.02).
 
 The 62 problems that every classifier has, on the resamples they share (1,541 fits); time
@@ -963,30 +963,30 @@ and memory at resample 0:
 | Classifier | Acc | Bal acc | Log loss | Fit | Most memory |
 |---|---|---|---|---|---|
 | HC2 (corrected) | 80.99 | 78.42 | 0.503 | 814 h | 48 GB |
-| STRIDE 0.4 | 80.66 | 78.15 | 0.501 | 1.1 h | 3.4 GB |
+| STRIDER 1.0 | 80.66 | 78.15 | 0.501 | 1.1 h | 3.4 GB |
 | MR-Hydra | 80.53 | 77.12 | 6.726 | 3.8 h | 82 GB |
 | RDST | 79.79 | 75.53 | 6.982 | 19 h | 37 GB |
 | STC | 76.18 | 71.65 | 0.627 | about 105 h with train estimate | not recorded |
 | Majority | | 31.25 | 1.393 | | |
 
-0.4 against HC2: -0.27 balanced accuracy (25/37, p=0.41). Against MR-Hydra: +1.03
+STRIDER 1.0 against HC2: -0.27 balanced accuracy (25/37, p=0.41). Against MR-Hydra: +1.03
 (36/25, p=0.09). Against RDST: +2.62 (p=0.02). At resample 0 alone HC2 is 1.6 ahead on 66
 problems (p=0.04). HC2 has only resample 0 on 11 large problems.
 
-### HC2 with STRIDE 0.4 on the Multiverse, resample 0
+### HC2 with STRIDER 1.0 on the Multiverse, resample 0
 
 Both rebuilt from the same component files, which have train files for resample 0 only, so
 this is one resample. 65 of 66 problems: CrowdSourced has no TDE train file.
 
 | Classifier | Acc | Bal acc | Log loss |
 |---|---|---|---|
-| HC2 with STRIDE 0.4 | 80.01 | 77.50 | 0.535 |
+| HC2 with STRIDER 1.0 | 80.01 | 77.50 | 0.535 |
 | HC2 | 80.01 | 76.61 | 0.539 |
 
 The swap gives +0.89 balanced accuracy (39/16, p=0.01), the same accuracy (33/22, p=0.34)
 and log loss -0.005 (p=0.11). On the 62 problems MR-Hydra also has (accuracy / balanced
-accuracy / log loss): HC2 with STRIDE 79.75 / 77.89 / 0.534, HC2 79.81 / 77.09 / 0.543,
-STRIDE 0.4 77.63 / 75.21 / 0.554, MR-Hydra 77.49 / 74.25 / 7.774, Majority balanced 30.58,
+accuracy / log loss): HC2 with STRIDER 1.0 79.75 / 77.89 / 0.534, HC2 79.81 / 77.09 / 0.543,
+STRIDER 1.0 77.63 / 75.21 / 0.554, MR-Hydra 77.49 / 74.25 / 7.774, Majority balanced 30.58,
 log loss 1.422.
 
 ## Shapelets over several channels, resamples 1 to 29 (23 Dec): `stc-c3-mcr3-mv-r1-29`
@@ -998,23 +998,23 @@ resample 0 (+1.49) but in the same direction. At 83.19 / 80.27 / 0.446 it is ahe
 corrected HC2 on the same fits (82.73 / 80.01 / 0.460, not significant). The gain is on
 Handwriting, Libras and KIMORE; it loses on PhotoStimulation.
 
-Next: MCR3 with the 0.4 settings on the core 66, below.
+Next: MCR3 with the STRIDER 1.0 settings on the core 66, below.
 
-## STRIDE 0.4 with several channels per shapelet (23 Dec): `stc-c3-lean-s1000-k2000-mcr3-mv66-r0-29`
+## STRIDER 1.0 with several channels per shapelet (23 Dec): `stc-c3-lean-s1000-k2000-mcr3-mv66-r0-29`
 
-Approved by Tony, for orc on Iridis 6. `STC-C3-Lean-S1000-K2000-MCR3` is STRIDE 0.4 with one
+Approved by Tony, for orc on Iridis 6. `STC-C3-Lean-S1000-K2000-MCR3` is STRIDER 1.0 with one
 change: each candidate spans 1 to 3 channels, the number drawn uniformly, all from the same
 representation (raw, difference or Hilbert). 66 problems, resamples 0 to 29, 1,980 tasks,
-test and train files. With one channel it is 0.4 itself, so the UCR results stand.
+test and train files. With one channel it is STRIDER 1.0 itself, so the UCR results stand.
 
-0.4 scores candidates on at most 1,000 cases, which only the fast kernel supports, and that
+STRIDER 1.0 scores candidates on at most 1,000 cases, which only the fast kernel supports, and that
 kernel took one channel per shapelet. This run would have failed on the 24 problems with
 more than 1,000 training cases. `pooling.py` now has a fast kernel for channel sets, tested
 against the original: same shapelets, 5 to 8 times faster (one thread, three problems),
-which leaves the transform 1.3 to 1.8 times the cost of 0.4's. It also replaces the slower kernel in the earlier MCR3 arms, whose
+which leaves the transform 1.3 to 1.8 times the cost of STRIDER 1.0's. It also replaces the slower kernel in the earlier MCR3 arms, whose
 scores change only by rounding.
 
-Read it against STRIDE 0.4 (`C3LeanS1000K2000-Multiverse66-r0-29`), decided before the run:
+Read it against STRIDER 1.0 (`C3LeanS1000K2000-Multiverse66-r0-29`), decided before the run:
 1. adopt it for the Multiverse if balanced accuracy over the 66 problems and 30 resamples
    is higher (Wilcoxon p < 0.05) and log loss is not worse;
 2. the 24 problems outside the 42 used in development are the clean check, and should agree
@@ -1026,14 +1026,14 @@ Read it against STRIDE 0.4 (`C3LeanS1000K2000-Multiverse66-r0-29`), decided befo
 UCR 142. RDST-PreVal, 30 resamples: 86.12 / 84.30 / 0.612 against RDST 86.32 / 83.67 /
 4.724. Shapeleter-PreVal, resamples 0 to 18: 87.03 / 85.29 / 0.489 against Shapeleter
 87.24 / 84.59 / 3.806. The head repairs log loss and gains 0.6 to 0.7 balanced accuracy,
-but STRIDE 0.4 is still ahead of RDST-PreVal (+1.30 balanced accuracy, 94/46, p<0.001),
+but STRIDER 1.0 is still ahead of RDST-PreVal (+1.30 balanced accuracy, 94/46, p<0.001),
 and has the better log loss than both. Against Shapeleter-PreVal it is level over the 142
 (+0.25, 54/80, p=0.11) and slightly behind on UCR 112 (-0.23, 38/66, p=0.008).
 
 ## Deep shapelet classifiers, resample 0 (23 Dec)
 
 UCR 142 on H200 GPUs, balanced accuracy / log loss: InterpGN 77.15 / 1.312, CSL 73.75 /
-0.724, SBM 71.90 / 0.711, SoftShape 69.43 / 2.701, ShapeConv 64.93 / 1.858; STRIDE 0.4 84.40
+0.724, SBM 71.90 / 0.711, SoftShape 69.43 / 2.701, ShapeConv 64.93 / 1.858; STRIDER 1.0 84.40
 / 0.411. MILLET is still running. These are our ports, not the authors' code.
 
 ## UniShape and VQShape (23 Dec): wrapped, not run
