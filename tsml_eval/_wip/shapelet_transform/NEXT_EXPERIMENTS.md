@@ -1036,7 +1036,13 @@ Found by orc on 22 Dec, fixed in `pooling.py` for the one-channel and channel-se
 Old against new on nine problems (5,000 draws, up to 200 cases, the first six UCR): the same
 shapelets on all nine, features equal to 2e-6. The transform takes 5 to 10% longer, 24% on
 EthanolLevel, where 15% of the windows are nearly flat. Results before this commit used the
-old kernels. Accuracy on both collections at split 0 is still to be checked.
+old kernels.
+
+**Accuracy check (Tony approved, 23 Dec; orc, Iridis 6).** `stc-strider-kernels-ucr-r0` and
+`stc-strider-kernels-mv66-r0`: STRIDER 1.0 with the new kernels at resample 0, 208 tasks,
+against resample 0 of the stored runs. Set before any results: keep the fix unless, on
+either collection, accuracy or balanced accuracy falls by more than 0.1 on average or any
+measure is significantly worse. Problems without nearly flat windows should be identical.
 
 ## Stopping with STRIDER 1.0 (23 Dec): abandoned (Tony)
 

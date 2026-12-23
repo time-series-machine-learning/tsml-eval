@@ -204,6 +204,8 @@ def test_stopping_arms_resample_with_vote_only(tmp_path, monkeypatch, rank):
         "iridis6_c3_lean_s1000_k2000_mcr3_mv66",
         "iridis6_c3_lean_s1000_k2000_mcr3_eeg_core90",
         "iridis6_c3_diff_hilbert_ucr",
+        "iridis6_strider_kernels_ucr",
+        "iridis6_strider_kernels_mv66",
     ],
 )
 def test_c3_hali(config):
