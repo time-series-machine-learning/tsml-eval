@@ -1155,3 +1155,55 @@ Rule, set before any 1 to 8 result but after seeing 1 to 3 up to resample 18:
   is not worse.
 - 1 to 8 replaces 1 to 3 only if balanced accuracy is higher in both (a) and (b), significantly
   in at least one, with log loss no worse in either. Otherwise keep 1 to 3, which is cheaper.
+
+## 1 to 3 channels, all 30 resamples (23 Dec): passes the rule
+
+| Problems and splits | Accuracy | Balanced accuracy | Log loss |
+|---|---|---|---|
+| 66, original split | +1.02 (p=0.013) | +0.92, 36/22 (p=0.004) | -0.022 (p<0.001) |
+| 43, resamples 0-29 | +0.38 (p=0.005) | +0.30, 26/16 (p=0.094) | -0.013 (p=0.005) |
+
+So 1 to 3 replaces one channel, unless 1 to 8 beats it. Checked on goblin from the files.
+
+## Quality measure and shapelets across representations (23 Dec): `stc-strider-select-ucr-r0`
+
+Tony: univariate tests go on Hali, slowly; Iridis is kept for multivariate.
+
+**Where the measure question stood.** The ranking study (split 0, 1,000 shapelets, raw series
+only, rotation forest) gave, against Binary F (source class versus rest), balanced accuracy:
+
+| | UCR 129 | Multiverse 42 |
+|---|---|---|
+| Multiclass F | -1.26 (p<0.001) | -0.06 (p=0.79) |
+| Information gain | -0.09 (p=0.50) | +0.09 (p=0.95) |
+| Information gain, source case left out | -0.21 (p=0.30) | +0.67 (p=0.39) |
+| AUC | -0.24 (p=0.25) | -0.18 (p=0.21) |
+| Random order | -0.91 (p=0.022) | -1.96 (p=0.035) |
+
+Multiclass F loses only on problems with more than two classes, where it differs (10 or more
+classes: -3.25, p=0.002). Crediting a shapelet to its best class did not help either. All
+binary measures tie, and random order is only 1 to 2 points behind, so the choice of measure
+has little room. None of these judges a shapelet against the others already kept.
+
+**Study.** Branch `ajb/stc-strider-select`, UCR 142, split 0, Hali, at most 20 tasks at once.
+STRIDER 1.0 as control and five arms that change one thing: multiclass F, information gain,
+mutual information (up to 10 equal-frequency bins, source class versus rest), random order,
+and `-Views` (each shapelet matches 1 to 3 of the raw, difference and Hilbert series at the
+same position). Mood's median is mutual information with one split at the median, and for two
+groups Kruskal-Wallis ranks as AUC does, so neither is run. 852 tasks. Random order keeps more
+shapelets on small problems, because fewer of its choices are duplicates.
+
+**Rule, set before any result.**
+- A measure or `-Views` goes to resamples 1 to 29 only if balanced accuracy is higher with
+  p<0.05 and log loss is no worse. With five arms, one p just under 0.05 is weak evidence.
+- If random order is not significantly worse than Binary F, stop work on measures.
+- If it is clearly worse, selection matters, and the test worth doing next is one that takes
+  redundancy between shapelets into account.
+
+## Shifts between channels (23 Dec): proposed, not built
+
+Bostrom's thesis (6.5.2) let each channel find its own best match anywhere (MSTI), hoping to
+absorb small lags. It lost to matching all channels at one position. He names lag as an open
+problem (chapter 7). Untested: a limited shift, where each partner channel may match up to a
+quarter of the shapelet's span either side of the anchor. No shift gives the present
+1 to 3 channels, and an unlimited one gives MSTI. Wait for the channel count.
