@@ -112,7 +112,7 @@ class UniShapeClassifier(_BaseTorchClassifier):
 
         cls = load_unishape_class(external_root(self.model_dir))
         original = torch.Tensor.cuda
-        # the class token is created with .cuda(); the model is moved to its device later
+        # the class token is created with .cuda(); the model moves to its device later
         torch.Tensor.cuda = lambda tensor, *args, **kwargs: tensor
         try:
             model = cls(
