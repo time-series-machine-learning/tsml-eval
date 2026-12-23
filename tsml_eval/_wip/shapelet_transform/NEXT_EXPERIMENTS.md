@@ -1026,14 +1026,16 @@ Read it against STRIDER 1.0 (`C3LeanS1000K2000-Multiverse66-r0-29`), decided bef
 Approved by Tony, for orc on Iridis 6 after the Multiverse run above. Two arms, STRIDER 1.0
 with one channel per shapelet and with 1 to 3, on the 90 subject-independent problems at
 split 0: 180 tasks. EEG is the weakest collection for this method: STRIDE 0.1 has 49.81
-balanced accuracy, below STC (50.09), Arsenal (51.30) and HC2 (52.55). With 0.1, 1 to 3
+balanced accuracy, below STC (50.09), Arsenal (51.30) and HC2 without TDE (52.55; p<0.001). With 0.1, 1 to 3
 channels gained 0.98 on 80 problems (p=0.047). STRIDE 0.1 took 37.5 h for the 90 with the
 older code; 73 of the 90 have more than 1,000 training cases, so scoring on a sample should
 matter most here.
 
 Questions, in order: do 1 to 3 channels beat one on balanced accuracy (and log loss no
-worse); does either beat STRIDE 0.1; how far behind HC2 is the better one. Tables include
-HC2-noTDE-500-pc, MR-Hydra, Majority, time and memory. One split only, so read it with the
+worse); does either beat STRIDE 0.1; how far behind HC2 is the better one. HC2 on EEG is
+always HC2-noTDE-500-pc (Arsenal, DrCIF-500, STC, prior correction 0.5): Tony has dropped TDE
+for EEG. HC2.1 there is the same with STRIDER 1.0 in place of STC, built from the train files
+of this run. Tables also include MR-Hydra, Majority, time and memory. One split only, so read it with the
 Multiverse result, not alone.
 
 ## HC2.1 on the Multiverse beyond resample 0 (23 Dec): not run
