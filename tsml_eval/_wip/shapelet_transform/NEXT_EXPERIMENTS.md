@@ -1038,10 +1038,10 @@ shapelets on all nine, features equal to 2e-6. The transform takes 5 to 10% long
 EthanolLevel, where 15% of the windows are nearly flat. Results before this commit used the
 old kernels. Accuracy on both collections at split 0 is still to be checked.
 
-## Stopping with STRIDER 1.0 (23 Dec): shelved, not run
+## Stopping with STRIDER 1.0 (23 Dec): abandoned (Tony)
 
 STOP (Study C) was made to work with scoring on a sample and tried on the desktop. No
-accuracy was measured. It is not worth a cluster run:
+accuracy was measured. Tony abandoned it, because:
 - **Little to save.** STRIDER 1.0's transform is half of the fit on UCR 142 and most of the
   rest is the forest. With Study C's draw counts at split 0 and free checks, the fit would
   fall by at most 19% on UCR 142 and 6% on the 42 Multiverse problems.
