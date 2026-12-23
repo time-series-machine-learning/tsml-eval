@@ -210,6 +210,8 @@ def paired_module(experiment):
     )
     # STRIDE 0.4 with 1 to 3 channels per shapelet, Multiverse core 66.
     c3_v4_channels = experiment.name == "stc-c3-lean-s1000-k2000-mcr3-mv66-r0-29"
+    # STRIDER 1.0 with one channel and with 1 to 3 channels, EEG core 90, split 0.
+    c3_v4_eeg = experiment.name == "stc-c3-lean-s1000-k2000-mcr3-eeg-core90-r0"
     c3_diff_r = (
         c3_v4
         or c3_v4_channels
@@ -219,6 +221,7 @@ def paired_module(experiment):
     resampled = resampled or experiment.name == "stc-c3-t500-ucr-r0-29"
     if (
         c3_eeg
+        or c3_v4_eeg
         or c3_diff
         or c3_mc
         or c3_next
@@ -308,6 +311,8 @@ def paired_module(experiment):
             expected = {CHECKPOINT_THREE}
         elif c3_v4:
             expected = {CHECKPOINT_THREE_LEAN_BOTH}
+        elif c3_v4_eeg:
+            expected = {CHECKPOINT_THREE_LEAN_BOTH, CHECKPOINT_THREE_LEAN_CHANNELS}
         elif c3_v4_channels:
             expected = {CHECKPOINT_THREE_LEAN_CHANNELS}
         elif c3_diff_r:
@@ -386,7 +391,9 @@ def paired_module(experiment):
                 if rotf_heads
                 else ("--c3-trees",)
                 if c3_trees
-                else ("--c3-only",) if fill_c3 or c3_stop_r or c3_diff_r or c3_lean else ()
+                else ("--c3-only",)
+                if fill_c3 or c3_stop_r or c3_diff_r or c3_lean or c3_v4_eeg
+                else ()
             )
             or getattr(experiment, "train_files", False)
             != (
@@ -394,6 +401,7 @@ def paired_module(experiment):
                 or rotf_heads
                 or c3
                 or c3_eeg
+                or c3_v4_eeg
                 or c3_diff
                 or c3_mc
                 or c3_next

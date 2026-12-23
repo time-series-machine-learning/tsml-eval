@@ -1021,6 +1021,28 @@ Read it against STRIDER 1.0 (`C3LeanS1000K2000-Multiverse66-r0-29`), decided bef
    in direction;
 3. report fit time and memory beside both.
 
+## STRIDER 1.0 on the EEG core 90 (23 Dec): `stc-c3-lean-s1000-k2000-mcr3-eeg-core90-r0`
+
+Approved by Tony, for orc on Iridis 6 after the Multiverse run above. Two arms, STRIDER 1.0
+with one channel per shapelet and with 1 to 3, on the 90 subject-independent problems at
+split 0: 180 tasks. EEG is the weakest collection for this method: STRIDE 0.1 has 49.81
+balanced accuracy, below STC (50.09), Arsenal (51.30) and HC2 (52.55). With 0.1, 1 to 3
+channels gained 0.98 on 80 problems (p=0.047). STRIDE 0.1 took 37.5 h for the 90 with the
+older code; 73 of the 90 have more than 1,000 training cases, so scoring on a sample should
+matter most here.
+
+Questions, in order: do 1 to 3 channels beat one on balanced accuracy (and log loss no
+worse); does either beat STRIDE 0.1; how far behind HC2 is the better one. Tables include
+HC2-noTDE-500-pc, MR-Hydra, Majority, time and memory. One split only, so read it with the
+Multiverse result, not alone.
+
+## HC2.1 on the Multiverse beyond resample 0 (23 Dec): not run
+
+HC2.1 needs train files to weight its components. Arsenal, DrCIF-500 and TDE have them for
+resample 0 only, so resamples 1 to 29 need new fits with train estimates. From the resample
+0 times of the three (65 problems): about 1,140 core-hours a resample, 950 of them TDE. The
+47 problems under 5 hours need 32 a resample, about 920 core-hours for all 29.
+
 ## Prevalidated ridge for RDST and Shapeleter (23 Dec)
 
 UCR 142. RDST-PreVal, 30 resamples: 86.12 / 84.30 / 0.612 against RDST 86.32 / 83.67 /

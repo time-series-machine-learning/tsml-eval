@@ -202,6 +202,7 @@ def test_stopping_arms_resample_with_vote_only(tmp_path, monkeypatch, rank):
         "iridis6_c3_lean_s1000_k2000_ucr",
         "iridis6_c3_lean_s1000_k2000_mv66",
         "iridis6_c3_lean_s1000_k2000_mcr3_mv66",
+        "iridis6_c3_lean_s1000_k2000_mcr3_eeg_core90",
         "iridis6_c3_diff_hilbert_ucr",
     ],
 )
@@ -226,6 +227,8 @@ def test_c3_hali(config):
     assert hali.paired_module(exp).endswith(".compare")
     if "r1_29" in path.name:
         assert exp.resamples == tuple(range(1, 30))
+    elif "eeg" in path.name:
+        assert exp.resamples == (0,)
     elif "diff_hilbert" in path.name or "s1000_k2000" in path.name:
         assert exp.resamples == tuple(range(30))
     elif "t500" in path.name:
