@@ -52,6 +52,22 @@ elsewhere. If it does, add real windows chosen at random to separate the two.
 If it works: a larger pool with MONSTER as a source, then learning which shapes and
 dilations to try first, and fewer draws for speed.
 
+## Half own, half random walks (added 23 Dec)
+
+`Half` beat `Own` at 10 and 5 cases per class, but `Random` did as well as `Pool` there, so the
+gain may come from variety and not from the borrowed shapes. `STRIDE-HalfRandom` (and `-N10`,
+`-N5`) replaces the same draws as `Half`, with shapes from random walks. 2,130 tasks on Hali,
+`hali_shapelet_pool_half_random_ucr.toml`; the other arms are the stored Iridis results.
+
+Set before any results (balanced accuracy, UCR 142, resamples 0 to 4, paired Wilcoxon):
+
+1. `Half` not significantly better than `HalfRandom` at any size: drop transfer learning.
+2. `HalfRandom` significantly better than `Own` at 10 and 5 per class, and not worse with all the
+   cases: a gain for small training sets that needs no pool. Then consider it for STRIDER.
+
+`random.npz` is made from a seed. Rebuilt on goblin, `STRIDE-Random` gave the stored Iridis
+predictions on 5 of 5 fits.
+
 ## Checks
 
 - With no pool shapes the fit keeps 0.4's shapelets, cutoffs, scores and features exactly.

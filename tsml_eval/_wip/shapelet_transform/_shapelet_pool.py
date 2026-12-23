@@ -398,7 +398,7 @@ class PoolTransform(ClassFloorTransform):
         return out
 
 
-SHARES = {"Own": 0.0, "Pool": 1.0, "Half": 0.5, "Random": 1.0}
+SHARES = {"Own": 0.0, "Pool": 1.0, "Half": 0.5, "Random": 1.0, "HalfRandom": 0.5}
 # Training cases per class: all of them, 10 or 5.
 SIZES = {"": None, "-N10": 10, "-N5": 5}
 ARMS = {
@@ -413,7 +413,7 @@ def make_stride_pool(name, problem=None, random_state=0):
     arm, size = ARMS[name]
     pool = None
     if SHARES[arm]:
-        file = "random.npz" if arm == "Random" else "pool.npz"
+        file = "random.npz" if arm.endswith("Random") else "pool.npz"
         pool = str(Path(os.environ["STRIDE_POOL_DIR"]) / file)
     return PooledStride(pool, problem, SHARES[arm], size, random_state)
 

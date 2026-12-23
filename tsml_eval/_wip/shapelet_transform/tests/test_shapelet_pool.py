@@ -127,6 +127,25 @@ def test_half_replaces_half_and_leaves_the_rest():
     assert len(set(ids)) == len(ids)
 
 
+def test_half_random_replaces_the_same_draws_as_half(tmp_path, monkeypatch):
+    """The two half arms differ only in where the replaced shapes come from."""
+    monkeypatch.setenv("STRIDE_POOL_DIR", str(tmp_path))
+    half = sp.make_stride_pool("STRIDE-Half-N10", "GunPoint", 3)
+    other = sp.make_stride_pool("STRIDE-HalfRandom-N10", "GunPoint", 3)
+    assert half.pool.endswith("pool.npz") and other.pool.endswith("random.npz")
+    a, b = half.get_params(), other.get_params()
+    assert a.pop("pool") != b.pop("pool") and a == b
+    masks = []
+    for problems in (("Coffee",), ("random-walk",)):
+        pool = _pool(problems)
+        bank = sp._PoolBank(
+            sp.BASE, 300, 3, pool, pool.allowed("GunPoint"), 0.5, 11, 1
+        )
+        masks.append(bank.foreign)
+    np.testing.assert_array_equal(*masks)
+    assert masks[0].sum() == 150
+
+
 def test_result_does_not_depend_on_batches(monkeypatch):
     from tsml_eval._wip.shapelet_transform import _class_floor
 
