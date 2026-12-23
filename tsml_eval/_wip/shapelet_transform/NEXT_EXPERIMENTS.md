@@ -1117,3 +1117,41 @@ both were pretrained on the archives' original train splits.
 
 Handed to orc for Iridis 6, ahead of the RSAST and SAST back-fill. Design and decision rule:
 `SHAPELET_POOL.md` on `ajb/stc-shapelet-pool` (`202b6d20`).
+
+## Subject overlap when the Multiverse is resampled (23 Dec, Tony)
+
+Many Multiverse problems have original splits that separate subjects. Resampling mixes the
+subjects, so the same people are in train and test and scores are inflated. The interval
+survey's rule marks a problem when its original split is more than three standard deviations
+below the mean of the resamples, averaged over eight interval classifiers. That gives 23 of the
+66: mean accuracy is 0.131 higher when resampled, against 0.009 on the other 43. The rule finds
+the effect, not the subjects: KIMORE-PR-C (+0.198) and KERAAL-RTK (+0.132) fall below the
+threshold and may have it too.
+
+**Protocol from now on.** Report the Multiverse as (a) the original split on all 66 and (b)
+30 resamples on the 43 in `multiverse_sound43.txt` (branch `ajb/stc-strider-mcr8`). Do not
+average resamples over all 66.
+
+1 to 3 channels minus one channel, STRIDER 1.0 (accuracy, balanced accuracy, log loss):
+
+| Problems and splits | Accuracy | Balanced accuracy | Log loss |
+|---|---|---|---|
+| 66, original split | +1.02 (p=0.013) | +0.92, 36/22 (p=0.004) | -0.022 (p<0.001) |
+| 43, resamples 0-18 | +0.33 (p=0.10) | +0.21, 24/18 (p=0.26) | -0.013 (p=0.010) |
+| 23 with overlap, resamples 1-18 | +0.44 (p<0.001) | +0.49, 20/3 (p<0.001) | -0.010 (p<0.001) |
+
+The significant balanced accuracy over all 66 and resamples 0-18 (+0.31, p=0.010) leans on
+the 23 overlap problems. Without them only the log loss is significant.
+
+## 1 to 8 channels with STRIDER 1.0 (23 Dec): `stc-strider-mcr8-mv66-r0`, `stc-strider-mcr8-mv43-r1-29`
+
+Branch `ajb/stc-strider-mcr8`, same code as the 1 to 3 run plus the arm
+`STC-C3-Lean-S1000-K2000-MCR8`. 66 + 1,247 tasks. The 1 to 3 run is already most of the way
+through all 66 x 30, so it is not repeated.
+
+Rule, set before any 1 to 8 result but after seeing 1 to 3 up to resample 18:
+- 1 to 3 replaces one channel if it is significantly better on balanced accuracy on the
+  original splits, and on the 43 over 30 resamples balanced accuracy is not lower and log loss
+  is not worse.
+- 1 to 8 replaces 1 to 3 only if balanced accuracy is higher in both (a) and (b), significantly
+  in at least one, with log loss no worse in either. Otherwise keep 1 to 3, which is cheaper.
