@@ -940,6 +940,20 @@ files): Arsenal 5.9 h, DrCIF-500 14.3 h, TDE 4.8 h, STC 32.2 h, STRIDER 1.0 0.45
 is 57.1 h with STC and 25.4 h with STRIDER 1.0. This also fills in the STC time marked "not
 recorded" above. Components ran on different machines, so treat it as approximate.
 
+**Complete, 30 resamples (23 Dec).** Resamples 26 to 29 built from the Iridis reference fill, same
+builder and prior correction (0.5); the script reproduces 8 of 8 stored files. Files are in the same
+folders (`HC2`, `HC2+STRIDE0.4`). UCR 142 x 30, no split mismatches:
+
+| | UCR 112 | Extra 30 | UCR 142 |
+|---|---|---|---|
+| HC2 + STRIDER 1.0 (HC2.1) | 89.48 / 88.02 / 0.346 | 83.63 / 81.22 / 0.505 | 88.25 / 86.58 / 0.380 |
+| HC2 (STC) | 89.41 / 87.87 / 0.361 | 82.38 / 79.05 / 0.542 | 87.92 / 86.01 / 0.399 |
+| STRIDER 1.0 alone | 88.76 / 87.08 / 0.359 | 83.04 / 80.09 / 0.512 | 87.55 / 85.60 / 0.392 |
+
+HC2.1 against HC2 on UCR 142: +0.32 accuracy (93 better, 44 worse), +0.57 balanced (99/38), log loss
+-0.020 (116/26), all p<0.001. STRIDER 1.0 against HC2: -0.37 accuracy (p=0.02), -0.41 balanced
+(p=0.008), log loss -0.008 (p=0.02). This replaces the tables on resamples 0 to 25.
+
 ## STRIDER 1.0 on the Multiverse (23 Dec): `stc-c3-lean-s1000-k2000-mv66-r0-29`
 
 Ran on Iridis 6 (orc, `538e3eb0`): 1,980 fits, no failures. STRIDER 1.0 generalises: it is a
