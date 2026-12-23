@@ -1,0 +1,48 @@
+# STRIDER 1.0 with 1 to 8 channels per shapelet on resamples 1 to 29 of 43 Multiverse
+# core problems: 1,247 tasks, 2,494 CSVs. The other 23 are left out because their original
+# split separates subjects and resampling mixes them (NEXT_EXPERIMENTS.md on ajb/stc).
+# Same code as the 1 to 3 channel run (08cb6b2c), so compare it with that run and with
+# one channel. Vote output only, test and train files.
+#
+# Before the first check (orc, Iridis 6):
+#   git -C ~/Code/tsml-eval fetch origin ajb/stc-strider-mcr8
+#   git -C ~/Code/tsml-eval worktree add -b ajb/stc-strider-mcr8 ~/Code/tsml-eval-stc-strider-mcr8 origin/ajb/stc-strider-mcr8
+#   export TSML_SLURM_DIR=<runner checkout>/_tsml_research_resources/slurm
+#   cd ~/Code/tsml-eval-stc-strider-mcr8/tsml_eval/_wip/shapelet_transform
+#   python hali.py check iridis6_strider_mcr8_mv43_r1_29.toml
+[experiment]
+name = "stc-strider-mcr8-mv43-r1-29"
+cluster = "iridis6"
+resources = "cpu"
+task = "stc-comparison"
+repo_dir = "{home}/Code/tsml-eval-stc-strider-mcr8"
+branch = "ajb/stc-strider-mcr8"
+pin_commit = true
+data_dir = "{home}/Data/Multiverse"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/multiverse_sound43.txt"
+extra_args = ["--c3-only"]
+results_dir = "{home}/Results/STC/StriderMCR8-Multiverse43-r1-29"
+resamples = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
+# All problems at resample 0, then 1, and so on, so partial results cover every problem.
+priority = "resample"
+n_jobs = 1
+train_files = true
+smallest_datasets_first = true
+email = ""
+
+[estimators]
+ShapeletBased = ["STC-C3-Lean-S1000-K2000-MCR8"]
+
+[slurm]
+# The Study C environment (scikit-learn 1.9.1), as for STRIDE 0.4 on UCR.
+env_name = "tsml-eval-torch"
+memory_gb = [8, 16, 32, 64, 128, 256, 620]
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'export STC_AEON_COMMIT=$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)',
+    'test "$STC_AEON_COMMIT" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+    'export STC_EVAL_COMMIT=$(git -C "$HOME/Code/tsml-eval-stc-strider-mcr8" rev-parse HEAD)',
+    'python -c "import aeon, pathlib; assert pathlib.Path(aeon.__file__).resolve().parent == pathlib.Path.home() / \"Code/aeon-head/aeon\""',
+]

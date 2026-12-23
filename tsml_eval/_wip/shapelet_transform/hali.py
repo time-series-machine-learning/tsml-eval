@@ -210,6 +210,11 @@ def paired_module(experiment):
     )
     # STRIDE 0.4 with 1 to 3 channels per shapelet, Multiverse core 66.
     c3_v4_channels = experiment.name == "stc-c3-lean-s1000-k2000-mcr3-mv66-r0-29"
+    # STRIDER 1.0 with 1 to 8 channels: the original splits of the core 66, then
+    # resamples 1-29 of the 43 problems whose original split does not separate subjects.
+    c3_mcr8_0 = experiment.name == "stc-strider-mcr8-mv66-r0"
+    c3_mcr8_r = experiment.name == "stc-strider-mcr8-mv43-r1-29"
+    c3_mcr8 = c3_mcr8_0 or c3_mcr8_r
     c3_diff_r = (
         c3_v4
         or c3_v4_channels
@@ -229,6 +234,7 @@ def paired_module(experiment):
         or c3_cov
         or c3_mcr3ts
         or c3_mcr3_d20k
+        or c3_mcr8
         or floor
         or fill
         or credit
@@ -254,6 +260,7 @@ def paired_module(experiment):
                 CHECKPOINT_THREE_LEAN_ARMS,
                 CHECKPOINT_THREE_LEAN_BOTH,
                 CHECKPOINT_THREE_LEAN_CHANNELS,
+                CHECKPOINT_THREE_LEAN_CHANNELS_8,
                 CHECKPOINT_THREE_LEAN_DICTIONARY,
                 CHECKPOINT_THREE_MCR3_D20K,
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
@@ -283,6 +290,7 @@ def paired_module(experiment):
                 CHECKPOINT_THREE_LEAN_ARMS,
                 CHECKPOINT_THREE_LEAN_BOTH,
                 CHECKPOINT_THREE_LEAN_CHANNELS,
+                CHECKPOINT_THREE_LEAN_CHANNELS_8,
                 CHECKPOINT_THREE_LEAN_DICTIONARY,
                 CHECKPOINT_THREE_MCR3_D20K,
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
@@ -308,6 +316,8 @@ def paired_module(experiment):
             expected = {CHECKPOINT_THREE}
         elif c3_v4:
             expected = {CHECKPOINT_THREE_LEAN_BOTH}
+        elif c3_mcr8:
+            expected = {CHECKPOINT_THREE_LEAN_CHANNELS_8}
         elif c3_v4_channels:
             expected = {CHECKPOINT_THREE_LEAN_CHANNELS}
         elif c3_diff_r:
@@ -375,7 +385,7 @@ def paired_module(experiment):
             or experiment.resamples
             != (
                 tuple(range(1, 30))
-                if c3_stop_r
+                if c3_stop_r or c3_mcr8_r
                 else tuple(range(30)) if resampled else (0,)
             )
             or experiment.extra_args
@@ -386,7 +396,9 @@ def paired_module(experiment):
                 if rotf_heads
                 else ("--c3-trees",)
                 if c3_trees
-                else ("--c3-only",) if fill_c3 or c3_stop_r or c3_diff_r or c3_lean else ()
+                else ("--c3-only",)
+                if fill_c3 or c3_stop_r or c3_diff_r or c3_lean or c3_mcr8
+                else ()
             )
             or getattr(experiment, "train_files", False)
             != (
@@ -406,6 +418,7 @@ def paired_module(experiment):
                 or c3_mcr3_d20k
                 or c3_trees
                 or c3_diff_r
+                or c3_mcr8
             )
             or experiment.n_jobs != 1
             or {e.name for e in experiment.estimators} != expected

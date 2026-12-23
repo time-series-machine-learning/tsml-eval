@@ -126,8 +126,10 @@ CHANNELS = {
 
 
 @pytest.mark.parametrize("kind", ["plain", "spiky", "offset", "unequal"])
-def test_fast_channel_sets_match_the_reference(monkeypatch, kind):
-    """One to three channels per shapelet, on six channels before Hilbert."""
+@pytest.mark.parametrize("width", [3, 8])
+def test_fast_channel_sets_match_the_reference(monkeypatch, kind, width):
+    """One to ``width`` channels per shapelet, on six channels before Hilbert."""
+    channels = {**CHANNELS, "shapelet_channels": width}
     X, y = _collection(kind)
     rng = np.random.default_rng(5)
     more = [np.vstack((x, x[::-1] + rng.normal(size=x.shape), x * 3)) for x in X]
@@ -135,12 +137,12 @@ def test_fast_channel_sets_match_the_reference(monkeypatch, kind):
 
     def fit():
         t = ClassFloorTransform(
-            points=9, n_shapelet_samples=400, min_per_class=50, hilbert=True, **CHANNELS
+            points=9, n_shapelet_samples=400, min_per_class=50, hilbert=True, **channels
         )
         return t, t.fit_transform(X[:36], y[:36]), t.transform(X[36:])
 
     fast, F, G = fit()
-    assert {len(c) for c in fast.shapelet_channels_} == {1, 2, 3}
+    assert {len(c) for c in fast.shapelet_channels_} == set(range(1, min(width, 6) + 1))
     assert fast.normalise_.any() and not fast.normalise_.all()
     monkeypatch.setattr(_class_floor._Reserve, "fast", False)
     monkeypatch.setattr(pooling, "_features", pooling._predict)
