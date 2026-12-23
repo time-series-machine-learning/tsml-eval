@@ -1,0 +1,86 @@
+# Shapelets from other problems in STRIDE 0.4 (SHAPELET_POOL.md). UCR 142, resamples 0 to
+# 4, test files only: 12 arms, 8,520 tasks and CSVs. NOT APPROVED TO RUN YET.
+#
+# Build the pools first (SHAPELET_POOL.md, "To run"). Standard runner, no adapter:
+#   python <runner>/tsml_slurm.py check iridis6_shapelet_pool_ucr.toml
+
+[experiment]
+name = "stride-shapelet-pool-ucr-r0-4"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-stc-pool"
+branch = "ajb/stc-shapelet-pool"
+pin_commit = true
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/ucr142.txt"
+dataset_info = "{repo}/tsml_eval/_wip/shapelet_transform/shapelet_pool_names.csv"
+results_dir = "{home}/Results/STC/ShapeletPool-UCR-r0-4"
+resamples = 5
+priority = "resample"
+smallest_datasets_first = true
+n_jobs = 1
+email = ""
+
+[estimators]
+ShapeletBased = [
+    "STRIDE-Own",
+    "STRIDE-Pool",
+    "STRIDE-Half",
+    "STRIDE-Random",
+    "STRIDE-Own-N10",
+    "STRIDE-Pool-N10",
+    "STRIDE-Half-N10",
+    "STRIDE-Random-N10",
+    "STRIDE-Own-N5",
+    "STRIDE-Pool-N5",
+    "STRIDE-Half-N5",
+    "STRIDE-Random-N5",
+]
+
+[estimator_kwargs."STRIDE-Own"]
+problem = "{dataset.name}"
+
+[estimator_kwargs."STRIDE-Pool"]
+problem = "{dataset.name}"
+
+[estimator_kwargs."STRIDE-Half"]
+problem = "{dataset.name}"
+
+[estimator_kwargs."STRIDE-Random"]
+problem = "{dataset.name}"
+
+[estimator_kwargs."STRIDE-Own-N10"]
+problem = "{dataset.name}"
+
+[estimator_kwargs."STRIDE-Pool-N10"]
+problem = "{dataset.name}"
+
+[estimator_kwargs."STRIDE-Half-N10"]
+problem = "{dataset.name}"
+
+[estimator_kwargs."STRIDE-Random-N10"]
+problem = "{dataset.name}"
+
+[estimator_kwargs."STRIDE-Own-N5"]
+problem = "{dataset.name}"
+
+[estimator_kwargs."STRIDE-Pool-N5"]
+problem = "{dataset.name}"
+
+[estimator_kwargs."STRIDE-Half-N5"]
+problem = "{dataset.name}"
+
+[estimator_kwargs."STRIDE-Random-N5"]
+problem = "{dataset.name}"
+
+[slurm]
+env_name = "tsml-eval-torch"
+memory_gb = [8, 16, 32, 64]
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'export STRIDE_POOL_DIR="$HOME/Data/STRIDE-shapelet-pool"',
+    'test "$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'test -s "$STRIDE_POOL_DIR/pool.npz" && test -s "$STRIDE_POOL_DIR/random.npz"',
+]

@@ -169,6 +169,21 @@ class _Reserve(_PoolState):
         if self.credit is not None:
             self.credited[ids] = self.credit[slots]
 
+    def template(self, j, values, offsets, n_channels, dims):
+        """The normalised template of draw ``j`` and its tap order."""
+        case, length, pos, _ = map(int, self.candidates[j])
+        return _channel_template(
+            values,
+            offsets,
+            n_channels,
+            case,
+            dims,
+            pos,
+            length,
+            self.strides[j],
+            self.normalised[j],
+        )
+
     def truncate(self, drawn):
         """Keep the draws made before an early stop; later IDs were never scored."""
         self.draws = drawn
@@ -198,7 +213,7 @@ def _additional(model, y, missing, rng, values, offsets, design=BASE):
     sources = np.asarray(sources, dtype=np.int64)
     n = len(sources)
     seed = int(rng.integers(2**31))
-    bank = _Reserve(design, n, seed)
+    bank = model._make_bank(design, n, seed)
     bank.rows = model._rows
     bank.allocate(n, 0, y)
     bank.refs, bank.u = _calibration(y, n, seed, sources)
@@ -328,6 +343,10 @@ class ClassFloorTransform(PoolingTransform):
             channel_count=channel_count,
         )
 
+    def _make_bank(self, design, draws, seed):
+        """The candidates of one round of draws. Subclasses can add others."""
+        return _Reserve(design, draws, seed)
+
     def _append_representations(self, X):
         base = add_representations(X, self.diff, self.hilbert)
         if self.coupling is None or len(self.coupling_pairs_) == 0:
@@ -397,7 +416,9 @@ class ClassFloorTransform(PoolingTransform):
         else:
             X = add_representations(X, self.diff, self.hilbert)
             self._channel_block = X[0].shape[0] // (1 + self.diff + self.hilbert)
-        bank = _Reserve(self.design, self.n_shapelet_samples, self.random_state)
+        bank = self._make_bank(
+            self.design, self.n_shapelet_samples, self.random_state
+        )
         if self.stopping not in (None, "loo"):
             raise ValueError("stopping must be None or 'loo'")
         bank.rows = self._rows
@@ -487,16 +508,8 @@ class ClassFloorTransform(PoolingTransform):
                 if similar(case, key_dims, int(stride), bool(norm), pos):
                     rejected[0] += 1
                     continue
-                template, order = _channel_template(
-                    values,
-                    offsets,
-                    self.n_channels_,
-                    case,
-                    dims,
-                    pos,
-                    length,
-                    stride,
-                    norm,
+                template, order = reserve.template(
+                    j, values, offsets, self.n_channels_, dims
                 )
                 key = (key_dims, stride, norm, template.tobytes())
                 if key in seen:

@@ -129,9 +129,25 @@ shapelet_based_classifiers = [
     "rdst-preval",
     ["shapeleterclassifier", "shapeleter"],
     "shapeleter-preval",
+    "stride-own",
+    "stride-pool",
+    "stride-half",
+    "stride-random",
+    "stride-own-n10",
+    "stride-pool-n10",
+    "stride-half-n10",
+    "stride-random-n10",
+    "stride-own-n5",
+    "stride-pool-n5",
+    "stride-half-n5",
+    "stride-random-n5",
     ["randomshapeletforestclassifier", "randomshapeletforest", "rsf"],
     ["sastclassifier", "sast"],
     ["rsastclassifier", "rsast"],
+]
+# Transfer study, shapelets from other problems (_wip/shapelet_transform).
+STRIDE_POOL_ARMS = [
+    c for c in shapelet_based_classifiers if c[0:7] == "stride-" and isinstance(c, str)
 ]
 vector_classifiers = [
     ["rotationforestclassifier", "rotationforest", "rotf"],
@@ -1061,6 +1077,14 @@ def _set_classifier_shapelet_based(
         )
 
         return make_rdst_preval(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    elif c in STRIDE_POOL_ARMS:
+        from tsml_eval._wip.shapelet_transform._shapelet_pool import (
+            ARMS,
+            make_stride_pool,
+        )
+
+        name = next(a for a in ARMS if a.casefold() == c)
+        return make_stride_pool(name, random_state=random_state, **kwargs)
     elif c == "shapeleter-preval":
         # In aeon after 1.7.0, as Shapeleter.
         from tsml_eval._wip.shapelet_transform._preval_comparators import (
