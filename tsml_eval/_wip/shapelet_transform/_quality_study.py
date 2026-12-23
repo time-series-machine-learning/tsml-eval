@@ -148,6 +148,8 @@ SELECTORS = {
 }
 
 RANKS = {name.replace("Batch-", "STC-Rank-"): spec for name, spec in SELECTORS.items()}
+# Added after the ranking study closed, so it is not one of its arms.
+MI_RANK = "STC-Rank-MI"
 
 # Same supervised ranking. Only the source case and retention budget change.
 UNIFORM_CASE = "STC-BinaryF-Uniform1000"
@@ -302,6 +304,24 @@ CHECKPOINT_THREE_LEAN_BOTH = CHECKPOINT_THREE + "-Lean-S1000-K2000"
 # STRIDE 0.4 with 1 to 3 random channels per shapelet, for the Multiverse. With one
 # channel it is 0.4 itself.
 CHECKPOINT_THREE_LEAN_CHANNELS = CHECKPOINT_THREE_LEAN_BOTH + "-MCR3"
+# STRIDER 1.0 with one part changed, UCR: how candidates are ranked, or shapelets that
+# span one to three of the raw, difference and Hilbert series at the same position.
+CHECKPOINT_THREE_SELECT_ARMS = {
+    CHECKPOINT_THREE_LEAN_BOTH + "-RankF": {"design": "STC-Rank-F"},
+    CHECKPOINT_THREE_LEAN_BOTH + "-RankIG": {"design": "STC-Rank-IG"},
+    CHECKPOINT_THREE_LEAN_BOTH + "-RankMI": {"design": MI_RANK},
+    CHECKPOINT_THREE_LEAN_BOTH + "-RankRandom": {"design": "STC-Rank-Random"},
+    CHECKPOINT_THREE_LEAN_BOTH + "-Views": {
+        "shapelet_channels": 3,
+        "proba_multichannel": 1.0,
+        "channel_count": "uniform",
+        "across_views": True,
+    },
+}
+CHECKPOINT_THREE_SELECT_ARMS = {
+    name: {**_LEAN, "score_cases": 1000, "dictionary": 2000, **change}
+    for name, change in CHECKPOINT_THREE_SELECT_ARMS.items()
+}
 CHECKPOINT_THREE_RESAMPLED = (
     *CHECKPOINT_THREE_RESAMPLED_STOP,
     CHECKPOINT_THREE + "-MCR3",
@@ -310,6 +330,7 @@ CHECKPOINT_THREE_RESAMPLED = (
     CHECKPOINT_THREE_LEAN_DICTIONARY,
     CHECKPOINT_THREE_LEAN_BOTH,
     CHECKPOINT_THREE_LEAN_CHANNELS,
+    *CHECKPOINT_THREE_SELECT_ARMS,
 )
 DRAWS_RULES = {"cbrt": 1 / 3, "sqrt": 1 / 2}
 
@@ -347,6 +368,7 @@ CHECKPOINT_THREE_ARMS = {
     **CHECKPOINT_THREE_LEAN_ARMS,
     CHECKPOINT_THREE_LEAN_DICTIONARY: {**_LEAN, "dictionary": 2000},
     CHECKPOINT_THREE_LEAN_BOTH: {**_LEAN, "score_cases": 1000, "dictionary": 2000},
+    **CHECKPOINT_THREE_SELECT_ARMS,
     CHECKPOINT_THREE_LEAN_CHANNELS: {
         **CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS[CHECKPOINT_THREE + "-MCR3"],
         **_LEAN,

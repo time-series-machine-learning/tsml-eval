@@ -16,6 +16,7 @@ from ._quality_study import (
     CALIB_DESIGNS,
     CALIB_RULES,
     CREDIT_RANK,
+    MI_RANK,
     POOL_DESIGNS,
     RANKS,
     SAMPLING_ARMS,
@@ -35,6 +36,7 @@ _RANKING_DESIGNS = {
     **RANKS,
     **dict.fromkeys(SAMPLING_ARMS, RANKS["STC-Rank-BinaryF"]),
     CREDIT_RANK: ("best_class_f", False),
+    MI_RANK: ("mutual_information", False),
 }
 _DESIGNS.update({name: ("dot", "ppv", "best_score") for name in _RANKING_DESIGNS})
 
@@ -1193,6 +1195,11 @@ class _PoolState:
     ):
         indices = self.ids[slots]
         measure = QUALITY_MEASURES.get(self.measure, -1)
+        # On the fast kernel random order still scores by Binary F, only to refuse
+        # candidates that separate nothing, as every other measure does.
+        shuffle = self.fast and self.measure == "random"
+        if shuffle:
+            measure = QUALITY_MEASURES["binary_f"]
         lengths = candidates[slots, 1]
         if (
             self.fast
@@ -1237,8 +1244,12 @@ class _PoolState:
                 rows,
                 getattr(self, "variable", None),
             )
+            if shuffle:
+                scores[slots] = np.where(scores[slots] > 0, self.priorities[indices], 0)
             self._digest(slots, flags)
             return
+        if shuffle:
+            measure = -1
         if self.rows is not None:
             raise ValueError("Only the fast kernel scores a sample of the cases")
         _score(

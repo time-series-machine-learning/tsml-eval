@@ -303,7 +303,10 @@ class ClassFloorTransform(PoolingTransform):
         max_shapelets=None,
         lean=False,
         score_cases=None,
+        across_views=False,
     ):
+        if across_views and coupling is not None:
+            raise ValueError("across_views does not support coupling")
         if coupling not in (None, "correlation", "covariance"):
             raise ValueError("coupling must be None, 'correlation', or 'covariance'")
         self.hilbert = hilbert
@@ -316,6 +319,7 @@ class ClassFloorTransform(PoolingTransform):
         self.min_total = min_total
         self.lean = lean
         self.score_cases = score_cases
+        self.across_views = across_views
         self.random_fill = random_fill
         super().__init__(
             design,
@@ -396,7 +400,13 @@ class ClassFloorTransform(PoolingTransform):
             X = self._append_representations(X)
         else:
             X = add_representations(X, self.diff, self.hilbert)
-            self._channel_block = X[0].shape[0] // (1 + self.diff + self.hilbert)
+            views = 1 + self.diff + self.hilbert
+            self._channel_block = X[0].shape[0] // views
+            if self.across_views:
+                # One series: a shapelet's channels are its representations.
+                if self._channel_block != 1:
+                    raise ValueError("across_views needs univariate series")
+                self._channel_block = views
         bank = _Reserve(self.design, self.n_shapelet_samples, self.random_state)
         if self.stopping not in (None, "loo"):
             raise ValueError("stopping must be None or 'loo'")

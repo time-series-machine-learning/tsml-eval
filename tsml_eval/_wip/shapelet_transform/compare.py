@@ -182,6 +182,7 @@ def evaluate(
                 "coupling_max_pairs",
                 "lean",
                 "score_cases",
+                "across_views",
             )
             if k in config
         }
@@ -211,6 +212,8 @@ def evaluate(
         options.update(base_estimator="DecisionTreeClassifier", **CHECKPOINT_TWO_TREE)
     random_fill = name == RANDOM_FILL
     design = CREDIT_RANK if name == CREDIT_FLOOR else "STC-Rank-BinaryF"
+    if three:
+        design = config.get("design", design)
     if floor_arm:
         name = "STC-Rank-BinaryF"
     elif name == EXTRA_TREES:

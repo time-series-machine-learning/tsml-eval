@@ -217,6 +217,8 @@ def paired_module(experiment):
         "stc-strider-kernels-ucr-r0",
         "stc-strider-kernels-mv66-r0",
     )
+    # STRIDER 1.0 with other ranking measures or shapelets across representations.
+    c3_select = experiment.name == "stc-strider-select-ucr-r0"
     c3_diff_r = (
         c3_v4
         or c3_v4_channels
@@ -228,6 +230,7 @@ def paired_module(experiment):
         c3_eeg
         or c3_v4_eeg
         or c3_kernels
+        or c3_select
         or c3_diff
         or c3_mc
         or c3_next
@@ -268,6 +271,7 @@ def paired_module(experiment):
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
                 CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS,
                 CHECKPOINT_THREE_RESAMPLED_STOP,
+                CHECKPOINT_THREE_SELECT_ARMS,
                 CHECKPOINT_THREE_STOP_ARMS,
                 CHECKPOINT_TWO,
                 CLASS_FLOOR,
@@ -297,6 +301,7 @@ def paired_module(experiment):
                 CHECKPOINT_THREE_MULTICHANNEL_ARMS,
                 CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS,
                 CHECKPOINT_THREE_RESAMPLED_STOP,
+                CHECKPOINT_THREE_SELECT_ARMS,
                 CHECKPOINT_THREE_STOP_ARMS,
                 CHECKPOINT_TWO,
                 CLASS_FLOOR,
@@ -315,6 +320,8 @@ def paired_module(experiment):
             expected = {CHECKPOINT_TWO}
         elif c3 or c3_eeg or c3_trees:
             expected = {CHECKPOINT_THREE}
+        elif c3_select:
+            expected = {CHECKPOINT_THREE_LEAN_BOTH, *CHECKPOINT_THREE_SELECT_ARMS}
         elif c3_v4 or c3_kernels:
             expected = {CHECKPOINT_THREE_LEAN_BOTH}
         elif c3_v4_eeg:
@@ -404,6 +411,7 @@ def paired_module(experiment):
                 or c3_lean
                 or c3_v4_eeg
                 or c3_kernels
+                or c3_select
                 else ()
             )
             or getattr(experiment, "train_files", False)
@@ -414,6 +422,7 @@ def paired_module(experiment):
                 or c3_eeg
                 or c3_v4_eeg
                 or c3_kernels
+                or c3_select
                 or c3_diff
                 or c3_mc
                 or c3_next

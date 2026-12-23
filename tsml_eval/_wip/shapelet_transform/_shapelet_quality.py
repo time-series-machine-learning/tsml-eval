@@ -9,6 +9,9 @@ _BINARY_F = 2
 _AUC = 3
 _GROUP_F = 4
 _BEST_CLASS_F = 5
+_MUTUAL_INFORMATION = 6
+# Most equal-frequency bins in the mutual information measure.
+MAX_BINS = 10
 
 QUALITY_MEASURES = {
     "information_gain": _INFORMATION_GAIN,
@@ -17,6 +20,7 @@ QUALITY_MEASURES = {
     "auc": _AUC,
     "group_f": _GROUP_F,
     "best_class_f": _BEST_CLASS_F,
+    "mutual_information": _MUTUAL_INFORMATION,
 }
 
 # Class masks are int64 bit sets. Wider problems keep the score but record -1.
@@ -40,7 +44,44 @@ def _shapelet_quality(values, y, source_class, counts, klog, measure, exclude=-1
         return _best_class_f(values, y, len(counts))[0]
     if measure == _F_STATISTIC or measure == _BINARY_F:
         return _f_statistic(values, y, source_class, len(counts), measure == _BINARY_F)
+    if measure == _MUTUAL_INFORMATION:
+        return _mutual_information(values, y, source_class, positives, klog)
     return _binary_quality(values, y, source_class, positives, klog, measure == _AUC)
+
+
+@njit(cache=True)
+def _mutual_information(values, y, source_class, positives, klog):
+    """Mutual information of source class versus rest with a binned feature.
+
+    Up to min(MAX_BINS, floor(sqrt(n))) bins of about equal frequency, never
+    splitting equal values. Information gain is the case of two bins at the best
+    threshold; more bins also see a class in the middle of the range.
+    """
+    n = len(y)
+    negatives = n - positives
+    if positives == 0 or negatives == 0:
+        return 0.0
+    bins = max(2, min(MAX_BINS, int(np.sqrt(n))))
+    order = np.argsort(values)
+    within = 0.0
+    informative = False
+    target = 1
+    first = pos = 0
+    for i in range(n):
+        pos += y[order[i]] == source_class
+        stop = i + 1
+        if stop < n:
+            if values[order[stop]] == values[order[i]] or stop * bins < target * n:
+                continue
+        size = stop - first
+        # Integer check, so roundoff cannot make a useless feature survive.
+        informative = informative or pos * n != positives * size
+        within += klog[size] - klog[pos] - klog[size - pos]
+        target = stop * bins // n + 1
+        first, pos = stop, 0
+    if not informative:
+        return 0.0
+    return (klog[n] - klog[positives] - klog[negatives] - within) / n
 
 
 @njit(cache=True)
