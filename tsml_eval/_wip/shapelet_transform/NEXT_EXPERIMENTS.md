@@ -1058,6 +1058,11 @@ against resample 0 of the stored runs. Set before any results: keep the fix unle
 either collection, accuracy or balanced accuracy falls by more than 0.1 on average or any
 measure is significantly worse. Problems without nearly flat windows should be identical.
 
+**Result (scored on goblin): keep the fix.** Resample 0, new against stored. UCR 142: 86.49 /
+84.40 / 0.411 in both, 112 of 142 prediction files identical, balanced accuracy -0.0006.
+Multiverse 66: 77.88 / 74.71 / 0.549 in both, 51 of 66 identical, -0.0006. Largest change on any
+problem 0.11 (ElectricDeviceDetection). No measure is worse. Fit time and memory unchanged.
+
 ## Stopping with STRIDER 1.0 (23 Dec): abandoned (Tony)
 
 STOP (Study C) was made to work with scoring on a sample and tried on the desktop. No
@@ -1099,6 +1104,32 @@ always HC2-noTDE-500-pc (Arsenal, DrCIF-500, STC, prior correction 0.5): Tony ha
 for EEG. HC2.1 there is the same with STRIDER 1.0 in place of STC, built from the train files
 of this run. Tables also include MR-Hydra, Majority, time and memory. One split only, so read it with the
 Multiverse result, not alone.
+
+**Result (90 problems, split 0).** HC2.1 built with the script that reproduces HC2-noTDE-500-pc (10
+of 10 files checked). Files: `D:/Results/STC/HC2-EEG-core90-r0`.
+
+| | accuracy | balanced | log loss | AUROC | fit | memory |
+|---|---|---|---|---|---|---|
+| HC2, no TDE | 54.95 | 52.55 | 0.897 | 66.04 | 1,626 h | not recorded |
+| HC2.1, 1 to 3 channels | 54.22 | 52.16 | 0.916 | 65.92 | 1,181 h | not recorded |
+| HC2.1 | 54.18 | 52.14 | 0.918 | 65.74 | 1,179 h | not recorded |
+| Arsenal | 54.69 | 51.30 | 4.173 | 64.43 | not recorded | not recorded |
+| STRIDER 1.0, 1 to 3 channels | 52.55 | 50.61 | 0.965 | 63.64 | 6.7 h | 52 GB |
+| STC | 53.63 | 50.09 | 0.934 | 63.74 | not recorded | not recorded |
+| STRIDER 1.0 | 51.88 | 49.97 | 0.969 | 63.43 | 4.5 h | 52 GB |
+| STRIDE 0.1 | 51.60 | 49.81 | 0.974 | 63.61 | 37.5 h | 34 GB |
+| MR-Hydra | 52.14 | 49.69 | 16.529 | 58.21 | 18.3 h | 130 GB |
+| RDST | 52.34 | 49.13 | 16.463 | 57.69 | 495 h | 78 GB |
+| Majority | | 40.60 | 0.972 | 50.00 | | |
+
+1. 1 to 3 channels against one: +0.64 balanced (50/37, p=0.16), log loss -0.005 (p=0.30). Same
+   direction as the Multiverse, not significant.
+2. Neither beats STRIDE 0.1 (1 to 3: +0.79, 41/48, p=0.53). The gain is speed.
+3. 1 to 3 channels against HC2: -1.95 balanced (29/59, p<0.001). Against STC: +0.52 (p=0.74), but
+   log loss is worse (+0.031, p=0.004). Log loss is barely below Majority.
+4. HC2.1 does not improve HC2 on EEG: -0.39 balanced (p=0.69) and worse log loss (+0.019, p<0.001).
+
+Times come from different machines and thread counts.
 
 ## HC2.1 on the Multiverse beyond resample 0 (23 Dec): not run
 
@@ -1221,3 +1252,32 @@ absorb small lags. It lost to matching all channels at one position. He names la
 problem (chapter 7). Untested: a limited shift, where each partner channel may match up to a
 quarter of the shapelet's span either side of the anchor. No shift gives the present
 1 to 3 channels, and an unlimited one gives MSTI. Wait for the channel count.
+
+### Shapelet pool results (23 Dec, scored on goblin)
+
+UCR 142, 12 arms, resamples 0 to 4: 8,520 fits, no split mismatches. `Own` equals the stored
+STRIDER 1.0 on 710 of 710. Accuracy / balanced accuracy / log loss, UCR 142:
+
+| | all training cases | 10 per class | 5 per class |
+|---|---|---|---|
+| Half | 87.49 / 85.45 / 0.394 | 80.33 / 79.97 / 0.561 | 75.97 / 75.80 / 0.691 |
+| Own | 87.38 / 85.37 / 0.396 | 80.01 / 79.63 / 0.566 | 75.47 / 75.36 / 0.702 |
+| Pool | 87.28 / 85.32 / 0.406 | 80.21 / 79.88 / 0.573 | 75.68 / 75.56 / 0.705 |
+| Random | 87.15 / 85.18 / 0.406 | 80.04 / 79.68 / 0.574 | 75.75 / 75.54 / 0.704 |
+
+Balanced accuracy by the rule:
+
+| | all cases | 10 per class | 5 per class |
+|---|---|---|---|
+| Pool - Random | +0.14 (86/47, p=0.008) | +0.20 (76/58, p=0.06) | +0.02 (71/63, p=0.62) |
+| Half - Own | +0.08 (75/55, p=0.07) | +0.34 (91/43, p<0.001) | +0.44 (88/47, p<0.001) |
+| Random - Own | -0.19 (59/76, p=0.17) | +0.05 (p=0.68) | +0.18 (p=0.53) |
+
+- Transfer is significant only with all the cases, and tiny. It is not there at 5 cases per class,
+  where it should help most.
+- Half helps small training sets, but this design cannot say that the borrowed shapes are the
+  reason: random walks do as well as the pool there, so any extra variety may do it. A
+  half own, half random walk arm is missing.
+- Shapes from random walks nearly match the problem's own on UCR 112 (-0.04, p=0.94). They are worse
+  on the extra 30 (-0.78, p=0.003), and log loss is worse overall (+0.011, p<0.001).
+- No change to STRIDER 1.0.
