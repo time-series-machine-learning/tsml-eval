@@ -36,6 +36,10 @@ deep_learning_classifiers = [
     ["cslclassifier", "csl"],
     ["softshapeclassifier", "softshape"],
     ["milletclassifier", "millet"],
+    # pretrained shape foundation models (tsml_eval._wip, external weights)
+    ["unishapeclassifier", "unishape"],
+    ["vqshapeclassifier", "vqshape"],
+    "vqshape-hist",
 ]
 neuro_classifiers = [
     ["eegnetclassifier", "eegnet"],
@@ -401,6 +405,20 @@ def _set_classifier_deep_learning(
         from tsml_eval._wip.deep_shapelets import MILLETClassifier
 
         return MILLETClassifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    elif c == "unishapeclassifier" or c == "unishape":
+        from tsml_eval._wip.shape_foundation import UniShapeClassifier
+
+        return UniShapeClassifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    elif c == "vqshapeclassifier" or c == "vqshape":
+        from tsml_eval._wip.shape_foundation import VQShapeClassifier
+
+        return VQShapeClassifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    elif c == "vqshape-hist":
+        from tsml_eval._wip.shape_foundation import VQShapeClassifier
+
+        return VQShapeClassifier(
+            features="histogram", random_state=random_state, n_jobs=n_jobs, **kwargs
+        )
     else:
         raise ValueError(f"UNKNOWN CLASSIFIER: {c} in get_classifier_by_name")
 

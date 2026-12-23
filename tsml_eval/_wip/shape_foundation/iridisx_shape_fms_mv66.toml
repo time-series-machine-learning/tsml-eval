@@ -1,0 +1,38 @@
+# VQShape on the Multiverse core 66, resample 0: 132 tasks, test files only. UniShape is univariate.
+# Needs the authors' code and weights in $HOME/Data/shape-fm (README.md, "Files").
+[experiment]
+name = "shape-fms-mv66-r0"
+cluster = "iridisx"
+resources = "gpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-shape-fms"
+branch = "ajb/stc-shape-fms"
+pin_commit = true
+data_dir = "{home}/Data/Multiverse"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/multiverse_core66.txt"
+results_dir = "{home}/Results/ShapeFoundation/Multiverse66-r0"
+# Resample 0 only: other resamples put pretraining cases in the test set.
+resamples = 1
+priority = "estimator"
+smallest_datasets_first = true
+email = ""
+
+[estimators]
+DeepLearning = ["VQShape", "VQShape-Hist"]
+
+[estimator_kwargs.VQShape]
+device = "cuda"
+
+[estimator_kwargs.VQShape-Hist]
+device = "cuda"
+
+[slurm]
+env_name = "tsml-eval-torch"
+gpu_check = "torch"
+setup = [
+    'export PYTHONNOUSERSITE=1 SHAPE_FM_DIR="$HOME/Data/shape-fm"',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'test "$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    '(cd "$SHAPE_FM_DIR" && sha256sum --quiet -c SHA256SUMS.txt)',
+    'python -c "import torch, einops"',
+]
