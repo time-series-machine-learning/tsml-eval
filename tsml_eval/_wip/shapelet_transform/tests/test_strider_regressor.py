@@ -6,9 +6,17 @@ import numpy as np
 import pytest
 from scipy.stats import spearmanr
 from sklearn.dummy import DummyRegressor
+from sklearn.linear_model import RidgeCV
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
 
-from tsml_eval._wip.shapelet_transform import _class_floor, regression
+from tsml_eval._wip.shapelet_transform import (
+    _class_floor,
+    _ridge_regressor,
+    regression,
+)
+from tsml_eval._wip.shapelet_transform._ridge_regressor import BlockRidge
 from tsml_eval._wip.shapelet_transform._rotation_forest_regressor import (
     SimpleRotationForestRegressor,
 )
@@ -207,6 +215,25 @@ def test_tree_matches_scikit_learn(n):
     expected = theirs.fit(scaled, y).predict(scaled)
     assert len(np.unique(expected)) > n // 10
     np.testing.assert_allclose(ours.fit(X, y).predict(X), expected)
+
+
+@pytest.mark.parametrize("n, p", [(90, 20), (90, 90), (40, 150)])
+@pytest.mark.parametrize("noise", [0.01, 3])
+def test_ridge_matches_scikit_learn(monkeypatch, n, p, noise):
+    """The same penalty, leave-one-out error and predictions, from blocks of 16."""
+    monkeypatch.setattr(_ridge_regressor, "BLOCK", 16)
+    rng = np.random.default_rng(7)
+    X = (rng.normal(size=(n, p)) * rng.uniform(1, 50, p) + 9).astype(np.float32)
+    X[:, 3] = 0.1
+    test = (X[::2] + rng.normal(size=(len(X[::2]), p))).astype(np.float32)
+    test[:, 3] = 0.1
+    y = 50 + X[:, 0] - X[:, 1] / 9 + noise * rng.normal(size=n)
+    theirs = RidgeCV(alphas=np.logspace(-3, 3, 10))
+    pipe = make_pipeline(StandardScaler(), theirs).fit(X.astype(float), y)
+    ours = BlockRidge().fit(X, y)
+    np.testing.assert_allclose(ours.alpha_, theirs.alpha_)
+    np.testing.assert_allclose(ours.loo_error_, -theirs.best_score_, rtol=1e-5)
+    np.testing.assert_allclose(ours.predict(test), pipe.predict(test.astype(float)))
 
 
 def test_forest_fits_training_cases_and_float32():

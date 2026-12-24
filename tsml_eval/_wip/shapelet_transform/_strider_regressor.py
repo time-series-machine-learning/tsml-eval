@@ -4,12 +4,10 @@ __all__ = ["ARMS", "STRIDERRegressor"]
 
 import numpy as np
 from sklearn.base import BaseEstimator, RegressorMixin
-from sklearn.linear_model import RidgeCV
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
 from sklearn.utils.validation import check_is_fitted
 
 from ._class_floor import ClassFloorTransform
+from ._ridge_regressor import BlockRidge
 from ._rotation_forest_regressor import SimpleRotationForestRegressor
 from ._shapelet_quality import TARGET_MEASURES
 
@@ -132,9 +130,7 @@ class STRIDERRegressor(RegressorMixin, BaseEstimator):
         # Nothing varied with the target: predict its mean.
         if not features.shape[1]:
             return self
-        self.ridge_ = make_pipeline(
-            StandardScaler(), RidgeCV(alphas=np.logspace(-3, 3, 10))
-        ).fit(features.astype(np.float64), y)
+        self.ridge_ = BlockRidge().fit(features, y)
         self.forest_ = SimpleRotationForestRegressor(
             self.trees, random_state=self.random_state
         ).fit(features, y)
@@ -146,5 +142,4 @@ class STRIDERRegressor(RegressorMixin, BaseEstimator):
         if self.forest_ is None:
             return np.full(len(X), self.mean_)
         features = self.transform_.transform(X)
-        ridge = self.ridge_.predict(features.astype(np.float64))
-        return (self.forest_.predict(features) + ridge) / 2
+        return (self.forest_.predict(features) + self.ridge_.predict(features)) / 2

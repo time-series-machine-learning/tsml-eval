@@ -1,7 +1,7 @@
 # STRIDER for regression
 
 `STRIDERRegressor` (`_strider_regressor.py`), 24 Dec 2026. Tested on synthetic data, and run once on
-one small TSER problem to check the runner. Nothing has been run on a cluster yet.
+a few small TSER problems to check the runners. The first cluster study is below.
 
 ## What changes from the classifier
 
@@ -17,7 +17,7 @@ continuous target:
 | Scoring sample | up to 1,000 cases, balanced by class | 1,000 random cases |
 | PPV threshold | from another case of the class | from any other case |
 | Forest | 200 rotation trees, Gini, sqrt features | the same rotations, squared error, sqrt features |
-| Ridge | prevalidated, penalty by leave-one-out log loss | penalty by leave-one-out squared error |
+| Ridge | prevalidated, penalty by leave-one-out log loss | penalty by leave-one-out squared error, fitted in blocks |
 
 Squared correlation is not a new measure: with a 0/1 target it ranks exactly as Binary F does
 (there is a test for this).
@@ -41,7 +41,7 @@ best, so otherwise any shapelet from an outlying case would score well.
 
 All four are in `get_regressor_by_name`, so the ordinary regression experiments can run them.
 
-## Planned first study (not submitted)
+## First study: `strider-tser-rank-r0` (Hali, `hali_strider_tser_rank.toml`)
 
 TSER, the 58 matched problems, original split, four arms: 232 fits, beside RDST,
 MultiROCKET-Hydra, rotation forest and a predict-the-mean row. Report RMSE, MAE, R squared, fit

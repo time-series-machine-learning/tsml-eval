@@ -1,0 +1,44 @@
+# How should STRIDER rank shapelets for a continuous target? (REGRESSION.md, which has the
+# rule set before any result.) TSER, the matched 58 problems, original split, test files
+# only: 4 arms, 232 tasks. Approved by Tony, 24 Dec 2026, on Hali after
+# stride-shapelet-pool-half-random-ucr-r0-4.
+#
+# Standard runner, no adapter:
+#   python <runner>/tsml_slurm.py check hali_strider_tser_rank.toml
+
+[experiment]
+name = "strider-tser-rank-r0"
+cluster = "hali"
+resources = "cpu"
+task = "regression"
+repo_dir = "{home}/Code/tsml-eval-stride-regression"
+branch = "ajb/stride-regression"
+pin_commit = true
+data_dir = "{home}/Data/TSER"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/tser58.txt"
+results_dir = "{home}/Results/STC/STRIDER-TSER-Rank-r0"
+resamples = 1
+priority = "resample"
+smallest_datasets_first = true
+n_jobs = 1
+email = ""
+
+[estimators]
+ShapeletBased = [
+    "STRIDER",
+    "STRIDER-RankRandom",
+    "STRIDER-RankSpearman",
+    "STRIDER-RankSplit",
+]
+
+[slurm]
+extra_sbatch = ["--time-min=04:00:00"]
+env_name = "tsml-eval"
+max_active = 20
+max_user_tasks = 1970
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'test "$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+]
