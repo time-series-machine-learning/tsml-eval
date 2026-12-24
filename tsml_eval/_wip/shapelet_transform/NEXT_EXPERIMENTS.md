@@ -1323,3 +1323,31 @@ On split 0 the borrowed half is not significantly better than the random walk ha
 **1 to 8 channels, final.** Sound 43, 30 resamples, 1 to 8 minus 1 to 3: accuracy -0.11 (p=0.076),
 balanced accuracy -0.19 (9/23, p=0.038), log loss +0.003 (p=0.073). Checked on goblin from all 1,290
 pairs, no split mismatches.
+
+## Mixed lengths (24 Dec, Tony's priority)
+
+STRIDER uses 11 points for every shapelet. In the first system, varied lengths beat that by 1.14
+balanced accuracy on UCR 129 (66/52, p=0.036; median 0) and 3.16 on 44 Multiverse problems (p=0.058;
+about 2 without SpokenArabicDigits, +55). Never tested in STRIDER.
+
+Two arms, branch `ajb/stc-strider-lengths` (`dc7d3678`). Only the length changes, and the dilations
+and positions it allows: each draw keeps its case, channels, normalisation and random numbers.
+
+- **LenSet:** 5, 11, 23 or 47 points with equal chance (those that fit the shortest training case).
+- **LenLog:** from 3 points to the shortest training case, close to uniform in log length.
+
+| Collection | Problems | Run | Control |
+|---|---|---|---|
+| UCR, one channel | 142 | Hali, `StriderLengths-UCR-r0` | STRIDER in `StriderSelect-UCR-r0` |
+| Multiverse, 1 to 3 channels | 66 | Iridis 6, `StriderLengths-Multiverse66-r0` | `C3LeanS1000K2000MCR3-Multiverse66-r0-29`, split 0 |
+
+The Multiverse control ran before the kernel fix for nearly flat windows.
+
+**Rule, set before any results.** Each collection on its own. An arm passes if balanced accuracy is
+better than the control (Wilcoxon p<0.05) and log loss is not significantly worse. An arm that
+passes goes to resamples 1 to 29 (UCR 142, or the sound 43), and single lengths of 23 and 47 run
+on split 0, to tell mixing from longer shapelets. If neither passes, 11 points stay. Two arms on two
+collections is four tests, so a p just under 0.05 is weak. Report time as well.
+
+**Class floor ablation** (Tony): only where the floor adds shapelets, 36 of the UCR 142 and 13 of the
+Multiverse 66. Not built.
