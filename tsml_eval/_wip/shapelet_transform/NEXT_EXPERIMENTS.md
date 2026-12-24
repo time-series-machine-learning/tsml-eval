@@ -1313,3 +1313,13 @@ the stored STRIDER 1.0 on 142 of 142. UCR 142, split 0, against Binary F:
   takes redundancy between shapelets into account. The room is small: ranking is worth 0.7 points.
 - Mutual information gains 0.41 with three or more classes (p=0.051) and loses 0.40 with two
   (p=0.10). Seen after the fact, one split: not evidence for a rule.
+
+## Transfer learning dropped, and all dropped ideas in one place (24 Dec, Tony)
+
+`DROPPED.md` lists everything tried and dropped, with results. The half random walk run
+(`stride-shapelet-pool-half-random-ucr-r0-4`) is paused on Hali at 440 of 2,130; keep its STOP file.
+On split 0 the borrowed half is not significantly better than the random walk half at any size.
+
+**1 to 8 channels, final.** Sound 43, 30 resamples, 1 to 8 minus 1 to 3: accuracy -0.11 (p=0.076),
+balanced accuracy -0.19 (9/23, p=0.038), log loss +0.003 (p=0.073). Checked on goblin from all 1,290
+pairs, no split mismatches.

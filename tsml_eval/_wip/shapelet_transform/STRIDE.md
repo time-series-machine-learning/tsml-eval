@@ -25,7 +25,8 @@ and commits keep their names.
 Results (accuracy / balanced accuracy / log loss): UCR 142, 30 resamples, 87.55 / 85.60 /
 0.392; Multiverse core 66, original split, 78.90 / 75.63 / 0.527; the 43 Multiverse problems
 without subject overlap, 30 resamples, 78.39 / 74.86 / 0.564; EEG core 90, original split,
-52.55 / 50.61 / 0.965. Comparisons, time and memory are in NEXT_EXPERIMENTS.md.
+52.55 / 50.61 / 0.965. Comparisons, time and memory are in NEXT_EXPERIMENTS.md. What was tried
+and dropped is in DROPPED.md.
 
 ## STRIDE 0.1 (checkpoint C3-STRIDE-0.1)
 
