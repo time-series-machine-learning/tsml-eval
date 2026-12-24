@@ -30,6 +30,7 @@ from tsml_eval._wip.shapelet_transform._shapelet_quality import (
 )
 from tsml_eval._wip.shapelet_transform._strider_regressor import ARMS, STRIDERRegressor
 from tsml_eval.evaluation.storage import load_regressor_results
+from tsml_eval.experiments import run_regression_experiment
 from tsml_eval.experiments._get_regressor import get_regressor_by_name
 
 
@@ -193,7 +194,7 @@ def test_constant_target_and_series():
     np.testing.assert_allclose(model.fit(np.ones_like(X), y).predict(test), y.mean())
     with pytest.raises(ValueError, match="quality"):
         STRIDERRegressor("binary_f").fit(X, y)
-    with pytest.raises(ValueError, match="finite target"):
+    with pytest.raises(ValueError, match="NaN"):
         model.fit(X, np.where(y == y[0], np.nan, y))
 
 
@@ -253,6 +254,33 @@ def test_registered(arm):
     model = get_regressor_by_name(arm, random_state=3)
     assert isinstance(model, STRIDERRegressor)
     assert (model.quality, model.random_state) == (ARMS[arm], 3)
+
+
+def test_experiment_code_keeps_the_channels(tmp_path):
+    """The standard runner must not join the channels into one series."""
+    X, y = _data(channels=4)
+    model = STRIDERRegressor(draws=100, trees=2)
+    run_regression_experiment(X, y, X[:5], y[:5], model, str(tmp_path))
+    assert model.metadata_["n_channels"] == 4
+    assert model.transform_.n_channels_ == 12
+    assert {len(c) for c in model.transform_.shapelet_channels_} == {1, 2, 3}
+
+
+@pytest.mark.parametrize("length, points", [(14, 7), (20, 10), (22, 11), (90, 11)])
+def test_short_series_use_fewer_points(length, points):
+    """As in the classifier, half the length below 22."""
+    X, y = _data()
+    X = np.concatenate([X, X, X], axis=2)[:, :, :length]
+    model = STRIDERRegressor(draws=100, trees=2).fit(X, y)
+    assert {s[1] for s in model.transform_.shapelets} == {points}
+
+
+def test_unequal_length():
+    """Series of different lengths, as a list."""
+    X, y = _data()
+    X = [x[:, : 25 + i % 10] for i, x in enumerate(X)]
+    prediction = STRIDERRegressor(draws=100, trees=2).fit(X, y).predict(X[:7])
+    assert prediction.shape == (7,) and np.isfinite(prediction).all()
 
 
 @pytest.mark.parametrize("difference", [False, True])
