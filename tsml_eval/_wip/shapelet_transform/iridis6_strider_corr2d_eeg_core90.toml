@@ -1,0 +1,54 @@
+# STRIDER with 3 x 3 patches of each case's channel correlation image, in three channel
+# orders (COVARIANCE.md, "2D shapelets in the correlation image", which has the rule set
+# before any result). Neuroverse EEG core 90, split 0, vote output, test and train files:
+# 270 tasks, 540 CSVs. Approved by Tony, 24 Dec 2026.
+#
+# STRIDER itself is not rerun: C3LeanS1000K2000MCR3-EEG-core90-r0 has it from the same
+# environment, and dictionary_sha256 must match it on every problem.
+#
+# Before the first check (orc, Iridis 6):
+#   git -C ~/Code/tsml-eval fetch origin ajb/stc-strider-cov2d
+#   git -C ~/Code/tsml-eval worktree add -b ajb/stc-strider-cov2d ~/Code/tsml-eval-stc-cov2d origin/ajb/stc-strider-cov2d
+#   export TSML_SLURM_DIR=<runner checkout>/_tsml_research_resources/slurm
+#   cd ~/Code/tsml-eval-stc-cov2d/tsml_eval/_wip/shapelet_transform
+#   python hali.py check iridis6_strider_corr2d_eeg_core90.toml
+# hali.py is the STC adapter (not Hali-specific).
+[experiment]
+name = "stc-strider-corr2d-eeg-core90-r0"
+cluster = "iridis6"
+resources = "cpu"
+task = "stc-comparison"
+repo_dir = "{home}/Code/tsml-eval-stc-cov2d"
+branch = "ajb/stc-strider-cov2d"
+pin_commit = true
+data_dir = "{home}/Data/EEG"
+datasets = "{home}/Code/tsml-eval/_tsml_research_resources/dataset_lists/eeg_core90.txt"
+extra_args = ["--c3-only"]
+results_dir = "{home}/Results/STC/StriderCorr2D-EEG-core90-r0"
+resamples = [0]
+priority = "resample"
+n_jobs = 1
+train_files = true
+smallest_datasets_first = true
+email = ""
+
+[estimators]
+ShapeletBased = [
+    "STC-C3-Lean-S1000-K2000-MCR3-Corr2D",
+    "STC-C3-Lean-S1000-K2000-MCR3-Corr2DClustered",
+    "STC-C3-Lean-S1000-K2000-MCR3-Corr2DRandom",
+]
+
+[slurm]
+# The Study C environment (scikit-learn 1.9.1), as for STRIDE 0.1 on this collection.
+env_name = "tsml-eval-torch"
+memory_gb = [16, 32, 64, 128, 256, 620]
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'export STC_AEON_COMMIT=$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)',
+    'test "$STC_AEON_COMMIT" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+    'export STC_EVAL_COMMIT=$(git -C "$HOME/Code/tsml-eval-stc-cov2d" rev-parse HEAD)',
+    'python -c "import aeon, pathlib; assert pathlib.Path(aeon.__file__).resolve().parent == pathlib.Path.home().resolve() / \"Code/aeon-head/aeon\""',
+]

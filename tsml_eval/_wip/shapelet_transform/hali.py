@@ -219,6 +219,8 @@ def paired_module(experiment):
     )
     # STRIDER 1.0 with other ranking measures or shapelets across representations.
     c3_select = experiment.name == "stc-strider-select-ucr-r0"
+    # STRIDER with patches of the channel correlation image, EEG core 90, split 0.
+    c3_image = experiment.name == "stc-strider-corr2d-eeg-core90-r0"
     c3_diff_r = (
         c3_v4
         or c3_v4_channels
@@ -231,6 +233,7 @@ def paired_module(experiment):
         or c3_v4_eeg
         or c3_kernels
         or c3_select
+        or c3_image
         or c3_diff
         or c3_mc
         or c3_next
@@ -263,6 +266,7 @@ def paired_module(experiment):
                 CHECKPOINT_THREE_DIFF_ARMS,
                 CHECKPOINT_THREE_DIFF_HILBERT,
                 CHECKPOINT_THREE_DRAW_ARMS,
+                CHECKPOINT_THREE_IMAGE_ARMS,
                 CHECKPOINT_THREE_LEAN_ARMS,
                 CHECKPOINT_THREE_LEAN_BOTH,
                 CHECKPOINT_THREE_LEAN_CHANNELS,
@@ -293,6 +297,7 @@ def paired_module(experiment):
                 CHECKPOINT_THREE_DIFF_ARMS,
                 CHECKPOINT_THREE_DIFF_HILBERT,
                 CHECKPOINT_THREE_DRAW_ARMS,
+                CHECKPOINT_THREE_IMAGE_ARMS,
                 CHECKPOINT_THREE_LEAN_ARMS,
                 CHECKPOINT_THREE_LEAN_BOTH,
                 CHECKPOINT_THREE_LEAN_CHANNELS,
@@ -322,6 +327,8 @@ def paired_module(experiment):
             expected = {CHECKPOINT_THREE}
         elif c3_select:
             expected = {CHECKPOINT_THREE_LEAN_BOTH, *CHECKPOINT_THREE_SELECT_ARMS}
+        elif c3_image:
+            expected = set(CHECKPOINT_THREE_IMAGE_ARMS)
         elif c3_v4 or c3_kernels:
             expected = {CHECKPOINT_THREE_LEAN_BOTH}
         elif c3_v4_eeg:
@@ -412,6 +419,7 @@ def paired_module(experiment):
                 or c3_v4_eeg
                 or c3_kernels
                 or c3_select
+                or c3_image
                 else ()
             )
             or getattr(experiment, "train_files", False)
@@ -423,6 +431,7 @@ def paired_module(experiment):
                 or c3_v4_eeg
                 or c3_kernels
                 or c3_select
+                or c3_image
                 or c3_diff
                 or c3_mc
                 or c3_next

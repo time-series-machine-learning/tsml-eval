@@ -177,7 +177,7 @@ and channel subsets: a localised version of the Riemannian approach.
 
 ## 2D shapelets in the correlation image (Tony, 24 Dec 2026)
 
-Built (`_image_shapelets.py`), not yet run on a cluster. Tony's idea: make each case's d x d
+Built (`_image_shapelets.py`); first run `stc-strider-corr2d-eeg-core90-r0` (Iridis 6, orc). Tony's idea: make each case's d x d
 matrix, treat it as an image, look for a shapelet as a 2D convolution, and take MAX and PPV
 of the activation map.
 
@@ -209,7 +209,7 @@ order scores 1.00 with 16 and 40 channels, random order 0.84 and 0.61.
 **Cost,** one core: scoring 1,000 cases takes about 10 s for 32 channels, 30 s for 64 and 140 s
 for 128. It grows with d squared, so PEMS-SF (963) and DuckDuckGeese (1,345) will be slow.
 
-**Planned:** EEG core 90, split 0, against STRIDER's stored results. Rule, set before any result:
+**First study:** EEG core 90, split 0, 270 fits, against STRIDER's stored results. Rule, set before any result:
 
 - Supplied or clustered order goes on to the Multiverse 66 if it beats STRIDER on balanced
   accuracy with p < 0.05 (Wilcoxon over problems) and log loss is no worse. If neither does,
