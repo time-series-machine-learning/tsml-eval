@@ -16,8 +16,8 @@ and commits keep their names.
 - Raw series, first differences and Hilbert envelope; 10,000 random draws of 11-point
   dilated shapelets, 80% z-normalised.
 - Candidates scored by Binary F on at most 1,000 training cases, shared between classes.
-- At most min(10 n, 2,000) shapelets, with a floor of 100 per class. The larger maximum is
-  the only change from 0.3. MAX and PPV features.
+- At most min(10 n, 2,000) shapelets, with a floor of 100 per class. The larger maximum and
+  the 1 to 3 channels are the only changes from 0.3. MAX and PPV features.
 - Each shapelet spans 1 to 3 channels, the number drawn uniformly, all from the same
   representation.
 - Head: the mean of SimpleRotationForest (200 trees) and the prevalidated ridge.
