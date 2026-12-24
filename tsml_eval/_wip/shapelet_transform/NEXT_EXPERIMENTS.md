@@ -1281,3 +1281,35 @@ Balanced accuracy by the rule:
 - Shapes from random walks nearly match the problem's own on UCR 112 (-0.04, p=0.94). They are worse
   on the extra 30 (-0.78, p=0.003), and log loss is worse overall (+0.011, p<0.001).
 - No change to STRIDER 1.0.
+
+## 1 to 8 channels: fails the rule (24 Dec)
+
+Checked on goblin from the files, no split mismatches. 1 to 8 minus 1 to 3 channels:
+
+| Problems and splits | Accuracy | Balanced accuracy | Log loss | Fit time |
+|---|---|---|---|---|
+| 66, original split | -0.39 (p=0.50) | -0.66, 20/23 (p=0.25) | +0.005 (p=0.29) | 1.01x |
+| 43, resamples 0-20 | -0.04 (p=0.34) | -0.02, 13/19 (p=0.22) | +0.002 (p=0.10) | 1.13x |
+
+The rule needs a gain on both sets. The original splits are complete and lower, so resamples 21 to
+29 cannot change the outcome. **1 to 3 channels stays.**
+
+## Quality measures and shapelets across representations: nothing passes (24 Dec)
+
+`stc-strider-select-ucr-r0`, 852 of 852, no failures, no split mismatches. The control equals
+the stored STRIDER 1.0 on 142 of 142. UCR 142, split 0, against Binary F:
+
+| | Acc / bal / log loss | Balanced accuracy | Log loss |
+|---|---|---|---|
+| Binary F (control) | 86.49 / 84.40 / 0.411 | | |
+| Mutual information | 86.58 / 84.53 / 0.408 | +0.13, 60/56 (p=0.45) | -0.003 (p=0.039) |
+| Information gain | 86.51 / 84.41 / 0.411 | +0.01, 56/57 (p=0.98) | -0.000 (p=0.004) |
+| Across representations | 86.47 / 84.38 / 0.412 | -0.02, 62/61 (p=0.83) | +0.001 (p=0.73) |
+| Multiclass F | 86.44 / 84.31 / 0.408 | -0.09, 37/43 (p=0.43) | -0.003 (p=0.15) |
+| Random order | 86.01 / 83.72 / 0.437 | -0.68, 51/77 (p=0.004) | +0.026 (p<0.001) |
+
+- No arm goes to resamples 1 to 29. Binary F stays.
+- Random order is clearly worse, so by the rule selection matters, and the next test is one that
+  takes redundancy between shapelets into account. The room is small: ranking is worth 0.7 points.
+- Mutual information gains 0.41 with three or more classes (p=0.051) and loses 0.40 with two
+  (p=0.10). Seen after the fact, one split: not evidence for a rule.
