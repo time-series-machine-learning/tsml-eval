@@ -3,6 +3,7 @@
 import hashlib
 
 import numpy as np
+from aeon.utils.validation import check_n_jobs
 from scipy.signal import hilbert as _analytic
 
 from ._batch_shapelet_transform import (
@@ -14,6 +15,7 @@ from ._batch_shapelet_transform import (
 )
 from ._coupling import compute_coupling_series, sample_coupling_spec
 from ._stopping import LooStopper
+from ._threads import run
 from .occurrence import dictionary_digest
 from .pooling import (
     PoolingTransform,
@@ -32,6 +34,8 @@ LENGTH_RULES = ("set", "log")
 CACHE_CASES = 1000
 # Cases transformed at a time by the lean transform.
 BLOCK_CASES = 256
+# Series values transformed at a time on a device, 1 GB in float64.
+DEVICE_VALUES = 2**27
 # Candidates the lean transform scores together. They share the window standard
 # deviations of their channel and dilation, so more is faster, but the kernel
 # holds two float64 features per candidate and case: at most this many of each.
@@ -223,6 +227,8 @@ def _additional(model, y, missing, rng, values, offsets, design=BASE):
     bank.rows = model._rows
     bank.lengths = model._length_table
     bank.features = model.features
+    bank.kernel = model._torch_kernel()
+    bank.n_jobs = model._n_jobs
     bank.allocate(n, 0, y)
     bank.refs, bank.u = _calibration(y, n, seed, sources)
     draws = rng.random((n, 4))
@@ -311,6 +317,10 @@ class ClassFloorTransform(PoolingTransform):
     to the shortest training case, in place of ``points`` (length_table).
     For ablations, ``features`` ranks by and returns only "max" or "ppv", and
     ``use_dilation`` and ``proba_normalisation`` change STRIDER's True and 0.8.
+    ``device`` pools the responses with PyTorch there, for example "cuda". None
+    uses the CPU kernel. The model is the same up to rounding.
+    ``n_jobs`` threads share the candidates while scoring and the cases while
+    computing features. The model does not depend on it.
     """
 
     _fast_kernel = True
@@ -341,6 +351,8 @@ class ClassFloorTransform(PoolingTransform):
         features="both",
         use_dilation=True,
         proba_normalisation=0.8,
+        device=None,
+        n_jobs=1,
     ):
         if features not in ("both", "max", "ppv"):
             raise ValueError("features must be 'both', 'max' or 'ppv'")
@@ -367,6 +379,7 @@ class ClassFloorTransform(PoolingTransform):
         self.across_views = across_views
         self.lengths = lengths
         self.features = features
+        self.device = device
         self.random_fill = random_fill
         super().__init__(
             design,
@@ -381,6 +394,7 @@ class ClassFloorTransform(PoolingTransform):
         # PoolingTransform fixes these two for its own studies.
         self.use_dilation = use_dilation
         self.proba_normalisation = proba_normalisation
+        self.n_jobs = n_jobs
 
     def _selected(self, X):
         """Keep the MAX or the PPV half of the columns if only one is wanted."""
@@ -399,12 +413,40 @@ class ClassFloorTransform(PoolingTransform):
         out = [np.concatenate((b, c), axis=0) for b, c in zip(base, couple)]
         return np.stack(out) if isinstance(X, np.ndarray) else out
 
+    def _torch_kernel(self):
+        """One kernel per fit, so the scoring cases are sent to the device once."""
+        if self.device is None:
+            return None
+        if getattr(self, "_kernel", None) is None:
+            from ._torch_kernel import TorchKernel
+
+            self._kernel = TorchKernel(self.device)
+        return self._kernel
+
+    def __getstate__(self):
+        state = super().__getstate__()
+        return {k: v for k, v in state.items() if k != "_kernel"}
+
     def _lean_features(self, X):
         """Float32 MAX and PPV columns, from the raw series a block at a time."""
         out = np.empty((len(X), 2 * len(self.shapelets)), dtype=np.float32)
-        for start in range(0, len(X), BLOCK_CASES):
-            block = slice(start, start + BLOCK_CASES)
-            out[block] = super()._transform(self._represent(X[block]))
+        size = BLOCK_CASES
+        if self.device is not None:
+            longest = max(x.shape[1] for x in X)
+            size = max(size, DEVICE_VALUES // (self.n_channels_ * longest))
+        starts = range(0, len(X), size)
+        # Threads take whole blocks, or share each block when there are few.
+        outer = self._n_jobs if len(starts) >= self._n_jobs else 1
+        if self.device is not None:
+            outer = 1
+        inner = self._n_jobs if outer == 1 else 1
+        transform = super()._transform
+
+        def part(start):
+            block = slice(start, start + size)
+            out[block] = transform(self._represent(X[block]), n_jobs=inner)
+
+        run(part, starts, outer)
         return out
 
     def _represent(self, X):
@@ -436,6 +478,7 @@ class ClassFloorTransform(PoolingTransform):
                 raise ValueError("score_cases must allow two cases per class")
         raw_X = X
         self._rows = None
+        self._kernel = None
         if self.score_cases is not None and len(y) > self.score_cases:
             codes = np.unique(y, return_inverse=True)[1]
             self._rows = _score_rows(codes, self.score_cases, self.random_state)
@@ -480,6 +523,8 @@ class ClassFloorTransform(PoolingTransform):
             self._length_table = length_table(self.lengths, shortest)
         bank.lengths = self._length_table
         bank.features = self.features
+        bank.kernel = self._torch_kernel()
+        bank.n_jobs = check_n_jobs(self.n_jobs)
         if self.lean and self.stopping is None:
             self.batch_size = _lean_batch(
                 len(y) if self._rows is None else len(self._rows)
@@ -777,6 +822,8 @@ class ClassFloorTransform(PoolingTransform):
                 features_cached=cached,
                 batch_size=self.batch_size,
             )
+        if self._kernel is not None:
+            self._kernel.release()
         if cache_distance_vectors and not cached:
             del values, X
             return self._lean_features(raw_X)
@@ -797,6 +844,8 @@ class ClassFloorTransform(PoolingTransform):
                 False,
                 self.cutoffs_[start:],
                 group_lengths=self.lengths is not None,
+                **({} if self._kernel is None else {"kernel": self._kernel}),
+                **({} if self._n_jobs == 1 else {"n_jobs": self._n_jobs}),
             )
             return self._join(
                 (
