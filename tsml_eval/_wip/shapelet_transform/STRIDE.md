@@ -1,24 +1,31 @@
-# STRIDER 1.0 (STRIDE 0.1 to 0.3 below)
+# STRIDER (STRIDE 0.1 to 0.3 below)
 
 **STRIDER**: **S**hapelet **T**ransform with **R**andom **I**nformative **D**ilated
-shapelets, **E**nsembling **R**idge and rotation forest. Name and version agreed by Tony on
-23 Dec 2026. STRIDER 1.0 is what was called STRIDE 0.4 until then: the same model, with no
-rerun. Versions 0.1 to 0.3 keep the name STRIDE.
+shapelets, **E**nsembling **R**idge and rotation forest.
 
-`STC-C3-Lean-S1000-K2000` in code. Code, configs and results folders keep their `STC-C3-...`
-and `STRIDE0.4` names, and so do branches and commits.
+**Name (Tony, 24 Dec 2026):** just STRIDER, no number, and it uses 1 to 3 channels per
+shapelet. It gets a version number only if it changes again. Versions 0.1 to 0.3 keep the name
+STRIDE.
+
+`STC-C3-Lean-S1000-K2000-MCR3` in code. With one channel it is the same model as
+`STC-C3-Lean-S1000-K2000`, so the univariate results under that name are STRIDER's. Notes
+before 24 Dec say "STRIDER 1.0" (STRIDE 0.4 before that) for that one-channel version: on the
+Multiverse and EEG, call it "STRIDER, one channel". Code, configs, results folders, branches
+and commits keep their names.
 
 - Raw series, first differences and Hilbert envelope; 10,000 random draws of 11-point
   dilated shapelets, 80% z-normalised.
 - Candidates scored by Binary F on at most 1,000 training cases, shared between classes.
 - At most min(10 n, 2,000) shapelets, with a floor of 100 per class. The larger maximum is
   the only change from 0.3. MAX and PPV features.
+- Each shapelet spans 1 to 3 channels, the number drawn uniformly, all from the same
+  representation.
 - Head: the mean of SimpleRotationForest (200 trees) and the prevalidated ridge.
 
-Results over 30 resamples (accuracy / balanced accuracy / log loss): UCR 142 87.55 / 85.60 /
-0.391; Multiverse core 66 82.97 / 80.18 / 0.456. Comparisons, time and memory are in
-NEXT_EXPERIMENTS.md. Under test for the Multiverse: 1 to 3 channels per shapelet
-(`STC-C3-Lean-S1000-K2000-MCR3`), which is STRIDER 1.0 itself on one channel.
+Results (accuracy / balanced accuracy / log loss): UCR 142, 30 resamples, 87.55 / 85.60 /
+0.392; Multiverse core 66, original split, 78.90 / 75.63 / 0.527; the 43 Multiverse problems
+without subject overlap, 30 resamples, 78.39 / 74.86 / 0.564; EEG core 90, original split,
+52.55 / 50.61 / 0.965. Comparisons, time and memory are in NEXT_EXPERIMENTS.md.
 
 ## STRIDE 0.1 (checkpoint C3-STRIDE-0.1)
 
