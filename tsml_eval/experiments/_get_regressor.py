@@ -72,6 +72,11 @@ other_regressors = [
 ]
 shapelet_based_regressors = [
     ["rdstregressor", "rdst"],
+    # STRIDER and the arms that change how it ranks shapelets (tsml_eval._wip)
+    ["striderregressor", "strider"],
+    "strider-rankspearman",
+    "strider-ranksplit",
+    "strider-rankrandom",
 ]
 vector_regressors = [
     ["rotationforestregressor", "rotf", "rotationforest"],
@@ -567,6 +572,16 @@ def _set_regressor_shapelet_based(
         from aeon.regression.shapelet_based import RDSTRegressor
 
         return RDSTRegressor(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    elif r.startswith("strider"):
+        from tsml_eval._wip.shapelet_transform._strider_regressor import (
+            ARMS,
+            STRIDERRegressor,
+        )
+
+        arms = {name.casefold(): quality for name, quality in ARMS.items()}
+        arms["striderregressor"] = arms["strider"]
+        seed = 0 if random_state is None else random_state
+        return STRIDERRegressor(quality=arms[r], random_state=seed, **kwargs)
 
 
 def _set_regressor_vector(r, random_state, n_jobs, fit_contract, checkpoint, kwargs):
