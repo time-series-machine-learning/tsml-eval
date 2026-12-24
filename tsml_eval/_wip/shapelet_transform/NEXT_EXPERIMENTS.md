@@ -1350,4 +1350,43 @@ on split 0, to tell mixing from longer shapelets. If neither passes, 11 points s
 collections is four tests, so a p just under 0.05 is weak. Report time as well.
 
 **Class floor ablation** (Tony): only where the floor adds shapelets, 36 of the UCR 142 and 13 of the
-Multiverse 66. Not built.
+Multiverse 66. Built with the other ablations, below.
+
+## Ablation (24 Dec, for the paper)
+
+Written before any results. Branch `ajb/stc-strider-ablation`, Iridis 6, original split
+(resample 0). Each arm is STRIDER with one part removed or replaced; the random draws are
+otherwise the same. UCR uses one channel, the Multiverse 1 to 3.
+
+| Part | Arm | Change |
+|---|---|---|
+| Hilbert envelope | NoHilbert | raw and first differences only |
+| First differences | NoDiff | raw and Hilbert only |
+| Both added series | RawOnly | raw series only |
+| Dilation | NoDilation | every shapelet has a gap of 1 |
+| Mixed normalisation | AllNorm, NoNorm | all, or none, z-normalised, in place of 80% |
+| Two features | MaxOnly, PPVOnly | ranks by and keeps one feature per shapelet |
+| Two classifiers | RidgeOnly, ForestOnly | one of the two |
+| Class floor of 100 | NoFloor | no floor, only on the 36 UCR and 13 Multiverse problems it changes |
+| Binary F ranking | RankRandom | random order (Multiverse only; UCR is in StriderSelect-UCR-r0) |
+
+The number of draws stays at 10,000 with fewer series, so each remaining series gets more
+draws: the arms ask whether a series is better than more of the others. MaxOnly and PPVOnly
+halve the number of features.
+
+Already covered elsewhere: one against 1 to 3 and 1 to 8 channels, 1,000 against 2,000
+shapelets, 200 against 500 trees, scoring on 500, 1,000 or all cases, other ranking measures,
+and shapelet lengths (above).
+
+**Controls.** UCR: `StriderKernels-UCR-r0`, the same kernels and environment on Iridis 6. The
+Multiverse runs STRIDER again, because its stored files used the old pooling kernels.
+
+**Reading it.** UCR and Multiverse separately, balanced accuracy and log loss, paired
+Wilcoxon tests with Holm's correction over the arms of a collection, with fit time and
+memory. A part is supported if removing it makes balanced accuracy or log loss significantly
+worse. If not, report that it was not shown to help; that alone does not remove it. These are
+the problems STRIDER was designed on, so an arm that beats STRIDER is a lead to test on
+resamples, not a new version. If mixed lengths are adopted, rerun the ablation on the new
+version.
+
+**Size.** 1,420 + 792 + 36 + 13 = 2,261 fits, about 45 core hours.
