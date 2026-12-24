@@ -1054,10 +1054,40 @@ def _features(
     corrected,
     cutoffs,
     energy_raw=False,
+    group_lengths=False,
 ):
-    """MAX and PPV columns, from the fast kernel where it applies."""
+    """MAX and PPV columns, from the fast kernel where it applies.
+
+    The fast kernel takes one length at a time. ``group_lengths`` runs it once for
+    each length, where otherwise mixed lengths go to the reference kernel.
+    """
     counts = np.diff(set_bounds)
-    one_length = len(counts) > 0 and len(np.unique(np.diff(bounds) // counts)) == 1
+    lengths = np.unique(np.diff(bounds) // counts)
+    one_length = len(lengths) == 1
+    if group_lengths and len(lengths) > 1 and not corrected and not energy_raw:
+        width = len(counts)
+        out = np.empty((len(offsets) - 1, 2 * width))
+        sizes = np.diff(bounds)
+        for length in lengths:
+            pick = np.flatnonzero(sizes // counts == length)
+            part = _features(
+                values,
+                offsets,
+                channels,
+                np.concatenate(([0], np.cumsum(counts[pick]))),
+                np.concatenate(
+                    [set_channels[set_bounds[j] : set_bounds[j + 1]] for j in pick]
+                ),
+                np.concatenate([templates[bounds[j] : bounds[j + 1]] for j in pick]),
+                np.concatenate(([0], np.cumsum(sizes[pick]))),
+                strides[pick],
+                flags[pick],
+                corrected,
+                cutoffs[pick],
+            )
+            out[:, pick] = part[:, : len(pick)]
+            out[:, width + pick] = part[:, len(pick) :]
+        return out
     fast = one_length and not corrected and not energy_raw
     if fast and np.any(counts > 1):
         return _fast_set_predict(
@@ -1131,6 +1161,8 @@ class _PoolState:
     fast = False
     # Training cases that score the candidates; None for all of them.
     rows = None
+    # Table of shapelet lengths that the length draw indexes; None for one length.
+    lengths = None
 
     def __init__(self, name, draws, seed):
         self.sampling_study = name in SAMPLING_ARMS
@@ -1206,7 +1238,7 @@ class _PoolState:
             and not self.corrected
             and self.rule == "single"
             and measure not in (-1, _BEST_CLASS_F)
-            and np.all(lengths == lengths[0])
+            and (self.lengths is not None or np.all(lengths == lengths[0]))
         ):
             rows = self.rows
             if rows is None:
@@ -1219,31 +1251,34 @@ class _PoolState:
                 )
             # A set width of one keeps the single-channel kernel.
             multi = channel_sets.shape[1] > 1
-            (_fast_set_score if multi else _fast_score)(
-                values,
-                offsets,
-                channels,
-                candidates,
-                *((channel_sets, set_sizes) if multi else ()),
-                slots,
-                y,
-                counts,
-                klog,
-                scores,
-                cache,
-                strides,
-                flags,
-                self.refs[indices],
-                self.u[indices],
-                self.ranking in ("best_ig", "best_score"),
-                self.cutoffs,
-                self.ppv,
-                self.wins,
-                measure,
-                self.exclude,
-                rows,
-                getattr(self, "variable", None),
-            )
+            # The kernels take one length at a time.
+            for length in np.unique(lengths):
+                group = lengths == length
+                (_fast_set_score if multi else _fast_score)(
+                    values,
+                    offsets,
+                    channels,
+                    candidates,
+                    *((channel_sets, set_sizes) if multi else ()),
+                    slots[group],
+                    y,
+                    counts,
+                    klog,
+                    scores,
+                    cache,
+                    strides,
+                    flags,
+                    self.refs[indices[group]],
+                    self.u[indices[group]],
+                    self.ranking in ("best_ig", "best_score"),
+                    self.cutoffs,
+                    self.ppv,
+                    self.wins,
+                    measure,
+                    self.exclude,
+                    rows,
+                    getattr(self, "variable", None),
+                )
             if shuffle:
                 scores[slots] = np.where(scores[slots] > 0, self.priorities[indices], 0)
             self._digest(slots, flags)
@@ -1394,6 +1429,9 @@ class PoolingTransform(BatchShapeletTransform):
                 self, X, super()._transform(X), self.cutoffs_, ppv=feature == "ppv"
             )
         values, offsets = self._pack_collection(X)
+        # Set by the class floor transform when it draws several lengths.
+        lengths = getattr(self, "lengths", None) is not None
+        grouped = {"group_lengths": True} if self._fast_kernel and lengths else {}
         predict = _features if self._fast_kernel else _predict
         return predict(
             values,
@@ -1408,4 +1446,5 @@ class PoolingTransform(BatchShapeletTransform):
             response == "corrected",
             self.cutoffs_,
             CALIB_RULES.get(self.design) == "energy",
+            **grouped,
         )

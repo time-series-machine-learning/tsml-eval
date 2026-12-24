@@ -659,8 +659,13 @@ def _draw_candidates(
     candidates,
     ids,
     sources=None,
+    lengths=None,
 ):
-    """Assign the logical batch its source coordinates before scheduling work."""
+    """Assign the logical batch its source coordinates before scheduling work.
+
+    ``lengths`` is an optional table that the length draw indexes, in place of the
+    uniform range from ``min_length`` to ``max_length``.
+    """
     for i, slot in enumerate(ids):
         case = (
             (first + i) % (len(offsets) - 1) if sources is None else sources[first + i]
@@ -668,7 +673,10 @@ def _draw_candidates(
         channel = int(draws[i, 0] * n_channels)
         size = (offsets[case + 1] - offsets[case]) // n_channels
         upper = min(size, max_length)
-        length = min_length + int(draws[i, 1] * (upper - min_length + 1))
+        if lengths is None:
+            length = min_length + int(draws[i, 1] * (upper - min_length + 1))
+        else:
+            length = lengths[int(draws[i, 1] * len(lengths))]
         position = int(draws[i, 2] * (size - length + 1))
         candidates[slot, 0] = case
         candidates[slot, 1] = length
@@ -854,6 +862,7 @@ def _evaluate_batch(
         candidates,
         ids,
         None if pool is None else pool.sources,
+        None if pool is None else pool.lengths,
     )
     if use_dilation:
         _dilate(offsets, n_channels, shortest, draws, candidates, ids, strides)

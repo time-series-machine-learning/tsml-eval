@@ -24,6 +24,9 @@ from .pooling import (
 )
 
 BASE = "STC-Rank-BinaryF"
+# Shapelet lengths to draw from, in place of one length for all.
+LENGTH_SET = (5, 11, 23, 47)
+LENGTH_RULES = ("set", "log")
 # The lean transform recomputes the training features of the kept shapelets
 # above this many cases, instead of holding every candidate slot's.
 CACHE_CASES = 1000
@@ -39,6 +42,24 @@ BATCH_FEATURES = 500_000
 def _lean_batch(cases):
     """Candidates per batch, a multiple of 100, for this many scoring cases."""
     return max(100, min(MAX_BATCH, BATCH_FEATURES // cases // 100 * 100))
+
+
+def length_table(rule, shortest):
+    """Lengths that a uniform draw indexes, none above the shortest training case.
+
+    "set" holds each member of LENGTH_SET that fits once, or the shortest case's
+    length if none fits. "log" holds the lengths from 3 (or the shortest case) up to
+    the shortest case, repeated so that the draw is close to uniform in log length.
+    """
+    if rule == "set":
+        table = [k for k in LENGTH_SET if k <= shortest] or [shortest]
+    elif rule == "log":
+        low = min(3, shortest)
+        u = (np.arange(4096) + 0.5) / 4096
+        table = np.minimum(low * ((shortest + 1) / low) ** u, shortest)
+    else:
+        raise ValueError(f"lengths must be None or one of {LENGTH_RULES}")
+    return np.asarray(table).astype(np.int64)
 
 
 def add_hilbert(X):
@@ -200,6 +221,7 @@ def _additional(model, y, missing, rng, values, offsets, design=BASE):
     seed = int(rng.integers(2**31))
     bank = _Reserve(design, n, seed)
     bank.rows = model._rows
+    bank.lengths = model._length_table
     bank.allocate(n, 0, y)
     bank.refs, bank.u = _calibration(y, n, seed, sources)
     draws = rng.random((n, 4))
@@ -216,6 +238,7 @@ def _additional(model, y, missing, rng, values, offsets, design=BASE):
         bank.candidates,
         slots,
         sources,
+        bank.lengths,
     )
     _dilate(
         offsets,
@@ -278,6 +301,8 @@ class ClassFloorTransform(PoolingTransform):
     ``score_cases`` scores the candidates on at most that many training cases,
     shared evenly between classes. Candidates are still drawn from every case
     and the kept shapelets transform every case. It needs ``lean``.
+    ``lengths`` draws each shapelet's length, "set" from LENGTH_SET and "log" from 3
+    to the shortest training case, in place of ``points`` (length_table).
     """
 
     _fast_kernel = True
@@ -304,7 +329,12 @@ class ClassFloorTransform(PoolingTransform):
         lean=False,
         score_cases=None,
         across_views=False,
+        lengths=None,
     ):
+        if lengths is not None and lengths not in LENGTH_RULES:
+            raise ValueError(f"lengths must be None or one of {LENGTH_RULES}")
+        if lengths is not None and alpha is not None:
+            raise ValueError("alpha similarity needs one length")
         if across_views and coupling is not None:
             raise ValueError("across_views does not support coupling")
         if coupling not in (None, "correlation", "covariance"):
@@ -320,6 +350,7 @@ class ClassFloorTransform(PoolingTransform):
         self.lean = lean
         self.score_cases = score_cases
         self.across_views = across_views
+        self.lengths = lengths
         self.random_fill = random_fill
         super().__init__(
             design,
@@ -411,6 +442,11 @@ class ClassFloorTransform(PoolingTransform):
         if self.stopping not in (None, "loo"):
             raise ValueError("stopping must be None or 'loo'")
         bank.rows = self._rows
+        self._length_table = None
+        if self.lengths is not None:
+            shortest = min(case.shape[1] for case in X)
+            self._length_table = length_table(self.lengths, shortest)
+        bank.lengths = self._length_table
         if self.lean and self.stopping is None:
             self.batch_size = _lean_batch(
                 len(y) if self._rows is None else len(self._rows)
@@ -681,6 +717,18 @@ class ClassFloorTransform(PoolingTransform):
                     labels[sizes > 1], minlength=self.n_classes_
                 ).tolist(),
             )
+        if self.lengths is not None:
+            drawn = np.unique(bank.candidates[:, 1], return_counts=True)
+            kept = np.unique([s[1] for s in self.shapelets], return_counts=True)
+            spans = [
+                (s[1] - 1) * int(d) + 1 for s, d in zip(self.shapelets, self.dilations_)
+            ]
+            meta.update(
+                lengths=self.lengths,
+                candidates_per_length=dict(zip(*(v.tolist() for v in drawn))),
+                retained_per_length=dict(zip(*(v.tolist() for v in kept))),
+                median_span_retained=float(np.median(spans)),
+            )
         if bank.credit is not None:
             meta.update(
                 credit_stats(
@@ -715,6 +763,7 @@ class ClassFloorTransform(PoolingTransform):
                 self.normalise_[start:],
                 False,
                 self.cutoffs_[start:],
+                group_lengths=self.lengths is not None,
             )
             return self._join(
                 (

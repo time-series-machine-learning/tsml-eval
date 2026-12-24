@@ -206,6 +206,7 @@ def test_stopping_arms_resample_with_vote_only(tmp_path, monkeypatch, rank):
         "iridis6_c3_diff_hilbert_ucr",
         "iridis6_strider_kernels_ucr",
         "hali_strider_select_ucr",
+        "hali_strider_lengths_ucr",
         "iridis6_strider_kernels_mv66",
     ],
 )

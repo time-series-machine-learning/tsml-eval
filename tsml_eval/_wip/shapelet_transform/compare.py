@@ -183,6 +183,7 @@ def evaluate(
                 "lean",
                 "score_cases",
                 "across_views",
+                "lengths",
             )
             if k in config
         }
