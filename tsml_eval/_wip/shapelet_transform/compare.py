@@ -168,6 +168,7 @@ def evaluate(
     three = name in CHECKPOINT_THREE_ARMS
     channel_options = {}
     use_tangent_space = False
+    image_order = None
     if three:
         config = CHECKPOINT_THREE_ARMS[name]
         use_hilbert, use_diff, alpha = config["hilbert"], config["diff"], config["alpha"]
@@ -187,6 +188,7 @@ def evaluate(
             if k in config
         }
         use_tangent_space = bool(config.get("tangent_space", False))
+        image_order = config.get("image_order")
         # The draw arms change only the number of candidates. Study C's
         # rules scale them with the input channel count, before Hilbert.
         draws = config.get("draws", draws)
@@ -366,6 +368,17 @@ def evaluate(
             ts_fit_transform_s=ts_fit_transform,
             ts_metric=ts_model.metric_used_,
         )
+    if image_order is not None:
+        from tsml_eval._wip.shapelet_transform._image_shapelets import ImageShapelets
+
+        image_start = perf_counter()
+        images = ImageShapelets(image_order, random_state=seed).fit(X_train, y_train)
+        train = np.hstack((train, images.transform(X_train)))
+        options.update(
+            images.stats(),
+            shapelet_width=int(shapelet_width),
+            image_fit_transform_s=perf_counter() - image_start,
+        )
     fit_transform = perf_counter() - start
     if train.ndim != 2 or not train.shape[1]:
         raise ValueError(f"{name} retained no features, cannot fit Rotation Forest")
@@ -396,6 +409,10 @@ def evaluate(
         test_ts = ts_model.transform(X_test)
         options.update(ts_transform_s=perf_counter() - ts_pstart)
         test = np.hstack((test, test_ts))
+    if image_order is not None:
+        image_start = perf_counter()
+        test = np.hstack((test, images.transform(X_test)))
+        options.update(image_transform_s=perf_counter() - image_start)
     transform_time = perf_counter() - start
     probabilities = forest.predict_proba(
         np.nan_to_num(test, copy=False, nan=-1, posinf=-1, neginf=-1)

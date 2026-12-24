@@ -322,6 +322,23 @@ CHECKPOINT_THREE_SELECT_ARMS = {
     name: {**_LEAN, "score_cases": 1000, "dictionary": 2000, **change}
     for name, change in CHECKPOINT_THREE_SELECT_ARMS.items()
 }
+# STRIDER (1 to 3 channels) with a second block of features: 3 x 3 patches convolved
+# with each case's channel correlation image. The arms differ in the channel order.
+CHECKPOINT_THREE_IMAGE_ARMS = {
+    CHECKPOINT_THREE_LEAN_CHANNELS
+    + suffix: {
+        **CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS[CHECKPOINT_THREE + "-MCR3"],
+        **_LEAN,
+        "score_cases": 1000,
+        "dictionary": 2000,
+        "image_order": order,
+    }
+    for suffix, order in (
+        ("-Corr2D", "supplied"),
+        ("-Corr2DClustered", "clustered"),
+        ("-Corr2DRandom", "random"),
+    )
+}
 CHECKPOINT_THREE_RESAMPLED = (
     *CHECKPOINT_THREE_RESAMPLED_STOP,
     CHECKPOINT_THREE + "-MCR3",
@@ -331,6 +348,7 @@ CHECKPOINT_THREE_RESAMPLED = (
     CHECKPOINT_THREE_LEAN_BOTH,
     CHECKPOINT_THREE_LEAN_CHANNELS,
     *CHECKPOINT_THREE_SELECT_ARMS,
+    *CHECKPOINT_THREE_IMAGE_ARMS,
 )
 DRAWS_RULES = {"cbrt": 1 / 3, "sqrt": 1 / 2}
 
@@ -376,6 +394,7 @@ CHECKPOINT_THREE_ARMS = {
         "dictionary": 2000,
     },
     **CHECKPOINT_THREE_COVARIANCE_ARMS,
+    **CHECKPOINT_THREE_IMAGE_ARMS,
     CHECKPOINT_THREE_MCR3_D20K: {
         **_C3_BASE,
         "shapelet_channels": 3,

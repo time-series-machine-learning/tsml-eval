@@ -174,3 +174,45 @@ and channel subsets: a localised version of the Riemannian approach.
 - Whether coupling of Hilbert envelopes (amplitude coupling, common in EEG) should be in
   the first arm.
 - Whether the screen runs on Iridis alongside the Study A follow-ups.
+
+## 2D shapelets in the correlation image (Tony, 24 Dec 2026)
+
+Built (`_image_shapelets.py`), not yet run on a cluster. Tony's idea: make each case's d x d
+matrix, treat it as an image, look for a shapelet as a 2D convolution, and take MAX and PPV
+of the activation map.
+
+- **Image.** Correlation between channels over the whole case, one image for the raw series
+  and one for its first differences. The Hilbert transform would repeat the raw image.
+  Covariance is an option (`measure`), not an arm yet.
+- **Patch.** 3 x 3 pixels cut from a training case's image, dilated across channels. Away from
+  the diagonal it says how three channels relate to three others.
+- **Activation map.** Dot product at every row and column on or above the diagonal, as the
+  image is symmetric. Half the patches are z-normalised, not 80%, because the strength of a
+  correlation matters as well as its pattern.
+- **Features.** MAX and PPV, with the PPV threshold from another case of the class. Ranked by
+  Binary F on at most 1,000 cases.
+- **Size.** A separate block beside STRIDER's features, a quarter of its size: 2,500 draws, up
+  to 500 patches, at least 25 allowed per class. STRIDER's shapelets are unchanged, so a
+  difference comes from the patches. Below 3 channels it is STRIDER.
+
+| Arm (`STC-C3-Lean-S1000-K2000-MCR3` +) | Channel order, the same for every case |
+|---|---|
+| `-Corr2D` | as supplied |
+| `-Corr2DClustered` | related channels next to each other, from training cases |
+| `-Corr2DRandom` | random: the control |
+
+**What the control means.** Random order keeps the correlations and destroys the layout. It is
+not a "no information" control: a widely spread patch has few places to go, so it recognises
+particular channels. On synthetic data where only the layout gives the class away, supplied
+order scores 1.00 with 16 and 40 channels, random order 0.84 and 0.61.
+
+**Cost,** one core: scoring 1,000 cases takes about 10 s for 32 channels, 30 s for 64 and 140 s
+for 128. It grows with d squared, so PEMS-SF (963) and DuckDuckGeese (1,345) will be slow.
+
+**Planned:** EEG core 90, split 0, against STRIDER's stored results. Rule, set before any result:
+
+- Supplied or clustered order goes on to the Multiverse 66 if it beats STRIDER on balanced
+  accuracy with p < 0.05 (Wilcoxon over problems) and log loss is no worse. If neither does,
+  drop it.
+- If it does not also beat random order, the gain is from correlation and not from the image,
+  and a simpler feature should replace the convolution.
