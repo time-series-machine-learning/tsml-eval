@@ -46,5 +46,5 @@ setup = [
     'test "$STC_AEON_COMMIT" = 276368489fb26369ff38ce7195ac449e3053bc48',
     'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
     'export STC_EVAL_COMMIT=$(git -C "$HOME/Code/tsml-eval-stc-strider-lengths" rev-parse HEAD)',
-    'python -c "import aeon, pathlib; assert pathlib.Path(aeon.__file__).resolve().parent == pathlib.Path.home() / \"Code/aeon-head/aeon\""',
+    'python -c "import aeon, pathlib; assert pathlib.Path(aeon.__file__).resolve().parent == pathlib.Path.home().resolve() / \"Code/aeon-head/aeon\""',
 ]
