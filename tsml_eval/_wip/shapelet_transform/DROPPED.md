@@ -232,6 +232,10 @@ What was kept is 1 to 3 channels per shapelet: +0.92 on the original splits of t
   with channels in the supplied order (p=0.65) and +0.31 with related channels placed together
   (p=0.73), for 1.2 times the fit time. Neither beat a random channel order. Not run on the Multiverse.
 
+### Shifts between channels
+Dropped by Tony on 24 Dec without being built. Bostrom's thesis version, which let each channel
+match at any shift, did worse than none.
+
 ## 6. The classifier
 
 The present one, a simplified rotation forest averaged with the prevalidated ridge, gained 1.19
@@ -315,8 +319,7 @@ paper needs an ablation on the final system before claiming that they do.
 
 ## Not failures: untested or still open
 
-Mixed shapelet lengths (running), the regression rankings (running), limited
-shifts between channels (not built), a selection that avoids redundant shapelets (not built),
+Mixed shapelet lengths (running), the regression rankings (running), a selection that avoids redundant shapelets (not built),
 32-bit scoring (not built) and the GPU version (built, never timed).
 
 ## Where the evidence is

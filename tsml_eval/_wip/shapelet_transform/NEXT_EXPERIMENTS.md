@@ -1245,7 +1245,7 @@ shapelets on small problems, because fewer of its choices are duplicates.
 - If it is clearly worse, selection matters, and the test worth doing next is one that takes
   redundancy between shapelets into account.
 
-## Shifts between channels (23 Dec): proposed, not built
+## Shifts between channels (23 Dec): not built, dropped by Tony 24 Dec
 
 Bostrom's thesis (6.5.2) let each channel find its own best match anywhere (MSTI), hoping to
 absorb small lags. It lost to matching all channels at one position. He names lag as an open
