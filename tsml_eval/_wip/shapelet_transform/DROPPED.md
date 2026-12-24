@@ -46,6 +46,7 @@ each section.
 | 1 to 3 channels with 20,000 draws | -0.66 v 1 to 3 (p=0.70) | The gains do not add |
 | Shapelets across representations | -0.02 UCR (p=0.83) | No gain |
 | Shapelets on coupling series | +0.23 (p=0.49) | Log loss no better |
+| 2D patches in the correlation matrix | -0.18 and +0.31 EEG (p=0.65, 0.73) | No better than a random channel order |
 | **Classifier** | | |
 | ExtraTrees | -0.69 UCR (p=0.003) | Worse on both collections |
 | Other base trees in rotation forest | -0.26 to -0.85 UCR | Worse; one was kept for speed |
@@ -226,7 +227,10 @@ What was kept is 1 to 3 channels per shapelet: +0.92 on the original splits of t
   (KINECAL-QSEO); +0.03 without it. Log loss was better (32 of 42, p=0.003). Set aside
   because it is a covariance classifier, not a shapelet.
 
-**Not dropped:** shapelets as 2D patches in the correlation matrix are running on the EEG core 90.
+- **2D patches in the correlation matrix** (24 Dec, on STRIDER, EEG core 90, split 0): 3 x 3 patches
+  matched as a 2D convolution, MAX and PPV, added to STRIDER's features. Balanced accuracy -0.18
+  with channels in the supplied order (p=0.65) and +0.31 with related channels placed together
+  (p=0.73), for 1.2 times the fit time. Neither beat a random channel order. Not run on the Multiverse.
 
 ## 6. The classifier
 
@@ -311,7 +315,7 @@ paper needs an ablation on the final system before claiming that they do.
 
 ## Not failures: untested or still open
 
-2D shapelets in the correlation matrix (running), the regression rankings (running), limited
+Mixed shapelet lengths (running), the regression rankings (running), limited
 shifts between channels (not built), a selection that avoids redundant shapelets (not built),
 32-bit scoring (not built) and the GPU version (built, never timed).
 
