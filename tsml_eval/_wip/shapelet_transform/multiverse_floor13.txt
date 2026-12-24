@@ -1,0 +1,13 @@
+ArticularyWordRecognition
+AtrialFibrillation
+AustraliaRainfall_disc
+CharacterTrajectories
+Cricket
+ERing
+Handwriting
+LSST
+PhonemeSpectra
+Skoda
+StandWalkJump
+TactileTextureRecognition
+WISDM

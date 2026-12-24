@@ -222,6 +222,13 @@ def paired_module(experiment):
     # STRIDER with several shapelet lengths in place of 11 points.
     c3_lengths_mv = experiment.name == "stc-strider-lengths-mv66-r0"
     c3_lengths = c3_lengths_mv or experiment.name == "stc-strider-lengths-ucr-r0"
+    # Ablation of STRIDER, split 0. The floor runs only where it adds shapelets.
+    c3_ablation = experiment.name in (
+        "stc-strider-ablation-ucr-r0",
+        "stc-strider-ablation-mv66-r0",
+        "stc-strider-ablation-floor-ucr-r0",
+        "stc-strider-ablation-floor-mv-r0",
+    )
     c3_diff_r = (
         c3_v4
         or c3_v4_channels
@@ -235,6 +242,7 @@ def paired_module(experiment):
         or c3_kernels
         or c3_select
         or c3_lengths
+        or c3_ablation
         or c3_diff
         or c3_mc
         or c3_next
@@ -263,6 +271,8 @@ def paired_module(experiment):
                 ALPHA_ARMS,
                 CHECKPOINT_ARMS,
                 CHECKPOINT_THREE,
+                CHECKPOINT_THREE_ABLATION_ARMS,
+                CHECKPOINT_THREE_ABLATION_CHANNEL_ARMS,
                 CHECKPOINT_THREE_DICTIONARY_ARMS,
                 CHECKPOINT_THREE_DIFF_ARMS,
                 CHECKPOINT_THREE_DIFF_HILBERT,
@@ -295,6 +305,8 @@ def paired_module(experiment):
                 ALPHA_ARMS,
                 CHECKPOINT_ARMS,
                 CHECKPOINT_THREE,
+                CHECKPOINT_THREE_ABLATION_ARMS,
+                CHECKPOINT_THREE_ABLATION_CHANNEL_ARMS,
                 CHECKPOINT_THREE_DICTIONARY_ARMS,
                 CHECKPOINT_THREE_DIFF_ARMS,
                 CHECKPOINT_THREE_DIFF_HILBERT,
@@ -330,6 +342,18 @@ def paired_module(experiment):
             expected = {CHECKPOINT_THREE}
         elif c3_select:
             expected = {CHECKPOINT_THREE_LEAN_BOTH, *CHECKPOINT_THREE_SELECT_ARMS}
+        elif c3_ablation:
+            ucr = "-ucr-" in experiment.name
+            arms = (
+                CHECKPOINT_THREE_ABLATION_ARMS
+                if ucr
+                else CHECKPOINT_THREE_ABLATION_CHANNEL_ARMS
+            )
+            floor_only = "-floor-" in experiment.name
+            expected = {a for a in arms if a.endswith("-NoFloor") == floor_only}
+            if not ucr and not floor_only:
+                # UCR reads against StriderKernels-UCR-r0.
+                expected.add(CHECKPOINT_THREE_LEAN_CHANNELS)
         elif c3_lengths:
             expected = set(
                 CHECKPOINT_THREE_LENGTH_CHANNEL_ARMS
@@ -427,6 +451,7 @@ def paired_module(experiment):
                 or c3_kernels
                 or c3_select
                 or c3_lengths
+                or c3_ablation
                 else ()
             )
             or getattr(experiment, "train_files", False)
@@ -439,6 +464,7 @@ def paired_module(experiment):
                 or c3_kernels
                 or c3_select
                 or c3_lengths
+                or c3_ablation
                 or c3_diff
                 or c3_mc
                 or c3_next

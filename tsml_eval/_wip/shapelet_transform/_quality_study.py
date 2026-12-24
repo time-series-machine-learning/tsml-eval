@@ -345,6 +345,44 @@ CHECKPOINT_THREE_LENGTH_CHANNEL_ARMS = {
     }
     for suffix, rule in LENGTH_SUFFIXES.items()
 }
+# Ablation of STRIDER: each arm removes or replaces one part. NoFloor runs only on the
+# problems where the floor adds shapelets, and random ranking on the Multiverse only
+# (UCR has it in CHECKPOINT_THREE_SELECT_ARMS).
+ABLATIONS = {
+    "-NoHilbert": {"hilbert": False},
+    "-NoDiff": {"diff": False},
+    "-RawOnly": {"hilbert": False, "diff": False},
+    "-NoDilation": {"use_dilation": False},
+    "-AllNorm": {"proba_normalisation": 1.0},
+    "-NoNorm": {"proba_normalisation": 0.0},
+    "-MaxOnly": {"features": "max"},
+    "-PPVOnly": {"features": "ppv"},
+    "-RidgeOnly": {"head": "STC-C1-Ridge-PreVal"},
+    "-ForestOnly": {"head": "STC-C1-SimpleRotF"},
+    "-NoFloor": {"min_per_class": 0},
+}
+CHECKPOINT_THREE_ABLATION_ARMS = {
+    CHECKPOINT_THREE_LEAN_BOTH + suffix: {
+        **_LEAN,
+        "score_cases": 1000,
+        "dictionary": 2000,
+        **change,
+    }
+    for suffix, change in ABLATIONS.items()
+}
+CHECKPOINT_THREE_ABLATION_CHANNEL_ARMS = {
+    CHECKPOINT_THREE_LEAN_CHANNELS + suffix: {
+        **CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS[CHECKPOINT_THREE + "-MCR3"],
+        **_LEAN,
+        "score_cases": 1000,
+        "dictionary": 2000,
+        **change,
+    }
+    for suffix, change in {
+        **ABLATIONS,
+        "-RankRandom": {"design": "STC-Rank-Random"},
+    }.items()
+}
 CHECKPOINT_THREE_RESAMPLED = (
     *CHECKPOINT_THREE_RESAMPLED_STOP,
     CHECKPOINT_THREE + "-MCR3",
@@ -356,6 +394,8 @@ CHECKPOINT_THREE_RESAMPLED = (
     *CHECKPOINT_THREE_SELECT_ARMS,
     *CHECKPOINT_THREE_LENGTH_ARMS,
     *CHECKPOINT_THREE_LENGTH_CHANNEL_ARMS,
+    *CHECKPOINT_THREE_ABLATION_ARMS,
+    *CHECKPOINT_THREE_ABLATION_CHANNEL_ARMS,
 )
 DRAWS_RULES = {"cbrt": 1 / 3, "sqrt": 1 / 2}
 
@@ -396,6 +436,8 @@ CHECKPOINT_THREE_ARMS = {
     **CHECKPOINT_THREE_SELECT_ARMS,
     **CHECKPOINT_THREE_LENGTH_ARMS,
     **CHECKPOINT_THREE_LENGTH_CHANNEL_ARMS,
+    **CHECKPOINT_THREE_ABLATION_ARMS,
+    **CHECKPOINT_THREE_ABLATION_CHANNEL_ARMS,
     CHECKPOINT_THREE_LEAN_CHANNELS: {
         **CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS[CHECKPOINT_THREE + "-MCR3"],
         **_LEAN,

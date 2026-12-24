@@ -518,7 +518,10 @@ def _rank(
     rows,
     variable,
 ):
-    """Score candidates on their MAX and PPV over the cases in ``rows``."""
+    """Score candidates on their MAX and PPV over the cases in ``rows``.
+
+    ``both`` is 0 to rank by MAX alone, 1 by the better of the two, 2 by PPV alone.
+    """
     y_rows = y[rows]
     for i, slot in enumerate(ids):
         case = candidates[slot, 0]
@@ -532,8 +535,12 @@ def _rank(
                 if rows[r] == case:
                     exclude = r
         # Scan high responses first, as _score does.
-        gain = _shapelet_quality(
-            -maxima[i], y_rows, y[case], counts, klog, measure, exclude
+        gain = (
+            _shapelet_quality(
+                -maxima[i], y_rows, y[case], counts, klog, measure, exclude
+            )
+            if both != 2
+            else 0.0
         )
         ppv_gain = (
             _shapelet_quality(-ppv[i], y_rows, y[case], counts, klog, measure, exclude)
@@ -1163,6 +1170,8 @@ class _PoolState:
     rows = None
     # Table of shapelet lengths that the length draw indexes; None for one length.
     lengths = None
+    # The features kept and ranked by: "both", or for an ablation "max" or "ppv".
+    features = "both"
 
     def __init__(self, name, draws, seed):
         self.sampling_study = name in SAMPLING_ARMS
@@ -1251,6 +1260,9 @@ class _PoolState:
                 )
             # A set width of one keeps the single-channel kernel.
             multi = channel_sets.shape[1] > 1
+            both = int(self.ranking in ("best_ig", "best_score"))
+            if self.features != "both":
+                both = {"max": 0, "ppv": 2}[self.features]
             # The kernels take one length at a time.
             for length in np.unique(lengths):
                 group = lengths == length
@@ -1270,7 +1282,7 @@ class _PoolState:
                     flags,
                     self.refs[indices[group]],
                     self.u[indices[group]],
-                    self.ranking in ("best_ig", "best_score"),
+                    both,
                     self.cutoffs,
                     self.ppv,
                     self.wins,
@@ -1285,6 +1297,8 @@ class _PoolState:
             return
         if shuffle:
             measure = -1
+        if self.features != "both":
+            raise ValueError("Only the fast kernel ranks by one feature")
         if self.rows is not None:
             raise ValueError("Only the fast kernel scores a sample of the cases")
         _score(

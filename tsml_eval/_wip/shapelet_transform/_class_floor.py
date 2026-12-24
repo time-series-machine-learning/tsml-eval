@@ -222,6 +222,7 @@ def _additional(model, y, missing, rng, values, offsets, design=BASE):
     bank = _Reserve(design, n, seed)
     bank.rows = model._rows
     bank.lengths = model._length_table
+    bank.features = model.features
     bank.allocate(n, 0, y)
     bank.refs, bank.u = _calibration(y, n, seed, sources)
     draws = rng.random((n, 4))
@@ -249,6 +250,11 @@ def _additional(model, y, missing, rng, values, offsets, design=BASE):
         slots,
         bank.strides,
     )
+    if not model.use_dilation:
+        # A stride of one leaves _draw_candidates' own start.
+        bank.strides[:] = 1
+        size = np.diff(offsets)[sources] // model.n_channels_
+        bank.candidates[:, 2] = draws[:, 2] * (size - bank.candidates[:, 1] + 1)
     # A stream keyed on the bank seed leaves rng, and so every later bank,
     # unchanged when multi-channel candidates are switched on.
     width = model._set_width
@@ -303,6 +309,8 @@ class ClassFloorTransform(PoolingTransform):
     and the kept shapelets transform every case. It needs ``lean``.
     ``lengths`` draws each shapelet's length, "set" from LENGTH_SET and "log" from 3
     to the shortest training case, in place of ``points`` (length_table).
+    For ablations, ``features`` ranks by and returns only "max" or "ppv", and
+    ``use_dilation`` and ``proba_normalisation`` change STRIDER's True and 0.8.
     """
 
     _fast_kernel = True
@@ -330,7 +338,14 @@ class ClassFloorTransform(PoolingTransform):
         score_cases=None,
         across_views=False,
         lengths=None,
+        features="both",
+        use_dilation=True,
+        proba_normalisation=0.8,
     ):
+        if features not in ("both", "max", "ppv"):
+            raise ValueError("features must be 'both', 'max' or 'ppv'")
+        if stopping is not None and features != "both":
+            raise ValueError("Stopping needs both features")
         if lengths is not None and lengths not in LENGTH_RULES:
             raise ValueError(f"lengths must be None or one of {LENGTH_RULES}")
         if lengths is not None and alpha is not None:
@@ -351,6 +366,7 @@ class ClassFloorTransform(PoolingTransform):
         self.score_cases = score_cases
         self.across_views = across_views
         self.lengths = lengths
+        self.features = features
         self.random_fill = random_fill
         super().__init__(
             design,
@@ -362,6 +378,16 @@ class ClassFloorTransform(PoolingTransform):
             proba_multichannel=proba_multichannel,
             channel_count=channel_count,
         )
+        # PoolingTransform fixes these two for its own studies.
+        self.use_dilation = use_dilation
+        self.proba_normalisation = proba_normalisation
+
+    def _selected(self, X):
+        """Keep the MAX or the PPV half of the columns if only one is wanted."""
+        if self.features == "both" or X is None:
+            return X
+        width = len(self.shapelets)
+        return X[:, :width] if self.features == "max" else X[:, width:]
 
     def _append_representations(self, X):
         base = add_representations(X, self.diff, self.hilbert)
@@ -387,6 +413,9 @@ class ClassFloorTransform(PoolingTransform):
         return add_representations(X, self.diff, self.hilbert)
 
     def _transform(self, X, y=None):
+        return self._selected(self._both_features(X, y))
+
+    def _both_features(self, X, y=None):
         if self.lean:
             return self._lean_features(X)
         if self.coupling is not None:
@@ -394,6 +423,9 @@ class ClassFloorTransform(PoolingTransform):
         return super()._transform(add_representations(X, self.diff, self.hilbert), y)
 
     def _fit_shapelets(self, X, y, cache_distance_vectors):
+        return self._selected(self._fit_both(X, y, cache_distance_vectors))
+
+    def _fit_both(self, X, y, cache_distance_vectors):
         # Candidates draw a channel uniformly, so the proposals split evenly
         # across the raw series and each added representation. A
         # multi-channel shapelet takes its channels from one representation.
@@ -447,6 +479,7 @@ class ClassFloorTransform(PoolingTransform):
             shortest = min(case.shape[1] for case in X)
             self._length_table = length_table(self.lengths, shortest)
         bank.lengths = self._length_table
+        bank.features = self.features
         if self.lean and self.stopping is None:
             self.batch_size = _lean_batch(
                 len(y) if self._rows is None else len(self._rows)
