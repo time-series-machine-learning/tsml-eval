@@ -1,9 +1,10 @@
 # STRIDER with shapelets of 5, 11, 23 or 47 points (LenSet), UCR 142, resamples 1 to 29.
 # LenSet passed the rule on UCR at split 0 (NEXT_EXPERIMENTS.md, "Mixed lengths, result").
 # The control is C3LeanS1000K2000-UCR-r0-29. 4,118 tasks, 8,236 CSVs.
+# Moved from Hali to Iridis 6 before anything ran there (Tony, 26 Dec 2026).
 [experiment]
 name = "stc-strider-lenset-ucr-r1-29"
-cluster = "hali"
+cluster = "iridis6"
 resources = "cpu"
 task = "stc-comparison"
 repo_dir = "{home}/Code/tsml-eval-stc-strider-lengths"
@@ -26,17 +27,13 @@ ShapeletBased = [
 ]
 
 [slurm]
-# One packed job of 20 cores: most fits take seconds, and the supervisor would need two days
-# to feed them through 20 array places. Same limit of 20 at once (Tony).
-mode = "farm"
-max_jobs = 1
-node_cpus = 20
-node_memory_gb = 160
-# 1,500 fits a job, one job at a time.
-waves = 75
-memory_gb = [8, 16, 32, 64, 128]
-time_limit = "2-00:00:00"
-env_name = "tsml-eval"
+# The Study C environment (scikit-learn 1.9.1), as for the control.
+env_name = "tsml-eval-torch"
+memory_gb = [8, 16, 32, 64, 128, 256, 620]
+# Two nodes at most: 78 fits at once on each, about 1,100 fits a job. Most take seconds.
+max_jobs = 2
+waves = 14
+time_limit = "12:00:00"
 setup = [
     'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
     'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
@@ -44,5 +41,5 @@ setup = [
     'test "$STC_AEON_COMMIT" = 276368489fb26369ff38ce7195ac449e3053bc48',
     'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
     'export STC_EVAL_COMMIT=$(git -C "$HOME/Code/tsml-eval-stc-strider-lengths" rev-parse HEAD)',
-    'python -c "import aeon, pathlib; assert pathlib.Path(aeon.__file__).resolve().parent == pathlib.Path.home() / \"Code/aeon-head/aeon\""',
+    'python -c "import aeon, pathlib; assert pathlib.Path(aeon.__file__).resolve().parent == pathlib.Path.home().resolve() / \"Code/aeon-head/aeon\""',
 ]
