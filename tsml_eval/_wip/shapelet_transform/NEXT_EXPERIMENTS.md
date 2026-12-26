@@ -1412,6 +1412,28 @@ Split 0, both runs complete, no failures. Labels match the controls on every pro
 - Next by the rule (needs Tony's go): LenSet on UCR resamples 1 to 29, and single lengths of 23
   and 47 on split 0.
 
+## Mixed lengths over 30 resamples (26 Dec): better log loss, level on balanced accuracy
+
+LenSet against STRIDER with 11 points, UCR resamples 0 to 29 without Crop 11 (`StriderLenSet-UCR-r1-29`
+and split 0 of `StriderLengths-UCR-r0`; 4,260 fits, labels all match). Majority balanced accuracy and
+log loss: 29.48 and 1.529 on UCR 112, 26.36 and 1.633 on the extra 30, 28.82 and 1.551 on all 142.
+
+| Problems | Arm | Acc | Bal acc | Log loss | LenSet minus STRIDER, bal acc | Log loss | Fit h | Max GB |
+|---|---|---|---|---|---|---|---|---|
+| UCR 112 | STRIDER | 88.76 | 87.08 | 0.359 | | | 0.31 | 0.61 |
+| | LenSet | 88.83 | 87.15 | 0.354 | +0.07, 54/53, p=0.39 | lower on 67, p<0.001 | 0.40 | 0.61 |
+| Extra 30 | STRIDER | 83.04 | 80.09 | 0.512 | | | 0.14 | 0.21 |
+| | LenSet | 83.20 | 80.19 | 0.504 | +0.10, 20/10, p=0.23 | lower on 25, p<0.001 | 0.22 | 0.21 |
+| UCR 142 | STRIDER | 87.55 | 85.60 | 0.391 | | | 0.45 | 0.61 |
+| | LenSet | 87.64 | 85.68 | 0.386 | +0.07, 74/63, p=0.12 | lower on 92, p<0.001 | 0.61 | 0.61 |
+| | MR-Hydra | 87.14 | 84.95 | 4.442 | +0.73, 78/57, p=0.005 | lower on 133, p<0.001 | 0.79 | 10.59 |
+| | HC2 | 87.92 | 86.01 | 0.399 | -0.33, 54/84, p=0.019 | lower on 86, p<0.001 | 57.0 | 7.64 |
+
+- The split 0 gain in balanced accuracy (p=0.047) did not hold: p=0.16 on resamples 1 to 29 alone. The
+  log loss gain did (p<0.001).
+- A fit takes 1.25 times as long at the median. Memory is the same.
+- Not adopted or dropped yet: Tony to decide.
+
 ## Ablation, result (26 Dec)
 
 2,261 fits, no failures. Balanced accuracy and log loss are changes from STRIDER; p after Holm's
@@ -1486,8 +1508,6 @@ FreshPRINCE (6.12) and DrCIF (6.38) lead, STRIDER 7.22. One split only.
 
 ## Running (26 Dec)
 
-- `stc-strider-lenset-ucr-r1-29` on Iridis 6, moved from Hali (Tony, approved): LenSet on UCR 142, resamples 1 to 29,
-  4,118 fits, `ajb/stc-strider-lengths` `6dad10eb`, against `C3LeanS1000K2000-UCR-r0-29`.
 - `strider-tser-target-r0` on Hali (Tony, approved): two arms for extreme regression targets, limiting
   the ridge to the training range and a Yeo-Johnson transform. TSER 58, original split, 116 fits,
   `ajb/stride-regression-target` `e5c83bc0`; the rule and the reasons are in `REGRESSION.md` there. The
