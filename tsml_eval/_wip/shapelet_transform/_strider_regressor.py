@@ -4,6 +4,8 @@ __all__ = ["ARMS", "STRIDERRegressor"]
 
 import numpy as np
 from aeon.regression.base import BaseRegressor
+from aeon.utils.validation import check_n_jobs
+from threadpoolctl import threadpool_limits
 
 from ._class_floor import ClassFloorTransform
 from ._ridge_regressor import BlockRidge
@@ -36,7 +38,9 @@ class _RegressionTransform(ClassFloorTransform):
         score_cases=1000,
         shapelet_channels=3,
         points=11,
+        lengths=None,
         random_state=0,
+        n_jobs=1,
     ):
         self.quality = quality
         super().__init__(
@@ -52,6 +56,8 @@ class _RegressionTransform(ClassFloorTransform):
             max_shapelets=max_shapelets,
             lean=True,
             score_cases=score_cases,
+            lengths=lengths,
+            n_jobs=n_jobs,
         )
 
     def _reserve(self, design, draws, seed):
@@ -93,6 +99,12 @@ class STRIDERRegressor(BaseRegressor):
         Trees in the rotation forest.
     random_state : int, default=0
         Seed.
+    lengths : None or "set", default=None
+        None gives every shapelet 11 points. "set" draws 5, 11, 23 or 47 for each, as
+        STRIDERClassifier does. Untested for regression, so not the default.
+    n_jobs : int, default=1
+        Threads. The transform and the forest do not depend on it. The ridge uses it
+        for BLAS, which can change its predictions slightly.
     """
 
     # Without the base class and these tags, the experiment code would join the
@@ -110,12 +122,16 @@ class STRIDERRegressor(BaseRegressor):
         max_shapelets=2000,
         trees=200,
         random_state=0,
+        lengths=None,
+        n_jobs=1,
     ):
         self.quality = quality
         self.draws = draws
         self.max_shapelets = max_shapelets
         self.trees = trees
         self.random_state = random_state
+        self.lengths = lengths
+        self.n_jobs = n_jobs
         super().__init__()
 
     def _fit(self, X, y):
@@ -129,21 +145,27 @@ class STRIDERRegressor(BaseRegressor):
         self.forest_ = None
         if constant:
             return self
+        jobs = check_n_jobs(self.n_jobs)
         self.transform_ = _RegressionTransform(
             quality=self.quality,
             n_shapelet_samples=self.draws,
             max_shapelets=min(10 * len(y), self.max_shapelets),
             points=int(point_counts(min(x.shape[1] for x in X), False)[0]),
+            lengths=self.lengths,
             random_state=self.random_state,
+            n_jobs=jobs,
         )
-        features = self.transform_.fit_transform(X, y)
+        with threadpool_limits(1):
+            features = self.transform_.fit_transform(X, y)
         # Nothing varied with the target: predict its mean.
         if not features.shape[1]:
             return self
-        self.ridge_ = BlockRidge().fit(features, y)
-        self.forest_ = SimpleRotationForestRegressor(
-            self.trees, random_state=self.random_state
-        ).fit(features, y)
+        with threadpool_limits(jobs):
+            self.ridge_ = BlockRidge().fit(features, y)
+        with threadpool_limits(1):
+            self.forest_ = SimpleRotationForestRegressor(
+                self.trees, random_state=self.random_state, n_jobs=jobs
+            ).fit(features, y)
         return self
 
     def _predict(self, X):

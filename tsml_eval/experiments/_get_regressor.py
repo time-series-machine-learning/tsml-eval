@@ -77,6 +77,7 @@ shapelet_based_regressors = [
     "strider-rankspearman",
     "strider-ranksplit",
     "strider-rankrandom",
+    "strider-lenset",
 ]
 vector_regressors = [
     ["rotationforestregressor", "rotf", "rotationforest"],
@@ -580,8 +581,14 @@ def _set_regressor_shapelet_based(
 
         arms = {name.casefold(): quality for name, quality in ARMS.items()}
         arms["striderregressor"] = arms["strider"]
+        # Four shapelet lengths, as in STRIDERClassifier.
+        arms["strider-lenset"] = arms["strider"]
+        if r == "strider-lenset":
+            kwargs = {"lengths": "set", **kwargs}
         seed = 0 if random_state is None else random_state
-        return STRIDERRegressor(quality=arms[r], random_state=seed, **kwargs)
+        return STRIDERRegressor(
+            quality=arms[r], random_state=seed, n_jobs=n_jobs, **kwargs
+        )
 
 
 def _set_regressor_vector(r, random_state, n_jobs, fit_contract, checkpoint, kwargs):

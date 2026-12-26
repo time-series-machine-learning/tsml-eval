@@ -132,6 +132,7 @@ shapelet_based_classifiers = [
     ["randomshapeletforestclassifier", "randomshapeletforest", "rsf"],
     ["sastclassifier", "sast"],
     ["rsastclassifier", "rsast"],
+    ["striderclassifier", "strider"],
 ]
 vector_classifiers = [
     ["rotationforestclassifier", "rotationforest", "rotf"],
@@ -1086,6 +1087,12 @@ def _set_classifier_shapelet_based(
         from aeon.classification.shapelet_based import RSASTClassifier
 
         return RSASTClassifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    elif c == "striderclassifier" or c == "strider":
+        from tsml_eval._wip.shapelet_transform._strider_classifier import (
+            STRIDERClassifier,
+        )
+
+        return STRIDERClassifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
     else:
         raise ValueError(f"UNKNOWN CLASSIFIER: {c} in get_classifier_by_name")
 

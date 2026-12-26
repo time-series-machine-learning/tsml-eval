@@ -32,7 +32,7 @@ Spearman and random order are not needed.
 - **Versions used on Hali:** Python 3.12, scikit-learn 1.9.1, numpy 2.3.5, numba 0.63.1, scipy 1.17.1.
   Do not upgrade an environment to match without asking; report what you used.
 - **Settings:** defaults, `random_state=0`, one thread a process (`NUMBA_NUM_THREADS=1`,
-  `OMP_NUM_THREADS=1`). There is no `n_jobs`. Do not tune anything.
+  `OMP_NUM_THREADS=1`). Leave `n_jobs` at 1. Do not tune anything.
 - `regression.py` has a tested `rolling_predictions`. Its command line also needs the TSER files and
   records no time or memory, so call the function or use your own pipeline.
 

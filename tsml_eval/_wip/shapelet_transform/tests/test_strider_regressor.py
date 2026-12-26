@@ -340,3 +340,40 @@ def test_regression_output(tmp_path, monkeypatch):
     assert stats["rmse"] == pytest.approx(np.sqrt(result.mean_squared_error))
     with pytest.raises(FileExistsError):
         regression.run_task(task, tmp_path, {}, tmp_path, arm)
+
+
+def _curves(n=60, channels=2):
+    rng = np.random.default_rng(8)
+    y = rng.normal(size=n)
+    X = rng.normal(size=(n, channels, 60))
+    X[:, 0, 10:30] += y[:, None]
+    return X, y
+
+
+def test_forest_threads():
+    """Threads change neither the trees nor the predictions."""
+    rng = np.random.default_rng(2)
+    X, y = rng.normal(size=(300, 12)).astype(np.float32), rng.normal(size=300)
+    one, three = (
+        SimpleRotationForestRegressor(7, random_state=0, n_jobs=j).fit(X, y)
+        for j in (1, 3)
+    )
+    for a, b in zip(one.estimators_, three.estimators_):
+        for left, right in zip(a, b):
+            np.testing.assert_array_equal(left, right)
+    np.testing.assert_array_equal(one.predict(X), three.predict(X))
+
+
+@pytest.mark.parametrize("name", ["STRIDER", "STRIDER-LenSet"])
+def test_threads_and_lengths(name):
+    """The name sets the lengths, and threads change only the ridge's rounding."""
+    X, y = _curves()
+    out = []
+    for jobs in (1, 3):
+        reg = get_regressor_by_name(
+            name, random_state=0, n_jobs=jobs, draws=300, trees=5
+        )
+        out.append(reg.fit(X[:40], y[:40]).predict(X[40:]))
+        lengths = {s[1] for s in reg.transform_.shapelets}
+        assert lengths == ({11} if name == "STRIDER" else {5, 11, 23, 47})
+    np.testing.assert_allclose(*out, rtol=1e-4)

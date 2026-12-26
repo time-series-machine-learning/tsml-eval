@@ -2,9 +2,13 @@
 
 __all__ = ["SimpleRotationForestRegressor"]
 
+from contextlib import nullcontext
+
 import numpy as np
+from aeon.utils.validation import check_n_jobs
 from numba import njit
 from sklearn.base import BaseEstimator, RegressorMixin
+from threadpoolctl import threadpool_limits
 
 from ._simple_rotation_forest import (
     BLOCK_CASES,
@@ -18,6 +22,7 @@ from ._simple_rotation_forest import (
     _sort_pairs,
     _sparse_rotation,
 )
+from ._threads import run, split
 
 # A split must beat the best so far by more than rounding error. Two features often give
 # a small node the same partition, and the first one tried then keeps it, whatever the
@@ -184,6 +189,8 @@ class SimpleRotationForestRegressor(RegressorMixin, BaseEstimator):
         Minimum training cases in a leaf.
     random_state : int, RandomState instance or None, default=None
         Seed for rotations and trees.
+    n_jobs : int, default=1
+        Threads, or -1 for all. The forest and its predictions do not depend on it.
     """
 
     def __init__(
@@ -194,6 +201,7 @@ class SimpleRotationForestRegressor(RegressorMixin, BaseEstimator):
         max_features="sqrt",
         min_samples_leaf=1,
         random_state=None,
+        n_jobs=1,
     ):
         self.n_estimators = n_estimators
         self.group_size = group_size
@@ -201,6 +209,7 @@ class SimpleRotationForestRegressor(RegressorMixin, BaseEstimator):
         self.max_features = max_features
         self.min_samples_leaf = min_samples_leaf
         self.random_state = random_state
+        self.n_jobs = n_jobs
 
     def fit(self, X, y):
         """Fit the forest on all training cases."""
@@ -227,7 +236,8 @@ class SimpleRotationForestRegressor(RegressorMixin, BaseEstimator):
         rows = np.arange(len(y), dtype=np.int64)
         max_features = _max_features(self.max_features, len(XT))
         sequence = np.random.SeedSequence(_seed(self.random_state))
-        for child in sequence.spawn(self.n_estimators):
+
+        def grow(child):
             rotation_seq, tree_seq = child.spawn(2)
             rotation = _rotation(
                 XT.T,
@@ -236,18 +246,21 @@ class SimpleRotationForestRegressor(RegressorMixin, BaseEstimator):
                 self.sample_fraction,
             )
             inputs, weights = _sparse_rotation(rotation, len(XT), self.group_size)
-            self.estimators_.append(
-                _grow_rotated_mean(
-                    XT,
-                    inputs,
-                    weights,
-                    y,
-                    rows,
-                    max_features,
-                    self.min_samples_leaf,
-                    int(tree_seq.generate_state(1)[0]),
-                )
+            return _grow_rotated_mean(
+                XT,
+                inputs,
+                weights,
+                y,
+                rows,
+                max_features,
+                self.min_samples_leaf,
+                int(tree_seq.generate_state(1)[0]),
             )
+
+        children = sequence.spawn(self.n_estimators)
+        jobs = check_n_jobs(self.n_jobs)
+        with threadpool_limits(1, "blas") if jobs > 1 else nullcontext():
+            self.estimators_ = run(grow, children, jobs)
         return self
 
     def _scale(self, X):
@@ -265,9 +278,19 @@ class SimpleRotationForestRegressor(RegressorMixin, BaseEstimator):
         out = np.zeros(len(X))
         if not self.estimators_:
             return out + self.mean_
-        for start in range(0, len(X), BLOCK_CASES):
-            block = slice(start, start + BLOCK_CASES)
-            cases = self._scale(X[block]).T.copy()
+        jobs = check_n_jobs(self.n_jobs)
+
+        def add(rows):
+            part = slice(rows[0], rows[-1] + 1)
+            cases = self._scale(X[part]).T.copy()
             for tree in self.estimators_:
-                _add_rotated_mean(cases, *tree, out[block])
+                _add_rotated_mean(cases, *tree, out[part])
+
+        everyone = np.arange(len(X))
+        blocks = [
+            rows
+            for start in range(0, len(X), BLOCK_CASES)
+            for rows in split(everyone[start : start + BLOCK_CASES], jobs)
+        ]
+        run(add, blocks, jobs)
         return out / len(self.estimators_)
