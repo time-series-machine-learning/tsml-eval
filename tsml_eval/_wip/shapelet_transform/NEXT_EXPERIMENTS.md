@@ -1435,6 +1435,10 @@ log loss: 29.48 and 1.529 on UCR 112, 26.36 and 1.633 on the extra 30, 28.82 and
 - **Adopted (Tony, 26 Dec), for flexibility:** the lengths no longer rest on one fixed choice. STRIDER now
   means lengths 5, 11, 23 and 47, with 1 to 3 channels on multivariate problems. Results named without
   `-LenSet` are the 11-point version.
+- Why these four: 11 was the fixed length, and each is about double the one before. Not tuned. Of the
+  kept shapelets 19.5, 23.8, 27.4 and 29.3% have 5, 11, 23 and 47 points on UCR (137 problems where all
+  fit), and 21.3, 24.2, 25.8 and 28.7% on the Multiverse (55), from equal draws. Three lengths (11, 23,
+  47) were considered and not tested: Tony keeps the four (26 Dec). Do not search over sets.
 - Follows from this, none submitted: rebuild HC2.1 on UCR from the new files; rerun the ablation; LenSet
   on resamples 1 to 29 of the sound 43 Multiverse problems and on the EEG core 90; test it in the regressor,
   which still uses 11 points. The default in the code changes when orc's GPU fixes are merged, as that
