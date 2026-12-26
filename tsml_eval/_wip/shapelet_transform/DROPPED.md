@@ -305,6 +305,11 @@ p<0.001). STRIDER alone is 1.95 behind HC2 there (p<0.001).
 
 ## Kept without clear evidence
 
+**Update, 26 Dec:** the ablation on the final system is done (NEXT_EXPERIMENTS.md, "Ablation, result").
+On UCR, log loss supports Hilbert, first differences and the class floor. On the Multiverse none of the
+three is shown to help. Mixed lengths (5, 11, 23, 47) pass on UCR by a small margin, split 0 only.
+The notes below are from before it.
+
 Checked while writing this. These are in STRIDER, but our tests do not show that they help, so the
 paper needs an ablation on the final system before claiming that they do.
 
@@ -319,7 +324,7 @@ paper needs an ablation on the final system before claiming that they do.
 
 ## Not failures: untested or still open
 
-Mixed shapelet lengths (running), the regression rankings (running), a selection that avoids redundant shapelets (not built),
+Mixed shapelet lengths (split 0 done), the regression rankings (split 0 done), a selection that avoids redundant shapelets (not built),
 32-bit scoring (not built) and the GPU version (built, never timed).
 
 ## Where the evidence is

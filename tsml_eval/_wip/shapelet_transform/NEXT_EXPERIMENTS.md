@@ -1390,3 +1390,74 @@ resamples, not a new version. If mixed lengths are adopted, rerun the ablation o
 version.
 
 **Size.** 1,420 + 792 + 36 + 13 = 2,261 fits, about 45 core hours.
+
+## Mixed lengths, result (26 Dec): LenSet passes on UCR, not on the Multiverse
+
+Split 0, both runs complete, no failures. Labels match the controls on every problem.
+
+| Collection | Arm | Acc | Bal acc | Log loss | Bal acc against STRIDER | Log loss against STRIDER | Fit h |
+|---|---|---|---|---|---|---|---|
+| UCR 142 | STRIDER | 86.49 | 84.40 | 0.411 | | | 0.62 |
+| | LenSet | 86.72 | 84.60 | 0.408 | +0.20, 68/46, p=0.047 | lower on 90, p<0.001 | 0.69 |
+| | LenLog | 86.35 | 84.24 | 0.414 | -0.16, 62/61, p=0.61 | p=0.87 | 3.42 |
+| | Majority | | 28.82 | 1.551 | | | |
+| Multiverse 66 | STRIDER | 78.90 | 75.63 | 0.527 | | | 2.98 |
+| | LenSet | 79.30 | 76.04 | 0.523 | +0.41, 30/28, p=0.32 | p=0.20 | 3.25 |
+| | LenLog | 78.61 | 75.32 | 0.529 | -0.32, 30/28, p=0.76 | p=0.54 | 12.35 |
+| | Majority | | 30.18 | 1.436 | | | |
+
+- By the rule LenSet passes on UCR only, and only just: p=0.047 with four tests planned. The log
+  loss result is stronger. UCR 112 alone: +0.18, p=0.14; extra 30: +0.28, p=0.17.
+- LenLog is out: no gain on either collection and 4 to 6 times the total fit time.
+- Next by the rule (needs Tony's go): LenSet on UCR resamples 1 to 29, and single lengths of 23
+  and 47 on split 0.
+
+## Ablation, result (26 Dec)
+
+2,261 fits, no failures. Balanced accuracy and log loss are changes from STRIDER; p after Holm's
+correction within the collection.
+
+| Removed or replaced | UCR 142 bal acc | UCR log loss | Multiverse 66 bal acc | Multiverse log loss |
+|---|---|---|---|---|
+| Dilation | -4.17, p<0.001 | +0.098, p<0.001 | -2.73, p=0.010 | +0.055, p<0.001 |
+| No z-normalisation at all | -2.35, p<0.001 | +0.049, p<0.001 | -3.07, p=0.012 | +0.046, p=0.049 |
+| Everything z-normalised | -1.68, p<0.001 | +0.043, p<0.001 | -2.01, p=0.020 | +0.071, p<0.001 |
+| Ridge (forest only) | -1.64, p<0.001 | +0.105, p<0.001 | -2.23, p=0.001 | +0.055, p=0.003 |
+| Forest (ridge only) | -0.22, p=0.15 | +0.090, p=0.002 | -0.45, p=0.21 | +0.587, p=0.001 |
+| PPV (MAX only) | -1.15, p<0.001 | +0.029, p<0.001 | -0.99, p=0.029 | +0.018, p<0.001 |
+| MAX (PPV only) | -0.57, p=0.005 | +0.022, p<0.001 | -2.55, p=0.014 | +0.035, p<0.001 |
+| Binary F (random order) | -0.68, p=0.004 * | +0.026, p<0.001 * | -1.60, p=0.006 | +0.033, p<0.001 |
+| Hilbert and differences | -0.49, p<0.001 | +0.015, p<0.001 | -0.48, p=0.63 | +0.018, p=0.079 |
+| Hilbert | -0.32, p=0.25 | +0.007, p=0.008 | -0.40, p=0.58 | +0.009, p=0.058 |
+| First differences | -0.07, p=0.25 | +0.006, p=0.001 | -0.04, p=0.63 | +0.008, p=0.55 |
+| Floor of 100 (36 and 13 problems) | -0.78, p=0.25 | +0.031, p=0.008 | -0.63, p=0.63 | +0.008, p=0.38 |
+
+\* From `StriderSelect-UCR-r0`, against its own control, not Holm corrected.
+
+- On UCR every part is supported on at least one measure. Hilbert, differences and the floor are
+  supported by log loss only.
+- On the Multiverse the added series and the floor are not shown to help. All the rest are.
+- No arm beats STRIDER on either mean.
+- The forest is about half the fit time on UCR and most of it on the Multiverse, and helps mainly
+  through log loss.
+
+## Regression rankings on TSER, result (26 Dec): `strider-tser-rank-r0`
+
+58 problems, original split, 232 fits, no failures. RMSE and MAE are divided by those of predicting
+the training mean, then averaged geometrically. Differences and tests are on relative error.
+
+| Ranking | RMSE | MAE | Median R2 | RMSE against STRIDER | MAE against STRIDER | Fit h |
+|---|---|---|---|---|---|---|
+| Variance split | 0.574 | 0.525 | 0.533 | lower on 33, p=0.023 | lower on 34, p=0.068 | 2.7 |
+| Spearman | 0.573 | 0.527 | 0.535 | lower on 33, p=0.073 | 29/29, p=0.25 | 2.5 |
+| Squared correlation (STRIDER) | 0.578 | 0.530 | 0.526 | | | 3.0 |
+| Random order | 0.604 | 0.562 | 0.495 | higher on 32, p=0.060 | higher on 38, p=0.003 | 3.0 |
+| Predict the mean | 1 | 1 | -0.004 | p<0.001 | p<0.001 | 0 |
+
+- **Both parts of the rule apply.** The variance split passes (p=0.023, three tests), so it goes to
+  resamples 1 to 29. Random order is not significantly worse than squared correlation on RMSE,
+  so no more rankings are to be tried. Random order is worse than the variance split (RMSE p=0.001).
+- Against stored split 0 results STRIDER has lower RMSE than MultiROCKET-Hydra (31 of 45,
+  p=0.005), RDST (29 of 45, p=0.007), MultiROCKET (29 of 42, p=0.011) and PULSAR (38 of 58,
+  p=0.021). No difference from QUANT, DrCIF or rotation forest. QUANT has lower MAE (p=0.034).
+- STRIDER is worse than predicting the mean on 10 problems, most of all SodiumConcentration (2.67 times).
