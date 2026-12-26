@@ -83,11 +83,16 @@ def _ridge(row, F, y, G, z):
     row["ridge_accuracy"] = float(np.mean(probs.argmax(1) == z))
 
 
+def _is_cuda(torch, device):
+    return device is not None and torch.device(device).type == "cuda"
+
+
 def _forests(row, F, y, G, z, trees, device, cpu_jobs):
     import torch
 
     from ._torch_forest import TorchRotationForest
 
+    cuda = _is_cuda(torch, device)
     models = [("device", TorchRotationForest(trees, random_state=0, device=device))]
     if cpu_jobs:
         cpu = SimpleRotationForest(trees, random_state=0, n_jobs=cpu_jobs)
@@ -95,9 +100,9 @@ def _forests(row, F, y, G, z, trees, device, cpu_jobs):
     for name, forest in models:
         # Compile and start up on a few cases first.
         forest.fit_predict_proba(F[:50], np.arange(len(F[:50])) % 2)
-        if device == "cuda":
+        if cuda:
             torch.cuda.empty_cache()
-            torch.cuda.reset_peak_memory_stats()
+            torch.cuda.reset_peak_memory_stats(device)
         start = perf_counter()
         forest.fit_predict_proba(F, y)
         row[f"{name}_forest_fit_s"] = perf_counter() - start
@@ -108,7 +113,7 @@ def _forests(row, F, y, G, z, trees, device, cpu_jobs):
         truth = np.clip(probs[np.arange(len(z)), z], 1e-3, 1)
         row[f"{name}_forest_log_loss"] = float(-np.log(truth).mean())
     row["trees"] = trees
-    peak = torch.cuda.max_memory_allocated() if device == "cuda" else 0
+    peak = torch.cuda.max_memory_allocated(device) if cuda else 0
     row["forest_gpu_memory_mb"] = peak / 2**20
 
 
@@ -138,7 +143,7 @@ def check(
         load_s=perf_counter() - start,
         cpu_jobs=cpu_jobs,
     )
-    cuda = device == "cuda"
+    cuda = _is_cuda(torch, device)
     fits = []
     for name, d, jobs in (("cpu", None, cpu_jobs), ("device", device, 1)):
         for part in ("fit", "train_features", "test_features"):
@@ -151,8 +156,8 @@ def check(
         warm.fit_transform(
             X[few] if isinstance(X, np.ndarray) else [X[i] for i in few], y[few]
         )
-        if d == "cuda":
-            torch.cuda.reset_peak_memory_stats()
+        if _is_cuda(torch, d):
+            torch.cuda.reset_peak_memory_stats(d)
         t = ClassFloorTransform(
             n_shapelet_samples=draws,
             max_shapelets=min(10 * len(X), 2000),
@@ -179,8 +184,8 @@ def check(
         same_dictionary=None,
         max_difference=None,
         ppv_changed=None,
-        gpu_memory_mb=torch.cuda.max_memory_allocated() / 2**20 if cuda else 0,
-        gpu=torch.cuda.get_device_name() if cuda else "",
+        gpu_memory_mb=torch.cuda.max_memory_allocated(device) / 2**20 if cuda else 0,
+        gpu=torch.cuda.get_device_name(device) if cuda else "",
     )
     if len(fits) > 1:
         a, F = fits[0]

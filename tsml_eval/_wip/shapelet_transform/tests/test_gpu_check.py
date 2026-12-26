@@ -50,3 +50,16 @@ def test_check(tmp_path, cpu_jobs):
     assert row["cases_before_sampling"] == 120 and 55 <= row["cases"] <= 60
     assert row["ridge_accuracy"] > 0.8 and row["device_forest_accuracy"] > 0.6
     assert row["same_dictionary"] is (True if cpu_jobs else None)
+
+
+def test_cuda_indexed_device_reports_gpu_stats(tmp_path):
+    torch = pytest.importorskip("torch")
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA not available")
+    folder, *_ = _monster(tmp_path)
+    row = gpu_check.check(
+        folder, "cuda:0", 300, 5, False, 0, fold=1, sizes=(60, 0)
+    )
+    assert row["gpu"] != ""
+    assert row["gpu_memory_mb"] > 0
+    assert row["forest_gpu_memory_mb"] > 0

@@ -1522,6 +1522,14 @@ class PoolingTransform(BatchShapeletTransform):
             channel_count=channel_count,
         )
 
+    def _set_fit_attributes(self, X, y):
+        y = super()._set_fit_attributes(X, y)
+        if self._max_shapelet_length > self._min_shapelet_length:
+            # Fixed-length pooling clips both bounds when the shortest training
+            # series is shorter than points, keeping one length that fits all.
+            self._max_shapelet_length = self._min_shapelet_length
+        return y
+
     def _torch_kernel(self):
         """The device kernel, or None for the CPU."""
         return None

@@ -241,7 +241,7 @@ def _additional(model, y, missing, rng, values, offsets, design=BASE):
         draws,
         0,
         model._min_shapelet_length,
-        model.points,
+        model._max_shapelet_length,
         bank.candidates,
         slots,
         sources,
@@ -417,7 +417,10 @@ class ClassFloorTransform(PoolingTransform):
         """One kernel per fit, so the scoring cases are sent to the device once."""
         if self.device is None:
             return None
-        if getattr(self, "_kernel", None) is None:
+        import torch
+
+        want = torch.device(self.device)
+        if getattr(self, "_kernel", None) is None or self._kernel.device != want:
             from ._torch_kernel import TorchKernel
 
             self._kernel = TorchKernel(self.device)

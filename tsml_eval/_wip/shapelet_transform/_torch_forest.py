@@ -220,10 +220,8 @@ class TorchRotationForest(SimpleRotationForest):
                 generator,
             )
             self.estimators_ += trees[:: 2 if oob else 1]
-            for tree, cases in zip(trees[1::2] if oob else (), left_out):
-                cases = torch.as_tensor(cases, device=self.device)
-                self._vote(X, cases, tree, votes)
-                seen[cases] += 1
+            if oob:
+                self._vote_oob(X, trees[1::2], left_out, votes, seen)
         if not oob:
             return None
         # A case no bootstrap left out (vanishingly rare) gets uniform probabilities.
@@ -410,15 +408,41 @@ class TorchRotationForest(SimpleRotationForest):
             trees.append((*arrays, share[mine]))
         return trees
 
-    def _vote(self, X, cases, tree, out):
-        """Add the leaf class distribution of X[cases[i]] to out[cases[i]]."""
+    @staticmethod
+    def _pack_trees(trees, device):
+        """Pack per-tree CPU arrays into one set of tensors on ``device``."""
         import torch
 
-        inputs, weights, threshold, left, leaf, share = (
-            torch.as_tensor(a, device=X.device) for a in tree
+        node_sizes = np.array([len(t[0]) for t in trees], dtype=np.int64)
+        leaf_sizes = np.array([len(t[5]) for t in trees], dtype=np.int64)
+        node_off = np.cumsum(node_sizes) - node_sizes
+        leaf_off = np.cumsum(leaf_sizes) - leaf_sizes
+        inputs = np.concatenate([t[0] for t in trees])
+        weights = np.concatenate([t[1] for t in trees])
+        threshold = np.concatenate([t[2] for t in trees])
+        left = np.concatenate(
+            [np.where(t[3] >= 0, t[3] + off, -1) for t, off in zip(trees, node_off)]
         )
-        inputs, left, leaf = inputs.long(), left.long(), leaf.long()
-        node = torch.zeros(len(cases), dtype=torch.int64, device=X.device)
+        leaf = np.concatenate(
+            [np.where(t[4] >= 0, t[4] + off, -1) for t, off in zip(trees, leaf_off)]
+        )
+        share = np.concatenate([t[5] for t in trees])
+        return (
+            torch.as_tensor(node_off, dtype=torch.int64, device=device),
+            torch.as_tensor(inputs, dtype=torch.int64, device=device),
+            torch.as_tensor(weights, dtype=torch.float32, device=device),
+            torch.as_tensor(threshold, dtype=torch.float32, device=device),
+            torch.as_tensor(left, dtype=torch.int64, device=device),
+            torch.as_tensor(leaf, dtype=torch.int64, device=device),
+            torch.as_tensor(share, dtype=torch.float32, device=device),
+        )
+
+    def _vote_batch(self, X, cases, roots, packed):
+        """Leaf class distributions for each (cases[i], roots[i]) pair."""
+        import torch
+
+        _, inputs, weights, threshold, left, leaf, share = packed
+        node = roots.clone()
         active = torch.arange(len(cases), device=X.device)
         while True:
             active = active[left[node[active]] >= 0]
@@ -429,7 +453,51 @@ class TorchRotationForest(SimpleRotationForest):
                 X, cases[active], here, inputs[:, None], weights[:, None]
             )[:, 0]
             node[active] = left[here] + (v > threshold[here]).long()
-        out.index_add_(0, cases, share[leaf[node]].to(out.dtype))
+        return share[leaf[node]]
+
+    def _vote_oob(self, X, trees, left_out, votes, seen):
+        """Add each OOB tree's votes on its left-out cases, in tree order."""
+        import torch
+
+        k = votes.shape[1]
+        budget = max(1, self.max_values // max(4, k))
+        start = 0
+        while start < len(trees):
+            end = start
+            total = 0
+            while end < len(trees) and (
+                end == start or total + len(left_out[end]) <= budget
+            ):
+                total += len(left_out[end])
+                end += 1
+            parts = left_out[start:end]
+            lengths = [len(c) for c in parts]
+            if total:
+                packed = self._pack_trees(trees[start:end], X.device)
+                cases = torch.as_tensor(
+                    np.concatenate(parts), dtype=torch.int64, device=X.device
+                )
+                roots = torch.repeat_interleave(
+                    packed[0],
+                    torch.as_tensor(lengths, dtype=torch.int64, device=X.device),
+                )
+                vals = self._vote_batch(X, cases, roots, packed)
+                pos = 0
+                for c_len in lengths:
+                    if c_len:
+                        cs = cases[pos : pos + c_len]
+                        votes[cs] += vals[pos : pos + c_len].to(votes.dtype)
+                        seen[cs] += 1
+                        pos += c_len
+            start = end
+
+    def _vote(self, X, cases, tree, out):
+        """Add the leaf class distribution of X[cases[i]] to out[cases[i]]."""
+        import torch
+
+        packed = self._pack_trees([tree], X.device)
+        roots = torch.zeros(len(cases), dtype=torch.int64, device=X.device)
+        out.index_add_(0, cases, self._vote_batch(X, cases, roots, packed).to(out.dtype))
 
     def predict_proba(self, X):
         """Mean of the trees' leaf class distributions."""
@@ -440,17 +508,25 @@ class TorchRotationForest(SimpleRotationForest):
             raise ValueError(f"Expected 2D input with {self.n_features_in_} features")
         if self._constant_ is not None:
             return np.tile(self._constant_, (len(X), 1))
-        out = np.empty((len(X), len(self.classes_)))
-        step = max(1, 8 * self.max_values // X.shape[1])
+        n_classes = len(self.classes_)
+        out = np.empty((len(X), n_classes))
+        if not len(X):
+            return out
+        n_trees = len(self.estimators_)
+        packed = self._pack_trees(self.estimators_, self.device)
+        step = max(
+            1,
+            min(
+                8 * self.max_values // max(1, X.shape[1]),
+                self.max_values // max(1, n_trees * max(4, n_classes)),
+            ),
+        )
         for s in range(0, len(X), step):
             block = self._load(X[s : s + step])
-            votes = torch.zeros(
-                (len(block), len(self.classes_)),
-                dtype=torch.float64,
-                device=self.device,
-            )
-            cases = torch.arange(len(block), device=self.device)
-            for tree in self.estimators_:
-                self._vote(block, cases, tree, votes)
-            out[s : s + step] = (votes / len(self.estimators_)).cpu().numpy()
+            n_cases = len(block)
+            cases = torch.arange(n_cases, device=self.device).repeat_interleave(n_trees)
+            roots = packed[0].repeat(n_cases)
+            vals = self._vote_batch(block, cases, roots, packed)
+            probs = vals.reshape(n_cases, n_trees, n_classes).double().mean(1)
+            out[s : s + step] = probs.cpu().numpy()
         return out

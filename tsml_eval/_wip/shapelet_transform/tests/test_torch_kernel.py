@@ -155,3 +155,58 @@ def test_short_series_are_refused():
     t = ClassFloorTransform(**KWARGS, device="cpu").fit(X, y)
     with pytest.raises(ValueError, match="shorter"):
         t.transform(X[:, :, :8])
+
+
+@pytest.mark.parametrize("device", DEVICES)
+@pytest.mark.parametrize("lean", [False, True])
+def test_short_unequal_series_clip_fixed_length(device, lean):
+    """Unequal-length series shorter than points keep one clipped length."""
+    rng = np.random.default_rng(19)
+    y = np.arange(48) % 3
+    X = [rng.normal(size=(4, 4 if i == 0 else 20 + i % 15)) for i in range(48)]
+    for i in range(48):
+        if y[i] == 1:
+            X[i][0, :4] += 2.0
+    kwargs = dict(
+        points=11,
+        n_shapelet_samples=300,
+        max_shapelets=60,
+        min_per_class=25,
+        hilbert=True,
+        diff=True,
+        lean=lean,
+        score_cases=18 if lean else None,
+        **SETS,
+    )
+    # Use one dictionary to check CPU vs device parity cleanly, since a single-window
+    # length-4 reference case can flip PPV (0 vs 1) on a 1-ULP dot-product tie.
+    cpu = ClassFloorTransform(**kwargs, device=None)
+    F_cpu = cpu.fit_transform(X[:36], y[:36])
+    G_cpu = cpu.transform(X[36:])
+    dev = ClassFloorTransform(**kwargs, device=device)
+    F_dev = dev.fit_transform(X[:36], y[:36])
+    G_dev = dev.transform(X[36:])
+    assert {s[1] for s in cpu.shapelets} == {4}
+    assert {s[1] for s in dev.shapelets} == {4}
+    assert len(dev.shapelets) > 60
+    assert F_dev.shape == F_cpu.shape and F_dev.dtype == F_cpu.dtype
+    assert G_dev.shape == G_cpu.shape and G_dev.dtype == G_cpu.dtype
+    # On identical fitted dictionary, transform features on longer queries match exactly.
+    cpu.device = device
+    np.testing.assert_allclose(cpu.transform(X[36:]), G_cpu, rtol=1e-6, atol=1e-6)
+
+
+def test_changing_device_after_fit_replaces_cached_kernel():
+    X, y = _collection("plain")
+    start = "cuda" if torch.cuda.is_available() else "cpu"
+    other = "cpu" if start == "cuda" else "cpu"
+    t = ClassFloorTransform(**KWARGS, device=start).fit(X[:36], y[:36])
+    expected = t.transform(X[36:])
+    assert t._torch_kernel().device.type == start
+    t.device = other
+    assert t._torch_kernel().device.type == other
+    np.testing.assert_allclose(t.transform(X[36:]), expected, rtol=1e-9, atol=1e-9)
+    if torch.cuda.is_available():
+        t.device = "cuda:0"
+        assert t._torch_kernel().device == torch.device("cuda:0")
+        np.testing.assert_allclose(t.transform(X[36:]), expected, rtol=1e-9, atol=1e-9)

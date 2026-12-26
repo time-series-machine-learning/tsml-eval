@@ -154,3 +154,22 @@ def test_min_samples_leaf():
     f.fit(X, y)
     for *_, share in f.estimators_:
         assert 1 < len(share) <= 10
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_batched_predict_matches_single_tree_vote(device):
+    X, y = _data(160, p=25, k=4)
+    f = TorchRotationForest(25, random_state=0, device=device, max_values=500)
+    f.fit(X[:100], y[:100])
+    got = f.predict_proba(X[100:])
+    # Compare against the single-tree _vote reference.
+    block = f._load(X[100:])
+    votes = torch.zeros((len(block), 4), dtype=torch.float64, device=device)
+    cases = torch.arange(len(block), device=device)
+    for tree in f.estimators_:
+        f._vote(block, cases, tree, votes)
+    expected = (votes / len(f.estimators_)).cpu().numpy()
+    np.testing.assert_allclose(got, expected, rtol=1e-12, atol=1e-12)
+    # Empty and 1-row inputs work cleanly too.
+    assert f.predict_proba(X[:0]).shape == (0, 4)
+    np.testing.assert_allclose(f.predict_proba(X[100:101]), got[:1], rtol=1e-12, atol=1e-12)
