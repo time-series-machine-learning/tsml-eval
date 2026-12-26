@@ -1544,3 +1544,29 @@ log loss is lower on 87 of 126 problems (p<0.001) but the mean is the same; on t
 is 0.034 higher (p=0.74). The ridge's train accuracy is the more optimistic, so it gets the larger
 weight. The plain average stays. It also needs no train estimate, which about doubles the forest's fit.
 Not tested for regression.
+
+## Regression: extreme targets (26 Dec 2026)
+
+Hali `strider-tser-target-r0`, 116/116, commit `e5c83bc0` on `ajb/stride-regression-target` (not merged).
+TSER, 58 problems, original split. The rule was set before any result: RMSE lower than STRIDER with
+p < 0.05 and MAE no worse. Errors are relative to predicting the training mean; averages are geometric.
+
+| | RMSE | MAE | worse than the mean on | fit (h) | memory (GB) |
+|---|---|---|---|---|---|
+| Training mean | 1 | 1 | - | - | - |
+| STRIDER | 0.578 | 0.530 | 10 | 3.0 | 4.8 |
+| STRIDER-Clip | 0.575 | 0.518 | 10 | 2.2 | 4.9 |
+| STRIDER-YeoJohnson | 0.597 | 0.483 | 10 | 1.9 | 4.9 |
+
+- **Clip passes.** RMSE better on 27 and worse on 8 (p = 0.0001), MAE 28/7. Only the ridge is limited,
+  before averaging, so it is not the same as clipping the final prediction.
+- **Yeo-Johnson fails.** RMSE worse on 37 of 58 (p = 0.014) and worse than Clip on 38 (p = 0.005); MAE
+  better than STRIDER on 36 (p = 0.006) and than Clip on 35 (p = 0.014).
+- Skew beyond 2 (20 problems): Clip passes (RMSE 14/2, p = 0.003). Yeo-Johnson: RMSE 7/13 (p = 0.20), MAE
+  16/4 (p = 0.004). It rescues SodiumConcentration (2.59 to 0.55), ChilledWaterPredictor and
+  BoronConcentration, but FloodModeling2 goes from 0.28 to 0.83.
+- Other 38: Clip RMSE 13/6 (p = 0.036); Yeo-Johnson RMSE 14/24 (p = 0.034, worse).
+- Average rank among the 19 published regressors plus one arm. RMSE: FreshPRINCE 5.38, Clip 5.50, DrCIF 5.55.
+  MAE: Yeo-Johnson 4.43, FreshPRINCE 5.90, DrCIF 6.05.
+- MR-Hydra, 36 problems with stored results: RMSE 0.706 against 0.612 for Clip, which wins 27 of 36
+  (p = 0.0004); 1.03 h and 22 GB against 0.48 h and 1.1 GB.
