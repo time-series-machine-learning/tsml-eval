@@ -32,7 +32,7 @@ from sklearn.preprocessing import LabelEncoder
 from sklearn.utils import check_random_state
 from threadpoolctl import threadpool_limits
 
-from ._threads import run, split
+from ._threads import even_blocks, ordered, run, split
 
 # scikit-learn's tree treats feature values this close as equal.
 FEATURE_THRESHOLD = 1e-7
@@ -726,11 +726,12 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
         """Mean of the trees' leaf class distributions."""
         if getattr(X, "dtype", None) == np.float32 and len(X) > BLOCK_CASES:
             jobs = check_n_jobs(self.n_jobs)
-            starts = range(0, len(X), BLOCK_CASES)
+            size = even_blocks(len(X), BLOCK_CASES, jobs)
+            starts = range(0, len(X), size)
             outer = jobs if len(starts) >= jobs else 1
             inner = jobs if outer == 1 else 1
             blocks = run(
-                lambda s: self._predict_block(X[s : s + BLOCK_CASES], inner),
+                lambda s: self._predict_block(X[s : s + size], inner),
                 starts,
                 outer,
             )
@@ -849,28 +850,23 @@ class SimpleRotationForest(ClassifierMixin, BaseEstimator):
             if not left_out.any():
                 return tree, None, None
             bag = on(boot, int(rng.integers(np.iinfo(np.uint32).max)))
-            return tree, bag, left_out
+            # The bootstrap tree votes here and is dropped. Only the left-out
+            # cases' probabilities wait to be added, in tree order.
+            mine = np.flatnonzero(left_out)
+            votes = np.zeros((n, k))
+            _add_rotated_proba(X, mine, *bag, votes)
+            return tree, mine, votes[mine]
 
         jobs = check_n_jobs(self.n_jobs)
         children = np.random.SeedSequence(entropy).spawn(self.n_estimators)
-        parts = split(everyone, jobs)
-        # Bootstrap trees are held for one wave only. Threads then share the cases,
-        # so each case adds its votes in tree order whatever n_jobs is.
-        wave = 1 if jobs == 1 else 4 * jobs
+        # Trees are taken in order as they finish, so each case adds its votes in
+        # tree order whatever n_jobs is, with no wait between waves.
         with threadpool_limits(1, "blas") if jobs > 1 else nullcontext():
-            for start in range(0, len(children), wave):
-                grown = run(grow, children[start : start + wave], jobs)
-                self.estimators_.extend(tree for tree, _, _ in grown)
-
-                def vote(cases, grown=grown):
-                    for _, bag, left_out in grown:
-                        if bag is not None:
-                            mine = cases[left_out[cases]]
-                            _add_rotated_proba(X, mine, *bag, oob_sum)
-                            oob_count[mine] += 1
-
-                if oob:
-                    run(vote, parts, jobs)
+            for tree, mine, votes in ordered(grow, children, jobs, 4 * jobs):
+                self.estimators_.append(tree)
+                if mine is not None:
+                    oob_sum[mine] += votes
+                    oob_count[mine] += 1
         if not oob:
             return None
         # A case no bootstrap left out (vanishingly rare) gets uniform probabilities.

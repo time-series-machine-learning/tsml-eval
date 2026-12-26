@@ -15,7 +15,7 @@ from ._batch_shapelet_transform import (
 )
 from ._coupling import compute_coupling_series, sample_coupling_spec
 from ._stopping import LooStopper
-from ._threads import run
+from ._threads import even_blocks, run
 from .occurrence import dictionary_digest
 from .pooling import (
     PoolingTransform,
@@ -91,6 +91,14 @@ def add_representations(X, diff=False, hilbert=False):
     """
     if not (diff or hilbert):
         return X
+    if isinstance(X, np.ndarray) and X.ndim == 3:
+        # One call for equal lengths: the same values as case by case, faster.
+        blocks = [X]
+        if diff:
+            blocks.append(_first_difference(X))
+        if hilbert:
+            blocks.append(-np.imag(_analytic(X, axis=-1)))
+        return np.concatenate(blocks, axis=1)
     out = []
     for x in X:
         blocks = [x]
@@ -441,6 +449,8 @@ class ClassFloorTransform(PoolingTransform):
         if self.device is not None:
             longest = max(x.shape[1] for x in X)
             size = max(size, DEVICE_VALUES // (self.n_channels_ * longest))
+        else:
+            size = even_blocks(len(X), size, self._n_jobs)
         starts = range(0, len(X), size)
         # Threads take whole blocks, or share each block when there are few.
         outer = self._n_jobs if len(starts) >= self._n_jobs else 1
