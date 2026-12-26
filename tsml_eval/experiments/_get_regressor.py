@@ -135,6 +135,23 @@ def get_regressor_by_name(
     """
     r = regressor_name.lower()
 
+    # Any regressor on a transformed target (tsml_eval._wip). STRIDER has its own arm.
+    if r.endswith("-yeojohnson") and not r.startswith("strider"):
+        from tsml_eval._wip.shapelet_transform._target_transform import (
+            YeoJohnsonTargetRegressor,
+        )
+
+        return YeoJohnsonTargetRegressor(
+            get_regressor_by_name(
+                r.removesuffix("-yeojohnson"),
+                random_state=random_state,
+                n_jobs=n_jobs,
+                fit_contract=fit_contract,
+                checkpoint=checkpoint,
+                **kwargs,
+            )
+        )
+
     if str_in_nested_list(convolution_based_regressors, r):
         return _set_regressor_convolution_based(
             r, random_state, n_jobs, fit_contract, checkpoint, kwargs
