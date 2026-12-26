@@ -53,6 +53,34 @@ time and memory. Rule, set before any result:
 - If random order is not significantly worse than squared correlation, stop work on ranking and
   go to the coverage rule.
 
+**Result (24 Dec 2026):** `STRIDER-RankSplit` passed (p = 0.023) and `STRIDER-RankSpearman` did not
+(p = 0.073). Resamples 1 to 29 are not run. Tables are in `NEXT_EXPERIMENTS.md`.
+
+## Second study: `strider-tser-target-r0` (Hali, `hali_strider_tser_target.toml`)
+
+STRIDER is worse than predicting the mean on 10 of the 58 problems, and so are DrCIF and FreshPRINCE
+on 8 of those 10. Half have a few extreme training targets (SodiumConcentration, ChilledWaterPredictor,
+BoronConcentration, SulphurConcentration, ElectricityPredictor). In the other half the target is barely
+predictable. On the 8 problems with target skew above 5, DrCIF beats STRIDER on 6. A coverage
+rule would not address either cause, so it is on hold.
+
+| Result name | `target_rule` | What changes |
+|---|---|---|
+| `STRIDER-Clip` | `clip` | The ridge's predictions are limited to the range of the training targets |
+| `STRIDER-YeoJohnson` | `yeo-johnson` | Ranking and both heads use the transformed target, with the same limit |
+
+Yeo-Johnson works on every problem; log and Box-Cox need positive targets, which 41 of 58 have. The
+target is first scaled by its median and quartile range, as the power depends on the units. The power
+is the maximum likelihood value in [-3, 3], the range of Bagnall et al., IJCNN 2006. The mean of two
+predictions on the transformed scale estimates something nearer the median than the mean, which favours
+MAE over RMSE. Neither rule suits level forecasts of a trending series.
+
+116 fits, same split, seed, environment and ranking as `STRIDER` in the first study. The rule, set
+before any result, is the first study's: an arm passes if its RMSE is lower with p < 0.05 and its MAE is
+no worse. Compare `STRIDER-YeoJohnson` with `STRIDER-Clip` as well, to separate the transform from the
+limit, and report the 20 problems with skew beyond 2 and the other 38 separately. Clipping the stored
+predictions after averaging already helped 25 problems and hurt none, by 0.4% of RMSE on average.
+
 ## Protocols and the runner
 
 The reference is *From TSF to PULSAR*, sections 4.2, 4.4, 5.3 and 5.4, tables 5 and 6

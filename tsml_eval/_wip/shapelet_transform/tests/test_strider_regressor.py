@@ -4,7 +4,7 @@ from functools import partial
 
 import numpy as np
 import pytest
-from scipy.stats import spearmanr
+from scipy.stats import skew, spearmanr
 from sklearn.dummy import DummyRegressor
 from sklearn.linear_model import RidgeCV
 from sklearn.pipeline import make_pipeline
@@ -28,7 +28,12 @@ from tsml_eval._wip.shapelet_transform._shapelet_quality import (
     _target_quality,
     scoring_target,
 )
-from tsml_eval._wip.shapelet_transform._strider_regressor import ARMS, STRIDERRegressor
+from tsml_eval._wip.shapelet_transform._strider_regressor import (
+    ARMS,
+    TARGET_ARMS,
+    STRIDERRegressor,
+    _YeoJohnson,
+)
 from tsml_eval.evaluation.storage import load_regressor_results
 from tsml_eval.experiments import run_regression_experiment
 from tsml_eval.experiments._get_regressor import get_regressor_by_name
@@ -194,6 +199,8 @@ def test_constant_target_and_series():
     np.testing.assert_allclose(model.fit(np.ones_like(X), y).predict(test), y.mean())
     with pytest.raises(ValueError, match="quality"):
         STRIDERRegressor("binary_f").fit(X, y)
+    with pytest.raises(ValueError, match="target_rule"):
+        STRIDERRegressor(target_rule="log").fit(X, y)
     with pytest.raises(ValueError, match="NaN"):
         model.fit(X, np.where(y == y[0], np.nan, y))
 
@@ -254,6 +261,69 @@ def test_registered(arm):
     model = get_regressor_by_name(arm, random_state=3)
     assert isinstance(model, STRIDERRegressor)
     assert (model.quality, model.random_state) == (ARMS[arm], 3)
+
+
+@pytest.mark.parametrize("arm", TARGET_ARMS)
+def test_target_arms_registered(arm):
+    """The target arms keep the default ranking."""
+    model = get_regressor_by_name(arm, random_state=3)
+    assert model.get_params() == {
+        **STRIDERRegressor(random_state=3).get_params(),
+        "target_rule": TARGET_ARMS[arm],
+    }
+
+
+@pytest.mark.parametrize("power", [-3, -0.4, 0, 1, 2, 3])
+def test_yeo_johnson_inverse(power):
+    """The inverse undoes scipy's transform on both sides of zero."""
+    target = _YeoJohnson()
+    target.centre_, target.scale_, target.power_ = 5.0, 2.0, power
+    y = np.linspace(-20, 30, 101)
+    np.testing.assert_allclose(target.inverse(target.transform(y)), y, atol=1e-6)
+
+
+def test_yeo_johnson_fit():
+    """Skew goes, a normal target stays, and units do not matter."""
+    rng = np.random.default_rng(0)
+    normal = rng.normal(size=500)
+    assert abs(_YeoJohnson().fit(normal).power_ - 1) < 0.2
+    y = np.exp(1.5 * normal)
+    target = _YeoJohnson().fit(y)
+    assert abs(skew(target.transform(y))) < 0.5 < 3 < skew(y)
+    other = _YeoJohnson().fit(1e4 * y + 7)
+    np.testing.assert_allclose(other.power_, target.power_, atol=1e-3)
+    # Over half the values equal: the quartile range is zero.
+    zeros = np.where(np.arange(500) % 5, 0.0, y)
+    assert np.isfinite(_YeoJohnson().fit(zeros).transform(zeros)).all()
+
+
+@pytest.mark.parametrize("rule", TARGET_ARMS.values())
+def test_target_rules(rule):
+    """Predictions stay in the training range and still learn a skewed target."""
+    X, y = _bumps(80, 1)
+    test, actual = _bumps(40, 2)
+    y, actual = np.exp(2 * y), np.exp(2 * actual)
+    model = STRIDERRegressor(draws=800, trees=20, target_rule=rule).fit(X, y)
+    prediction = model.predict(50 * test)
+    assert y.min() <= prediction.min() and prediction.max() <= y.max()
+    assert spearmanr(model.predict(test), actual)[0] > 0.9
+    # An extreme ridge prediction is limited before it is averaged.
+    model.ridge_.predict = lambda features: np.full(len(features), 1e9)
+    limited = model.predict(test)
+    assert np.isfinite(limited).all() and limited.max() <= y.max()
+
+
+def test_clip_changes_only_predictions_out_of_range():
+    """Where the ridge stays in range, clipping changes nothing."""
+    X, y = _bumps(80, 1)
+    test, _ = _bumps(40, 2)
+    raw = STRIDERRegressor(draws=400, trees=5).fit(X, y)
+    clip = STRIDERRegressor(draws=400, trees=5, target_rule="clip").fit(X, y)
+    features = raw.transform_.transform(test)
+    ridge, forest = raw.ridge_.predict(features), raw.forest_.predict(features)
+    expected = (forest + np.clip(ridge, y.min(), y.max())) / 2
+    np.testing.assert_allclose(raw.predict(test), (forest + ridge) / 2)
+    np.testing.assert_allclose(clip.predict(test), expected)
 
 
 def test_experiment_code_keeps_the_channels(tmp_path):

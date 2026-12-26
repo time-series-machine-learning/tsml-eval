@@ -77,6 +77,8 @@ shapelet_based_regressors = [
     "strider-rankspearman",
     "strider-ranksplit",
     "strider-rankrandom",
+    "strider-clip",
+    "strider-yeojohnson",
 ]
 vector_regressors = [
     ["rotationforestregressor", "rotf", "rotationforest"],
@@ -575,13 +577,15 @@ def _set_regressor_shapelet_based(
     elif r.startswith("strider"):
         from tsml_eval._wip.shapelet_transform._strider_regressor import (
             ARMS,
+            TARGET_ARMS,
             STRIDERRegressor,
         )
 
-        arms = {name.casefold(): quality for name, quality in ARMS.items()}
+        arms = {name.casefold(): {"quality": q} for name, q in ARMS.items()}
         arms["striderregressor"] = arms["strider"]
+        arms.update({n.casefold(): {"target_rule": t} for n, t in TARGET_ARMS.items()})
         seed = 0 if random_state is None else random_state
-        return STRIDERRegressor(quality=arms[r], random_state=seed, **kwargs)
+        return STRIDERRegressor(random_state=seed, **arms[r], **kwargs)
 
 
 def _set_regressor_vector(r, random_state, n_jobs, fit_contract, checkpoint, kwargs):
