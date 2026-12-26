@@ -183,6 +183,11 @@ def evaluate(
                 "lean",
                 "score_cases",
                 "across_views",
+                "lengths",
+                "features",
+                "use_dilation",
+                "proba_normalisation",
+                "min_per_class",
             )
             if k in config
         }
@@ -285,14 +290,17 @@ def evaluate(
             points=k,
             n_shapelet_samples=draws,
             random_state=seed,
-            min_per_class=100,
             random_fill=random_fill,
             min_total=1000 if random_fill else 0,
             design=design,
             hilbert=use_hilbert,
             diff=use_diff,
             alpha=alpha,
-            **channel_options,
+            **{"min_per_class": 100, **channel_options},
+        )
+        options.update(
+            use_dilation=transform.use_dilation,
+            proba_normalisation=transform.proba_normalisation,
         )
     elif pooling:
         from tsml_eval._wip.shapelet_transform.pooling import PoolingTransform
@@ -319,7 +327,7 @@ def evaluate(
     elif three:
         from tsml_eval._wip.shapelet_transform.heads import make_head
 
-        forest, head_info = make_head(CHECKPOINT_THREE_HEAD, seed)
+        forest, head_info = make_head(config.get("head", CHECKPOINT_THREE_HEAD), seed)
         options.update(head_info)
     else:
         forest = _clone_estimator(forest_type(n_estimators=trees, **forest_args), seed)
@@ -377,9 +385,8 @@ def evaluate(
     elif train_estimate:
         options["oob_probabilities"] = forest.fit_predict_proba(train, y_train)
         if three:
-            options["train_estimate"] = (
-                f"{type(forest).__name__}-{forest.train_estimate_kind}"
-            )
+            kind = getattr(forest, "train_estimate_kind", "OOB")
+            options["train_estimate"] = f"{type(forest).__name__}-{kind}"
     else:
         forest.fit(train, y_train)
     fit = perf_counter() - start

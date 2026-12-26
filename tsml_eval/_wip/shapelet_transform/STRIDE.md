@@ -7,23 +7,30 @@ shapelets, **E**nsembling **R**idge and rotation forest.
 shapelet. It gets a version number only if it changes again. Versions 0.1 to 0.3 keep the name
 STRIDE.
 
-`STC-C3-Lean-S1000-K2000-MCR3` in code. With one channel it is the same model as
-`STC-C3-Lean-S1000-K2000`, so the univariate results under that name are STRIDER's. Notes
+**Lengths (Tony, 26 Dec 2026):** STRIDER draws shapelets of 5, 11, 23 or 47 points, in place of 11
+only. The name does not change. Call the older results "STRIDER, 11 points" where it matters.
+
+`STC-C3-Lean-S1000-K2000-MCR3-LenSet` in code, and `STC-C3-Lean-S1000-K2000-LenSet` on
+univariate problems, which is the same model there. Without `-LenSet` they are the 11-point
+version. Notes
 before 24 Dec say "STRIDER 1.0" (STRIDE 0.4 before that) for that one-channel version: on the
 Multiverse and EEG, call it "STRIDER, one channel". Code, configs, results folders, branches
 and commits keep their names.
 
-- Raw series, first differences and Hilbert envelope; 10,000 random draws of 11-point
-  dilated shapelets, 80% z-normalised.
+- Raw series, first differences and Hilbert envelope; 10,000 random draws of
+  dilated shapelets, 80% z-normalised. 5, 11, 23 or 47 points with equal chance, of the lengths
+  that fit the shortest training case.
 - Candidates scored by Binary F on at most 1,000 training cases, shared between classes.
-- At most min(10 n, 2,000) shapelets, with a floor of 100 per class. The larger maximum and
-  the 1 to 3 channels are the only changes from 0.3. MAX and PPV features.
+- At most min(10 n, 2,000) shapelets, with a floor of 100 per class. The larger maximum,
+  the 1 to 3 channels and the lengths are the only changes from 0.3. MAX and PPV features.
 - Each shapelet spans 1 to 3 channels, the number drawn uniformly, all from the same
   representation.
 - Head: the mean of SimpleRotationForest (200 trees) and the prevalidated ridge.
 
-Results (accuracy / balanced accuracy / log loss): UCR 142, 30 resamples, 87.55 / 85.60 /
-0.392; Multiverse core 66, original split, 78.90 / 75.63 / 0.527; the 43 Multiverse problems
+Results (accuracy / balanced accuracy / log loss): UCR 142, 30 resamples, 87.64 / 85.68 /
+0.386; Multiverse core 66, original split, 79.30 / 76.04 / 0.523.
+
+With 11 points: UCR 142, 30 resamples, 87.55 / 85.60 / 0.391; Multiverse core 66, original split, 78.90 / 75.63 / 0.527; the 43 Multiverse problems
 without subject overlap, 30 resamples, 78.39 / 74.86 / 0.564; EEG core 90, original split,
 52.55 / 50.61 / 0.965. Comparisons, time and memory are in NEXT_EXPERIMENTS.md. What was tried
 and dropped is in DROPPED.md.
