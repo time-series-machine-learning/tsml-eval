@@ -1486,7 +1486,7 @@ FreshPRINCE (6.12) and DrCIF (6.38) lead, STRIDER 7.22. One split only.
 
 ## Running (26 Dec)
 
-- `stc-strider-lenset-ucr-r1-29` on Hali (Tony, approved): LenSet on UCR 142, resamples 1 to 29,
-  4,118 fits, `ajb/stc-strider-lengths` `612e5a57`, against `C3LeanS1000K2000-UCR-r0-29`.
+- `stc-strider-lenset-ucr-r1-29` on Iridis 6, moved from Hali (Tony, approved): LenSet on UCR 142, resamples 1 to 29,
+  4,118 fits, `ajb/stc-strider-lengths` `6dad10eb`, against `C3LeanS1000K2000-UCR-r0-29`.
 - `STRIDERRegressor` merged into this branch. Tony will run the forecasting study on hydra:
   `HYDRA_FORECASTING.md`.
