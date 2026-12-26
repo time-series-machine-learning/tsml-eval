@@ -221,7 +221,13 @@ def paired_module(experiment):
     c3_select = experiment.name == "stc-strider-select-ucr-r0"
     # STRIDER with several shapelet lengths in place of 11 points.
     c3_lengths_mv = experiment.name == "stc-strider-lengths-mv66-r0"
-    c3_lengths = c3_lengths_mv or experiment.name == "stc-strider-lengths-ucr-r0"
+    # The one that passed on UCR (5, 11, 23 or 47 points), resamples 1 to 29.
+    c3_lengths_r = experiment.name == "stc-strider-lenset-ucr-r1-29"
+    c3_lengths = (
+        c3_lengths_mv
+        or c3_lengths_r
+        or experiment.name == "stc-strider-lengths-ucr-r0"
+    )
     c3_diff_r = (
         c3_v4
         or c3_v4_channels
@@ -330,6 +336,8 @@ def paired_module(experiment):
             expected = {CHECKPOINT_THREE}
         elif c3_select:
             expected = {CHECKPOINT_THREE_LEAN_BOTH, *CHECKPOINT_THREE_SELECT_ARMS}
+        elif c3_lengths_r:
+            expected = {CHECKPOINT_THREE_LEAN_BOTH + "-LenSet"}
         elif c3_lengths:
             expected = set(
                 CHECKPOINT_THREE_LENGTH_CHANNEL_ARMS
@@ -407,7 +415,7 @@ def paired_module(experiment):
             or experiment.resamples
             != (
                 tuple(range(1, 30))
-                if c3_stop_r
+                if c3_stop_r or c3_lengths_r
                 else tuple(range(30)) if resampled else (0,)
             )
             or experiment.extra_args
