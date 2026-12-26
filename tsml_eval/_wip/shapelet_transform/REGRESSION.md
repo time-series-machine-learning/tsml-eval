@@ -1,0 +1,82 @@
+# STRIDER for regression
+
+`STRIDERRegressor` (`_strider_regressor.py`), 24 Dec 2026. Tested on synthetic data, and run once on
+a few small TSER problems to check the runners. The first cluster study is below.
+
+## What changes from the classifier
+
+The draws are the classifier's: raw series, first differences and Hilbert transform, 10,000
+random 11-point dilated shapelets on 1 to 3 channels, 80% z-normalised, MAX and PPV, at most
+min(10 n, 2,000) kept, scored on at most 1,000 cases. The rest needs a decision for a
+continuous target:
+
+| Part | Classification | Regression |
+|---|---|---|
+| Ranking | Binary F, source class against the rest | squared correlation with the target |
+| Quota | shared between classes, floor of 100 each | one quota, no floor |
+| Scoring sample | up to 1,000 cases, balanced by class | 1,000 random cases |
+| PPV threshold | from another case of the class | from any other case |
+| Forest | 200 rotation trees, Gini, sqrt features | the same rotations, squared error, sqrt features |
+| Ridge | prevalidated, penalty by leave-one-out log loss | penalty by leave-one-out squared error, fitted in blocks |
+
+Squared correlation is not a new measure: with a 0/1 target it ranks exactly as Binary F does
+(there is a test for this).
+
+**Missing:** nothing replaces the class floor. All the kept shapelets could describe the same part
+of the target's range. A rule for covering the range is the next thing to test, after ranking.
+
+## Arms
+
+Only the ranking of candidates changes. The candidates themselves are the same.
+
+| Result name | `quality` | Why |
+|---|---|---|
+| `STRIDER` | `squared_correlation` | Default. Straight lines only, sensitive to outliers |
+| `STRIDER-RankSpearman` | `spearman` | The same on ranks of target and feature: skewed targets |
+| `STRIDER-RankSplit` | `variance_split` | Variance removed by one threshold: step effects |
+| `STRIDER-RankRandom` | `random` | Does ranking matter at all? |
+
+A variance split keeps at least 5 cases on each side. A shapelet matches the case it came from
+best, so otherwise any shapelet from an outlying case would score well.
+
+All four are in `get_regressor_by_name`, so the ordinary regression experiments can run them.
+
+## First study: `strider-tser-rank-r0` (Hali, `hali_strider_tser_rank.toml`)
+
+TSER, the 58 matched problems, original split, four arms: 232 fits, beside RDST,
+MultiROCKET-Hydra, rotation forest and a predict-the-mean row. Report RMSE, MAE, R squared, fit
+time and memory. Rule, set before any result:
+
+- An arm replaces squared correlation only if its RMSE is lower with p < 0.05 (Wilcoxon over
+  problems, on RMSE divided by that of predicting the mean) and its MAE is no worse. It then
+  goes to resamples 1 to 29.
+- If random order is not significantly worse than squared correlation, stop work on ranking and
+  go to the coverage rule.
+
+## Protocols and the runner
+
+The reference is *From TSF to PULSAR*, sections 4.2, 4.4, 5.3 and 5.4, tables 5 and 6
+(`sources/bagnall2026intervalreview.pdf` in the wiki). Manifests and Monash series are from
+`IntervalBasedTSML` at `d053f5459a727282c1fa887122d6921bb8a4383b`.
+
+```powershell
+python -m tsml_eval._wip.shapelet_transform.regression --manifests C:\Code\IntervalBasedTSML\configs\datasets --archive D:\Data\TSER
+```
+
+This checks the inputs and prints the task IDs. A task runs only with both `--run-task ID` and
+`--results PATH`, and `--arm` picks the ranking. Existing files are never replaced.
+
+| Task IDs | Population | Evaluation |
+|---|---|---|
+| 0 to 57 | TSER, matched 58 of 63 | original TRAIN and TEST files |
+| 58 to 157 | TSFR, 100 series | level forecast |
+| 158 to 257 | TSFR, same 100 series | first-difference forecast |
+| 258 to 1939 | TSER, with `--all-resamples` | resamples 1 to 29 |
+
+TSER resampling uses the split ID as its seed. For the final comparison average each metric over
+30 splits per problem, then rank by RMSE.
+
+TSFR follows `forecasting_batch.py`: 100 lags, refitted at each of the last 30 origins on the
+observed history only. The differenced form uses changes for lags and target, then adds back the
+last level. MSE is the primary measure, one value per series. The full TSFR study is 6,000 fits.
+LSSH-98 is planned in its place, but its series are not here yet.

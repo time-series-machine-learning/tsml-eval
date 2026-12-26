@@ -23,6 +23,20 @@ QUALITY_MEASURES = {
     "mutual_information": _MUTUAL_INFORMATION,
 }
 
+# Measures for a continuous target, used by STRIDERRegressor. The first is the
+# regression counterpart of Binary F: with a 0/1 target the two rank alike.
+_SQUARED_CORRELATION = 7
+_SPEARMAN = 8
+_VARIANCE_SPLIT = 9
+TARGET_MEASURES = {
+    "squared_correlation": _SQUARED_CORRELATION,
+    "spearman": _SPEARMAN,
+    "variance_split": _VARIANCE_SPLIT,
+}
+# Fewest cases on each side of a variance split. A shapelet matches the case it came
+# from best, so with fewer any shapelet from an outlying case would score well.
+MIN_SIDE = 5
+
 # Class masks are int64 bit sets. Wider problems keep the score but record -1.
 MAX_MASK_CLASSES = 63
 
@@ -259,3 +273,78 @@ def _best_class_f(values, y, n_classes):
             best = score
             label = c
     return best, label
+
+
+def scoring_target(target, measure):
+    """Centre a continuous target and scale it to unit norm, after ranking for Spearman.
+
+    A constant target gives zeros, which score every feature zero.
+    """
+    target = np.asarray(target, dtype=np.float64)
+    if measure == "spearman":
+        target = _midranks(target)
+    if len(target) == 0 or target.min() == target.max():
+        return np.zeros_like(target)
+    target = target - target.mean()
+    return target / np.linalg.norm(target)
+
+
+@njit(cache=True)
+def _midranks(values):
+    """Ranks from zero, with ties sharing their mean rank."""
+    n = len(values)
+    order = np.argsort(values)
+    ranks = np.empty(n)
+    start = 0
+    while start < n:
+        stop = start + 1
+        while stop < n and values[order[stop]] == values[order[start]]:
+            stop += 1
+        for i in range(start, stop):
+            ranks[order[i]] = 0.5 * (start + stop - 1)
+        start = stop
+    return ranks
+
+
+@njit(cache=True)
+def _target_quality(values, target, measure):
+    """Score one feature against a target from scoring_target, from 0 to 1."""
+    if measure == _VARIANCE_SPLIT:
+        return _variance_split(values, target)
+    if measure == _SPEARMAN:
+        values = _midranks(values)
+    return _squared_correlation(values, target)
+
+
+@njit(cache=True)
+def _squared_correlation(values, target):
+    """Squared Pearson correlation, monotone in the F statistic of regression."""
+    if values.min() == values.max():
+        return 0.0
+    mean = values.mean()
+    cross, square = 0.0, 0.0
+    for i in range(len(values)):
+        v = values[i] - mean
+        cross += v * target[i]
+        square += v * v
+    return min(1.0, cross * cross / square) if square > 0.0 else 0.0
+
+
+@njit(cache=True)
+def _variance_split(values, target):
+    """Largest share of the target's variance removed by one threshold.
+
+    The regression counterpart of information gain. Equal values are never split,
+    and each side keeps at least MIN_SIDE cases.
+    """
+    n = len(values)
+    order = np.argsort(values)
+    best, left = 0.0, 0.0
+    for i in range(n - MIN_SIDE):
+        left += target[order[i]]
+        size = i + 1
+        if size < MIN_SIDE or values[order[i]] == values[order[i + 1]]:
+            continue
+        # The target sums to zero and its squares to one.
+        best = max(best, left * left * n / (size * (n - size)))
+    return min(1.0, best)

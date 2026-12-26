@@ -198,7 +198,7 @@ def _additional(model, y, missing, rng, values, offsets, design=BASE):
     sources = np.asarray(sources, dtype=np.int64)
     n = len(sources)
     seed = int(rng.integers(2**31))
-    bank = _Reserve(design, n, seed)
+    bank = model._reserve(design, n, seed)
     bank.rows = model._rows
     bank.allocate(n, 0, y)
     bank.refs, bank.u = _calibration(y, n, seed, sources)
@@ -332,6 +332,10 @@ class ClassFloorTransform(PoolingTransform):
             channel_count=channel_count,
         )
 
+    def _reserve(self, design, draws, seed):
+        """Storage and scoring rule for one stream of draws."""
+        return _Reserve(design, draws, seed)
+
     def _append_representations(self, X):
         base = add_representations(X, self.diff, self.hilbert)
         if self.coupling is None or len(self.coupling_pairs_) == 0:
@@ -407,7 +411,7 @@ class ClassFloorTransform(PoolingTransform):
                 if self._channel_block != 1:
                     raise ValueError("across_views needs univariate series")
                 self._channel_block = views
-        bank = _Reserve(self.design, self.n_shapelet_samples, self.random_state)
+        bank = self._reserve(self.design, self.n_shapelet_samples, self.random_state)
         if self.stopping not in (None, "loo"):
             raise ValueError("stopping must be None or 'loo'")
         bank.rows = self._rows

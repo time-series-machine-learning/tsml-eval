@@ -26,8 +26,11 @@ from ._shapelet_distance import _channel
 from ._shapelet_quality import (
     _BEST_CLASS_F,
     QUALITY_MEASURES,
+    TARGET_MEASURES,
     _best_class_f,
     _shapelet_quality,
+    _target_quality,
+    scoring_target,
 )
 from .occurrence import _distances, augment
 
@@ -517,8 +520,12 @@ def _rank(
     exclude_source,
     rows,
     variable,
+    target=None,
 ):
-    """Score candidates on their MAX and PPV over the cases in ``rows``."""
+    """Score candidates on their MAX and PPV over the cases in ``rows``.
+
+    A continuous ``target`` for those cases replaces the class labels.
+    """
     y_rows = y[rows]
     for i, slot in enumerate(ids):
         case = candidates[slot, 0]
@@ -531,15 +538,21 @@ def _rank(
             for r in range(len(rows)):
                 if rows[r] == case:
                     exclude = r
-        # Scan high responses first, as _score does.
-        gain = _shapelet_quality(
-            -maxima[i], y_rows, y[case], counts, klog, measure, exclude
-        )
-        ppv_gain = (
-            _shapelet_quality(-ppv[i], y_rows, y[case], counts, klog, measure, exclude)
-            if both
-            else 0.0
-        )
+        if target is not None:
+            gain = _target_quality(maxima[i], target, measure)
+            ppv_gain = _target_quality(ppv[i], target, measure) if both else 0.0
+        else:
+            # Scan high responses first, as _score does.
+            gain = _shapelet_quality(
+                -maxima[i], y_rows, y[case], counts, klog, measure, exclude
+            )
+            ppv_gain = (
+                _shapelet_quality(
+                    -ppv[i], y_rows, y[case], counts, klog, measure, exclude
+                )
+                if both
+                else 0.0
+            )
         ppv_wins[slot] = ppv_gain > gain
         scores[slot] = max(gain, ppv_gain)
         if len(cache):
@@ -571,6 +584,7 @@ def _fast_score(
     exclude_source,
     rows,
     variable=None,
+    target=None,
 ):
     """_score for single-channel dot products with the single-reference rule.
 
@@ -652,6 +666,7 @@ def _fast_score(
         exclude_source,
         rows,
         variable,
+        target,
     )
 
 
@@ -840,6 +855,7 @@ def _fast_set_score(
     exclude_source,
     rows,
     variable=None,
+    target=None,
 ):
     """_fast_score for candidates of one length on one or more channels.
 
@@ -967,6 +983,7 @@ def _fast_set_score(
         exclude_source,
         rows,
         variable,
+        target,
     )
 
 
@@ -1131,6 +1148,9 @@ class _PoolState:
     fast = False
     # Training cases that score the candidates; None for all of them.
     rows = None
+    # A continuous target for every training case, with a measure from
+    # TARGET_MEASURES or "random". None to score by class.
+    target = None
 
     def __init__(self, name, draws, seed):
         self.sampling_study = name in SAMPLING_ARMS
@@ -1194,12 +1214,14 @@ class _PoolState:
         flags,
     ):
         indices = self.ids[slots]
-        measure = QUALITY_MEASURES.get(self.measure, -1)
+        continuous = self.target is not None
+        measures = TARGET_MEASURES if continuous else QUALITY_MEASURES
+        measure = measures.get(self.measure, -1)
         # On the fast kernel random order still scores by Binary F, only to refuse
         # candidates that separate nothing, as every other measure does.
         shuffle = self.fast and self.measure == "random"
         if shuffle:
-            measure = QUALITY_MEASURES["binary_f"]
+            measure = measures["squared_correlation" if continuous else "binary_f"]
         lengths = candidates[slots, 1]
         if (
             self.fast
@@ -1243,11 +1265,14 @@ class _PoolState:
                 self.exclude,
                 rows,
                 getattr(self, "variable", None),
+                scoring_target(self.target[rows], self.measure) if continuous else None,
             )
             if shuffle:
                 scores[slots] = np.where(scores[slots] > 0, self.priorities[indices], 0)
             self._digest(slots, flags)
             return
+        if continuous:
+            raise ValueError("Only the fast kernel scores a continuous target")
         if shuffle:
             measure = -1
         if self.rows is not None:
