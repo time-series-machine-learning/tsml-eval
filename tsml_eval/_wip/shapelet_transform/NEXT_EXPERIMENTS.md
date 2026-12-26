@@ -1432,7 +1432,13 @@ log loss: 29.48 and 1.529 on UCR 112, 26.36 and 1.633 on the extra 30, 28.82 and
 - The split 0 gain in balanced accuracy (p=0.047) did not hold: p=0.16 on resamples 1 to 29 alone. The
   log loss gain did (p<0.001).
 - A fit takes 1.25 times as long at the median. Memory is the same.
-- Not adopted or dropped yet: Tony to decide.
+- **Adopted (Tony, 26 Dec), for flexibility:** the lengths no longer rest on one fixed choice. STRIDER now
+  means lengths 5, 11, 23 and 47, with 1 to 3 channels on multivariate problems. Results named without
+  `-LenSet` are the 11-point version.
+- Follows from this, none submitted: rebuild HC2.1 on UCR from the new files; rerun the ablation; LenSet
+  on resamples 1 to 29 of the sound 43 Multiverse problems and on the EEG core 90; test it in the regressor,
+  which still uses 11 points. The default in the code changes when orc's GPU fixes are merged, as that
+  branch already holds the lengths code.
 
 ## Ablation, result (26 Dec)
 

@@ -96,8 +96,8 @@ So these results are **provisional**. The paper's numbers will be rerun from the
 - **Coverage of the target:** the classifier keeps at least 100 shapelets for each class. The
   regressor has nothing like it, so all its shapelets could describe one part of the target's
   range. A rule is the next design step; it is not built.
-- **Shapelet length:** the regressor uses 11 points. Lengths of 5, 11, 23 and 47 are being
-  tested in the classifier, and Tony is inclined to adopt them. Not tried in regression.
+- **Shapelet length:** the regressor uses 11 points. The classifier now draws 5, 11, 23 or 47
+  (Tony, 26 Dec), which is not tried in regression yet. Run this study with 11, as planned.
 - **Head:** a plain average of the forest and the ridge. Neither half has been tested alone for
   regression. Trees cannot predict beyond the targets seen in training, so a trending series in
   level form depends on the ridge.
