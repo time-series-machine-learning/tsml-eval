@@ -1488,5 +1488,9 @@ FreshPRINCE (6.12) and DrCIF (6.38) lead, STRIDER 7.22. One split only.
 
 - `stc-strider-lenset-ucr-r1-29` on Iridis 6, moved from Hali (Tony, approved): LenSet on UCR 142, resamples 1 to 29,
   4,118 fits, `ajb/stc-strider-lengths` `6dad10eb`, against `C3LeanS1000K2000-UCR-r0-29`.
+- `strider-tser-target-r0` on Hali (Tony, approved): two arms for extreme regression targets, limiting
+  the ridge to the training range and a Yeo-Johnson transform. TSER 58, original split, 116 fits,
+  `ajb/stride-regression-target` `e5c83bc0`; the rule and the reasons are in `REGRESSION.md` there. The
+  coverage rule for regression is on hold.
 - `STRIDERRegressor` merged into this branch. Tony will run the forecasting study on hydra:
   `HYDRA_FORECASTING.md`.
