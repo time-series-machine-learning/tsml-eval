@@ -1461,3 +1461,32 @@ the training mean, then averaged geometrically. Differences and tests are on rel
   p=0.005), RDST (29 of 45, p=0.007), MultiROCKET (29 of 42, p=0.011) and PULSAR (38 of 58,
   p=0.021). No difference from QUANT, DrCIF or rotation forest. QUANT has lower MAE (p=0.034).
 - STRIDER is worse than predicting the mean on 10 problems, most of all SodiumConcentration (2.67 times).
+
+### Against published TSER results (26 Dec)
+
+aeon serves the results of Guijo-Rubio et al. (DMKD 2024): 19 regressors, 63 problems, 30 resamples
+(`get_estimator_results(..., task="regression")`). They cover all our 58. Our stored DrCIF and
+ROCKET agree with them (median RMSE ratio 1.008 and 1.000), so the data and split match.
+
+Original split, 58 problems, RMSE. Wins are for STRIDER; p after Holm's correction over the 19.
+
+| Published | STRIDER wins | Mean RMSE ratio | p |
+|---|---|---|---|
+| FreshPRINCE | 29/58 | 0.975 | 1.0 |
+| DrCIF | 30/58 | 0.967 | 1.0 |
+| Rotation forest | 30/58 | 0.901 | 0.81 |
+| InceptionTime (ensemble) | 36/58 | 0.884 | 0.16 |
+| Random forest | 38/58 | 0.835 | 0.003 |
+| XGBoost | 42/58 | 0.793 | <0.001 |
+| ROCKET | 45/58 | 0.724 | <0.001 |
+
+The other 12 are all worse than STRIDER, p<0.005. Mean ranks on RMSE among 21: STRIDER with
+the variance split 5.90, FreshPRINCE 5.91, DrCIF 6.10, STRIDER 6.38, rotation forest 7.24. On MAE
+FreshPRINCE (6.12) and DrCIF (6.38) lead, STRIDER 7.22. One split only.
+
+## Running (26 Dec)
+
+- `stc-strider-lenset-ucr-r1-29` on Hali (Tony, approved): LenSet on UCR 142, resamples 1 to 29,
+  4,118 fits, `ajb/stc-strider-lengths` `612e5a57`, against `C3LeanS1000K2000-UCR-r0-29`.
+- `STRIDERRegressor` merged into this branch. Tony will run the forecasting study on hydra:
+  `HYDRA_FORECASTING.md`.
