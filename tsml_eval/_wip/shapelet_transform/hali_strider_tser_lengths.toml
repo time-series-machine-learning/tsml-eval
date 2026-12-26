@@ -1,0 +1,44 @@
+# STRIDER regression with four shapelet lengths, the variance split ranking, and both, on
+# top of clipping (REGRESSION.md, which has the rule set before any result). TSER, the
+# matched 58 problems, original split: 3 arms, 174 fits. The control is STRIDER-Clip in
+# STRIDER-TSER-Target-r0. Each fit also saves its forest and ridge separately, with
+# out-of-bag and leave-one-out train files: 5 files a task, 870 in all.
+# Approved by Tony, 26 Dec 2026.
+#
+#   python hali.py check hali_strider_tser_lengths.toml
+
+[experiment]
+name = "strider-tser-lengths-r0"
+cluster = "hali"
+resources = "cpu"
+task = "regression"
+repo_dir = "{home}/Code/tsml-eval-stride-regression-lengths"
+branch = "ajb/stride-regression-lengths"
+pin_commit = true
+data_dir = "{home}/Data/TSER"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/tser58.txt"
+results_dir = "{home}/Results/STC/STRIDER-TSER-Lengths-r0"
+resamples = 1
+priority = "resample"
+smallest_datasets_first = true
+n_jobs = 1
+email = ""
+
+[estimators]
+ShapeletBased = [
+    "STRIDER-LenSet",
+    "STRIDER-Split",
+    "STRIDER-LenSet-Split",
+]
+
+[slurm]
+extra_sbatch = ["--time-min=04:00:00"]
+env_name = "tsml-eval"
+max_active = 20
+max_user_tasks = 1970
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'test "$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+]

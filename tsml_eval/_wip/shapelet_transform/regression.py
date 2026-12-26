@@ -100,7 +100,11 @@ def forecast_metrics(rows):
 def run_task(task, archive, series, results, arm="STRIDER"):
     """Publish one complete test file, keeping both forecasting variants separate."""
     kind, dataset, split = task
-    model = STRIDERRegressor(quality=ARMS[arm], random_state=split)
+    # No clipping: a forecast can leave the training range, and stored results of
+    # these arms were not clipped.
+    model = STRIDERRegressor(
+        quality=ARMS[arm], random_state=split, target_rule=None
+    )
     name = "d-" + arm if kind == "d-TSFR" else arm
     folder = results / kind.removeprefix("d-") / name / "Predictions" / dataset
     filename = f"testResample{split}.csv" if kind == "TSER" else "forecasts.csv"

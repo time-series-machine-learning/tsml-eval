@@ -1,0 +1,42 @@
+# Do extreme targets hurt STRIDER, and does either fix help? (REGRESSION.md, which has the
+# rule set before any result.) TSER, the matched 58 problems, original split, test files
+# only: 2 arms, 116 tasks. The control is STRIDER in STRIDER-TSER-Rank-r0.
+# Approved by Tony, 26 Dec 2026.
+#
+# Standard runner, no adapter:
+#   python <runner>/tsml_slurm.py check hali_strider_tser_target.toml
+
+[experiment]
+name = "strider-tser-target-r0"
+cluster = "hali"
+resources = "cpu"
+task = "regression"
+repo_dir = "{home}/Code/tsml-eval-stride-regression-target"
+branch = "ajb/stride-regression-target"
+pin_commit = true
+data_dir = "{home}/Data/TSER"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/tser58.txt"
+results_dir = "{home}/Results/STC/STRIDER-TSER-Target-r0"
+resamples = 1
+priority = "resample"
+smallest_datasets_first = true
+n_jobs = 1
+email = ""
+
+[estimators]
+ShapeletBased = [
+    "STRIDER-Clip",
+    "STRIDER-YeoJohnson",
+]
+
+[slurm]
+extra_sbatch = ["--time-min=04:00:00"]
+env_name = "tsml-eval"
+max_active = 20
+max_user_tasks = 1970
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'test "$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+]

@@ -232,13 +232,22 @@ class SimpleRotationForestRegressor(RegressorMixin, BaseEstimator):
         self.estimators_ = []
         if y.min() == y.max() or not self.keep_.any():
             return self
-        XT = self._scale(X)
         rows = np.arange(len(y), dtype=np.int64)
-        max_features = _max_features(self.max_features, len(XT))
-        sequence = np.random.SeedSequence(_seed(self.random_state))
+        self.entropy_ = _seed(self.random_state)
+        grow = self._grower(self._scale(X), y)
 
-        def grow(child):
+        def full(child):
             rotation_seq, tree_seq = child.spawn(2)
+            return grow(rotation_seq, rows, int(tree_seq.generate_state(1)[0]))
+
+        self.estimators_ = self._run(full, self.n_estimators)
+        return self
+
+    def _grower(self, XT, y):
+        """Function to grow one tree from its rotation's seed, cases and own seed."""
+        max_features = _max_features(self.max_features, len(XT))
+
+        def grow(rotation_seq, rows, seed):
             rotation = _rotation(
                 XT.T,
                 np.random.default_rng(rotation_seq),
@@ -254,14 +263,52 @@ class SimpleRotationForestRegressor(RegressorMixin, BaseEstimator):
                 rows,
                 max_features,
                 self.min_samples_leaf,
-                int(tree_seq.generate_state(1)[0]),
+                seed,
             )
 
-        children = sequence.spawn(self.n_estimators)
+        return grow
+
+    def _run(self, function, stop, start=0):
+        """Results of function for the seeds of trees start to stop."""
+        children = np.random.SeedSequence(self.entropy_).spawn(self.n_estimators)
         jobs = check_n_jobs(self.n_jobs)
         with threadpool_limits(1, "blas") if jobs > 1 else nullcontext():
-            self.estimators_ = run(grow, children, jobs)
-        return self
+            return run(function, children[start:stop], jobs)
+
+    def out_of_bag(self, X, y):
+        """Predict the training cases from trees grown without them.
+
+        As in SimpleRotationForest.fit_predict_proba, each tree's rotation gets a tree
+        grown on a bootstrap sample, which predicts the cases left out. The rotation
+        itself uses no targets. X and y must be those given to fit.
+        """
+        y = np.asarray(y, dtype=np.float64)
+        n = len(y)
+        if not self.estimators_:
+            return np.full(n, self.mean_)
+        XT = self._scale(_as_float(X))
+        cases, grow = XT.T.copy(), self._grower(XT, y)
+        total, count = np.zeros(n), np.zeros(n)
+
+        def bag(child):
+            rotation_seq, _, boot_seq = child.spawn(3)
+            rng = np.random.default_rng(boot_seq)
+            boot = rng.integers(0, n, n).astype(np.int64)
+            left_out = np.setdiff1d(np.arange(n), boot)
+            out = np.zeros(len(left_out))
+            if len(left_out):
+                seed = int(rng.integers(np.iinfo(np.uint32).max))
+                _add_rotated_mean(cases[left_out], *grow(rotation_seq, boot, seed), out)
+            return left_out, out
+
+        # One wave of results at a time, added in tree order whatever n_jobs is.
+        wave = 4 * check_n_jobs(self.n_jobs)
+        for start in range(0, self.n_estimators, wave):
+            for left_out, out in self._run(bag, start + wave, start):
+                total[left_out] += out
+                count[left_out] += 1
+        # A case no bootstrap left out (vanishingly rare) gets the training mean.
+        return np.where(count > 0, total / np.maximum(count, 1), self.mean_)
 
     def _scale(self, X):
         """Informative features on [0, 1], as (n_features, n_cases)."""

@@ -23,7 +23,10 @@ Spearman and random order are not needed.
 
 ## Code
 
-- **tsml-eval:** branch `ajb/stc`, at the commit that adds this file or later. Pin it and record it.
+- **tsml-eval:** branch `ajb/stc`, at any commit from `a63e5870` to `00c2c8b1`. Pin it and record it. Runs
+  already pinned there need no change. **Not later:** from 26 Dec 2026 `STRIDER` limits its ridge to the
+  range of the training targets, which is wrong for levels. If you must use a later commit, take
+  `STRIDER-NoClip` for `STRIDER` and keep the method names below; `STRIDER-RankSplit` is unchanged.
   The class is `STRIDERRegressor` in `tsml_eval/_wip/shapelet_transform/_strider_regressor.py`;
   `get_regressor_by_name` knows both names above.
 - **aeon:** `276368489fb26369ff38ce7195ac449e3053bc48` (aeon main, 8 Dec 2026). All cluster results

@@ -45,10 +45,24 @@ RESAMPLES = {
 # Fast kernels against the original code and RDST, timed on one node per task.
 SPEED_EXPERIMENTS = ("stc-speed-ucr-r0-29", "stc-speed-mv-r0-29")
 TRAIN_EXPERIMENTS = ("stc-binaryf-train-ucr-r0", "stc-binaryf-train-mv-r0")
+# Regression arms whose two heads are saved from the same fit.
+REGRESSION_EXPERIMENT = "strider-tser-lengths-r0"
+REGRESSION_ARMS = ("STRIDER-LenSet", "STRIDER-Split", "STRIDER-LenSet-Split")
 
 
 def paired_module(experiment):
     """Use the controller's STC job arguments for the three-way comparison."""
+    if experiment.name == REGRESSION_EXPERIMENT:
+        if (
+            experiment.task != "regression"
+            or experiment.resamples != (0,)
+            or experiment.extra_args
+            or experiment.n_jobs != 1
+            or experiment.train_files
+            or tuple(e.name for e in experiment.estimators) != REGRESSION_ARMS
+        ):
+            raise ValueError("Unexpected regression experiment")
+        return "tsml_eval._wip.shapelet_transform.regression_heads"
     if experiment.name in SPEED_EXPERIMENTS:
         if (
             experiment.task != "stc-comparison"
@@ -545,6 +559,13 @@ def configure(runner):
         if experiment.name in TRAIN_EXPERIMENTS:
             test = original(experiment, task)[0]
             return [test, test.with_name("trainResample0.csv")]
+        if experiment.name == REGRESSION_EXPERIMENT:
+            files = original(experiment, task)
+            for head in ("-Forest", "-Ridge"):
+                part = replace(task, estimator=task.estimator + head)
+                test = original(experiment, part)[0]
+                files += [test, test.with_name("trainResample0.csv")]
+            return files
         names = {
             "stc-quality-r0": study.SELECTORS,
             "stc-width-r0": study.WIDTH_ARMS,

@@ -87,7 +87,7 @@ def check(root, dataset, folds):
     )
     for fold in folds:
         train, test = _split(root, dataset, fold, len(y))
-        fewest = min(np.count_nonzero(y[train] == c) for c in labels)
+        fewest = min(int(np.count_nonzero(y[train] == c)) for c in labels)
         row[f"fold{fold}"] = [len(train), len(test), fewest]
     return row
 

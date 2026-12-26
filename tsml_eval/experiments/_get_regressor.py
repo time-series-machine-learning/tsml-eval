@@ -77,7 +77,12 @@ shapelet_based_regressors = [
     "strider-rankspearman",
     "strider-ranksplit",
     "strider-rankrandom",
+    "strider-clip",
+    "strider-yeojohnson",
     "strider-lenset",
+    "strider-split",
+    "strider-lenset-split",
+    "strider-noclip",
 ]
 vector_regressors = [
     ["rotationforestregressor", "rotf", "rotationforest"],
@@ -576,18 +581,21 @@ def _set_regressor_shapelet_based(
     elif r.startswith("strider"):
         from tsml_eval._wip.shapelet_transform._strider_regressor import (
             ARMS,
+            NEXT_ARMS,
+            TARGET_ARMS,
             STRIDERRegressor,
         )
 
-        arms = {name.casefold(): quality for name, quality in ARMS.items()}
-        arms["striderregressor"] = arms["strider"]
-        # Four shapelet lengths, as in STRIDERClassifier.
-        arms["strider-lenset"] = arms["strider"]
-        if r == "strider-lenset":
-            kwargs = {"lengths": "set", **kwargs}
+        # Results stored under the ranking arms' names were not clipped.
+        arms = {n: {"quality": q, "target_rule": None} for n, q in ARMS.items()}
+        arms["STRIDER-NoClip"] = arms["STRIDER"]
+        arms["STRIDER"] = arms["STRIDERRegressor"] = {}
+        arms.update({n: {"target_rule": t} for n, t in TARGET_ARMS.items()})
+        arms.update(NEXT_ARMS)
+        settings = {n.casefold(): a for n, a in arms.items()}[r]
         seed = 0 if random_state is None else random_state
         return STRIDERRegressor(
-            quality=arms[r], random_state=seed, n_jobs=n_jobs, **kwargs
+            **{"random_state": seed, "n_jobs": n_jobs, **settings, **kwargs}
         )
 
 

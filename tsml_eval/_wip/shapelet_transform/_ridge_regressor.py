@@ -21,6 +21,8 @@ class BlockRidge(RegressorMixin, BaseEstimator):
         The penalty chosen.
     loo_error_ : float
         Its mean squared leave-one-out error on the training cases.
+    loo_predictions_ : np.ndarray
+        Its leave-one-out predictions of them.
     """
 
     def fit(self, X, y):
@@ -75,8 +77,10 @@ class BlockRidge(RegressorMixin, BaseEstimator):
             leverage = vectors**2 @ shrink
         # The unpenalised intercept adds 1 / n to every leverage.
         left = np.maximum(1 - 1 / n - leverage, 1e-12)
-        errors = (((target[:, None] - fitted) / left) ** 2).mean(axis=0)
+        residuals = (target[:, None] - fitted) / left
+        errors = (residuals**2).mean(axis=0)
         best = int(errors.argmin())
+        self.loo_predictions_ = y - residuals[:, best]
         self.alpha_, self.loo_error_ = float(alphas[best]), float(errors[best])
         if n >= p:
             self.coef_ = vectors @ weights[:, best]

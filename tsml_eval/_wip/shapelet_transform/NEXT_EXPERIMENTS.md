@@ -1518,10 +1518,12 @@ FreshPRINCE (6.12) and DrCIF (6.38) lead, STRIDER 7.22. One split only.
 
 ## Running (26 Dec)
 
-- `strider-tser-target-r0` on Hali (Tony, approved): two arms for extreme regression targets, limiting
-  the ridge to the training range and a Yeo-Johnson transform. TSER 58, original split, 116 fits,
-  `ajb/stride-regression-target` `e5c83bc0`; the rule and the reasons are in `REGRESSION.md` there. The
-  coverage rule for regression is on hold.
+- `strider-tser-lengths-r0` on Hali (Tony, approved): four lengths, variance split ranking, and both, for
+  regression on top of clipping. TSER 58, original split, 174 fits, forest and ridge also saved
+  separately. Branch `ajb/stride-regression-lengths`; the rule is in `REGRESSION.md`.
+- `stc-strider-lenset-mv43-r1-29` on Iridis 6 (Tony, approved, run by orc): the four-length STRIDER on the 43
+  sound Multiverse problems, resamples 1 to 29, 1,247 fits. Branch `ajb/stc-strider-lengths`.
+- MONSTER on Iridis X (Tony, approved, run by orc): 28 datasets, 5 folds, `7065f681`.
 - `STRIDERRegressor` merged into this branch. Tony will run the forecasting study on hydra:
   `HYDRA_FORECASTING.md`.
 
@@ -1547,7 +1549,7 @@ Not tested for regression.
 
 ## Regression: extreme targets (26 Dec 2026)
 
-Hali `strider-tser-target-r0`, 116/116, commit `e5c83bc0` on `ajb/stride-regression-target` (not merged).
+Hali `strider-tser-target-r0`, 116/116, commit `e5c83bc0` on `ajb/stride-regression-target`, now merged. Tony made Clip the default.
 TSER, 58 problems, original split. The rule was set before any result: RMSE lower than STRIDER with
 p < 0.05 and MAE no worse. Errors are relative to predicting the training mean; averages are geometric.
 

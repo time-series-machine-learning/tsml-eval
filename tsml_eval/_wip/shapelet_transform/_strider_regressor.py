@@ -1,10 +1,12 @@
 """STRIDER for a continuous target."""
 
-__all__ = ["ARMS", "STRIDERRegressor"]
+__all__ = ["ARMS", "NEXT_ARMS", "TARGET_ARMS", "STRIDERRegressor"]
 
 import numpy as np
 from aeon.regression.base import BaseRegressor
 from aeon.utils.validation import check_n_jobs
+from scipy.optimize import minimize_scalar
+from scipy.stats import yeojohnson, yeojohnson_llf
 from threadpoolctl import threadpool_limits
 
 from ._class_floor import ClassFloorTransform
@@ -20,6 +22,50 @@ ARMS = {
     "STRIDER-RankSplit": "variance_split",
     "STRIDER-RankRandom": "random",
 }
+# Arms that change only how the target is treated, with the default ranking.
+TARGET_ARMS = {"STRIDER-Clip": "clip", "STRIDER-YeoJohnson": "yeo-johnson"}
+# Arms on top of clipping, the default since 26 Dec 2026.
+NEXT_ARMS = {
+    "STRIDER-LenSet": {"lengths": "set"},
+    "STRIDER-Split": {"quality": "variance_split"},
+    "STRIDER-LenSet-Split": {"lengths": "set", "quality": "variance_split"},
+}
+
+
+class _YeoJohnson:
+    """Yeo-Johnson transform of a target scaled by its median and quartile range.
+
+    The power has the greatest likelihood in [-3, 3], the range searched by Bagnall
+    et al. (IJCNN 2006). Without the scaling it would depend on the target's units.
+    """
+
+    def fit(self, y):
+        """Find the scale and the power."""
+        low, self.centre_, high = np.percentile(y, [25, 50, 75])
+        self.scale_ = high - low if high > low else y.std()
+        z = (y - self.centre_) / self.scale_
+        self.power_ = float(
+            minimize_scalar(
+                lambda power: -yeojohnson_llf(power, z), bounds=(-3, 3), method="bounded"
+            ).x
+        )
+        return self
+
+    def transform(self, y):
+        """Scale, then transform."""
+        return yeojohnson((y - self.centre_) / self.scale_, self.power_)
+
+    def inverse(self, t):
+        """Undo the transform; values beyond its reach become infinite."""
+        # The negative side is the positive side of -t with power 2 - p.
+        power = np.where(t < 0, 2 - self.power_, self.power_)
+        size = np.abs(t)
+        flat = np.abs(power) < 1e-8
+        safe = np.where(flat, 1, power)
+        with np.errstate(divide="ignore", over="ignore"):
+            log = np.where(flat, size, np.log(np.maximum(safe * size + 1, 0)) / safe)
+            z = np.copysign(np.expm1(log), t)
+        return z * self.scale_ + self.centre_
 
 
 class _RegressionTransform(ClassFloorTransform):
@@ -105,6 +151,18 @@ class STRIDERRegressor(BaseRegressor):
     n_jobs : int, default=1
         Threads. The transform and the forest do not depend on it. The ridge uses it
         for BLAS, which can change its predictions slightly.
+    target_rule : "clip", "yeo-johnson" or None, default="clip"
+        "clip" limits the ridge's predictions to the range of the training targets,
+        which the forest cannot leave. "yeo-johnson" ranks shapelets and fits both
+        heads on the transformed target with the same limit, then converts the mean
+        of their predictions back. Use None for a target that can leave its range,
+        such as the level of a trending series.
+
+    Attributes
+    ----------
+    heads_ : dict
+        The forest's and the ridge's predictions for the last cases predicted, after
+        any limit and before averaging.
     """
 
     # Without the base class and these tags, the experiment code would join the
@@ -124,8 +182,10 @@ class STRIDERRegressor(BaseRegressor):
         random_state=0,
         lengths=None,
         n_jobs=1,
+        target_rule="clip",
     ):
         self.quality = quality
+        self.target_rule = target_rule
         self.draws = draws
         self.max_shapelets = max_shapelets
         self.trees = trees
@@ -138,6 +198,8 @@ class STRIDERRegressor(BaseRegressor):
         """Select shapelets and fit both heads on the same features."""
         if self.quality not in (*TARGET_MEASURES, "random"):
             raise ValueError(f"quality must be one of {(*TARGET_MEASURES, 'random')}")
+        if self.target_rule not in (None, *TARGET_ARMS.values()):
+            raise ValueError(f"target_rule must be None or in {TARGET_ARMS.values()}")
         if min(self.trees, self.draws, self.max_shapelets) < 1:
             raise ValueError("trees, draws and max_shapelets must be positive")
         constant = y.min() == y.max()
@@ -146,6 +208,11 @@ class STRIDERRegressor(BaseRegressor):
         if constant:
             return self
         jobs = check_n_jobs(self.n_jobs)
+        self.range_ = float(y.min()), float(y.max())
+        if self.target_rule == "yeo-johnson":
+            self.target_ = _YeoJohnson().fit(y)
+            y = self.target_.transform(y)
+        self.fitted_range_ = float(y.min()), float(y.max())
         self.transform_ = _RegressionTransform(
             quality=self.quality,
             n_shapelet_samples=self.draws,
@@ -171,6 +238,36 @@ class STRIDERRegressor(BaseRegressor):
     def _predict(self, X):
         """Mean of the forest's and the ridge's predictions."""
         if self.forest_ is None:
-            return np.full(len(X), self.mean_)
+            constant = np.full(len(X), self.mean_)
+            self.heads_ = {"forest": constant, "ridge": constant}
+            return constant
         features = self.transform_.transform(X)
-        return (self.forest_.predict(features) + self.ridge_.predict(features)) / 2
+        self.heads_ = {
+            "forest": self.forest_.predict(features),
+            "ridge": self._limit(self.ridge_.predict(features)),
+        }
+        prediction = (self.heads_["forest"] + self.heads_["ridge"]) / 2
+        if self.target_rule == "yeo-johnson":
+            prediction = np.clip(self.target_.inverse(prediction), *self.range_)
+        return prediction
+
+    def _limit(self, ridge):
+        return ridge if self.target_rule is None else np.clip(ridge, *self.fitted_range_)
+
+    def train_predictions(self, X, y):
+        """Each head's predictions for the training cases, from fits without them.
+
+        Out-of-bag for the forest, which grows it again on bootstrap samples, and
+        leave-one-out for the ridge. The shapelets were chosen on all the cases, so
+        both are optimistic. X and y must be those given to fit, which is unchanged.
+        """
+        if self.target_rule == "yeo-johnson":
+            raise ValueError("Not available on a transformed target")
+        if self.forest_ is None:
+            constant = np.full(len(X), self.mean_)
+            return {"forest": constant, "ridge": constant}
+        features = self.transform_.transform(self._preprocess_collection(X, False))
+        return {
+            "forest": self.forest_.out_of_bag(features, y),
+            "ridge": self._limit(self.ridge_.loo_predictions_),
+        }
