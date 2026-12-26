@@ -63,6 +63,8 @@ Spearman and random order are not needed.
      include Naive, which is the baseline to beat. Use only series that every method has.
    - `d-STRIDER` and `d-STRIDER-RankSplit` against d-DrCIF, d-QUANT, Ridge, SCUM and Naive: wins and
      losses, and a Wilcoxon test on the log ratio of MSEs. Same for level against differenced.
+     A log ratio needs both MSEs above 0: some stored methods score exactly 0 on
+     `wind_farms_minutely_dataset_without_missing_values_T5`. Count it in the wins and losses, leave it out of the test.
    - Total fit time and largest memory. The stored comparator times are mostly 0, so do not compare
      with those.
 
