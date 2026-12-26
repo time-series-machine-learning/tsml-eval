@@ -1524,3 +1524,23 @@ FreshPRINCE (6.12) and DrCIF (6.38) lead, STRIDER 7.22. One split only.
   coverage rule for regression is on hold.
 - `STRIDERRegressor` merged into this branch. Tony will run the forecasting study on hydra:
   `HYDRA_FORECASTING.md`.
+
+## Weighting the head's average by train accuracy (26 Dec 2026)
+
+STRIDER averages the forest and the ridge equally. CAWPE weights each by its train accuracy to the
+power 4 (out-of-bag for the forest, leave-one-out for the ridge). Scored from the saved files of STC-C3
+(11 points, raw and Hilbert, one channel), 30 resamples: `STC-C3-PreVal` is the ridge, and the forest is
+twice the average minus the ridge. Nothing was refitted.
+
+| Accuracy / balanced accuracy / log loss | UCR (126 problems) | Multiverse, sound problems (34) |
+|---|---|---|
+| Forest alone | 85.56 / 83.01 / 0.481 | 78.27 / 74.09 / 0.589 |
+| Ridge alone | 85.98 / 84.26 / 0.513 | 78.78 / 76.71 / 1.090 |
+| Average | 86.62 / 84.63 / 0.405 | 79.54 / 76.48 / 0.530 |
+| CAWPE | 86.59 / 84.65 / 0.405 | 79.48 / 76.56 / 0.563 |
+
+CAWPE against the average: UCR balanced accuracy +0.02 (p=0.97), Multiverse +0.08 (p=0.93). On UCR its
+log loss is lower on 87 of 126 problems (p<0.001) but the mean is the same; on the Multiverse the mean
+is 0.034 higher (p=0.74). The ridge's train accuracy is the more optimistic, so it gets the larger
+weight. The plain average stays. It also needs no train estimate, which about doubles the forest's fit.
+Not tested for regression.
