@@ -39,3 +39,10 @@ A sanity check, not another experiment. **No result here changes the design.**
   first GPU run (`7065f681`), which used the same settings.
 - EEG has only been run with 11-point shapelets, so there is nothing to match.
 - Report the new files in the paper, for every collection, so that one version is behind every number.
+
+## Progress
+
+- 27 December, first 30 files from Hali (10 UCR, 20 TSER, original split): all identical to the stored
+  predictions, to the last digit.
+- **The first ten fits of each Hali job include compiling the code** (15 seconds for UCR, about 27 for TSER), as
+  they started together in a new checkout. Repeat those 20 fits at the end before using their times.
