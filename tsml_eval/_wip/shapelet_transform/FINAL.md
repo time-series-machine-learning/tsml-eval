@@ -17,7 +17,7 @@ use is `ajb/strider-final`, which must not move. The paper calls the method STRI
 
 | Collection | Problems and splits | Fits | Config | Core hours before |
 |---|---|---|---|---|
-| UCR 142 (112 and extra 30) | resamples 0 to 29 | 4,260 | `iridis6_strider_final_ucr.toml` | 21 |
+| UCR 142 (112 and extra 30) | resamples 0 to 29 | 4,260 | `hali_strider_final_ucr.toml` | 21 |
 | Multiverse 66 | original split | 66 | `iridis6_strider_final_mv66_r0.toml` | 4 |
 | Multiverse, 43 without subject overlap | resamples 1 to 29 | 1,247 | `iridis6_strider_final_mv43_r1_29.toml` | |
 | TSER 58 | resamples 0 to 29 | 1,740 | `hali_strider_final_tser.toml` | 3 a split |

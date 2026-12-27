@@ -2,7 +2,7 @@
 # The final version, tag strider-1.0, run as STRIDER by the standard experiment code (FINAL.md).
 [experiment]
 name = "strider-final-ucr"
-cluster = "iridis6"
+cluster = "hali"
 resources = "cpu"
 task = "classification"
 repo_dir = "{home}/Code/tsml-eval-strider-final"
@@ -22,10 +22,15 @@ email = ""
 ShapeletBased = ["STRIDER"]
 
 [slurm]
-env_name = "tsml-eval-torch"
-memory_gb = [8, 16, 32, 64, 128, 256, 620]
-max_jobs = 2
-waves = 14
+# One packed job of 10 cores beside the TSER one: 20 at once (Tony).
+mode = "farm"
+max_jobs = 1
+node_cpus = 10
+node_memory_gb = 80
+waves = 430
+memory_gb = [8, 16, 32]
+time_limit = "12:00:00"
+env_name = "tsml-eval"
 setup = [
     'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1 MEMRECORD_INTERVAL=0.1',
     'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
