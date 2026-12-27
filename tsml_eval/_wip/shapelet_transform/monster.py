@@ -1,8 +1,10 @@
-"""Run STRIDER on the MONSTER collection.
+"""Run STRIDER, or MR-Hydra beside it, on the MONSTER collection.
 
 python -m tsml_eval._wip.shapelet_transform.monster <data> <results> WISDM Traffic \
     --folds 0 1 2 3 4 --jobs 24 --device cuda
 python -m tsml_eval._wip.shapelet_transform.monster <data> <results> WISDM --check
+python -m tsml_eval._wip.shapelet_transform.monster <data> <results> WISDM \
+    --classifier MR-Hydra --jobs 24
 
 <data>/<dataset> holds <dataset>_X.npy, <dataset>_y.npy and test_indices_fold_<k>.txt.
 Fold k is saved as resample k: predictions in
@@ -14,6 +16,10 @@ file: the predicted label, its probability and the probability of the true label
 Test cases are read and predicted a block at a time. The two full S2Agri sets are fitted
 on TRAIN_CASES cases, in the class proportions of the training fold. Compiling is done
 on a few cases first and is not timed; nor is reading the files.
+
+MR-Hydra is aeon's MultiRocketHydraClassifier with its defaults, on the CPU, with the
+same folds, files and timing. Its files are under <results>/MR-Hydra. It holds about
+50,000 features a case in float64, so the largest datasets do not fit in memory.
 """
 
 import argparse
@@ -33,6 +39,7 @@ from .gpu_check import _is_cuda, _sample
 from .thread_check import _peak_gb
 
 NAME = "STRIDER"
+CLASSIFIERS = (NAME, "MR-Hydra")
 TRAIN_CASES = {"S2Agri-17": 1_000_000, "S2Agri-34": 1_000_000}
 FILE_CASES = 1_000_000
 # Most test cases, and most values of them, predicted at once.
@@ -112,9 +119,34 @@ def _scores(y, predicted, true_probability, k):
     )
 
 
-def run(root, results, dataset, fold, jobs=1, device=None, train_cases=None, **model):
+def _build(classifier, args, model):
+    """The classifier, and a small one that compiles the code it uses."""
+    if classifier == NAME:
+        warm = STRIDERClassifier(**args, draws=200, trees=2)
+        return STRIDERClassifier(**args, **model), warm
+    if args["device"] is not None:
+        raise ValueError(f"{classifier} runs on the CPU")
+    from aeon.classification.convolution_based import MultiRocketHydraClassifier
+
+    args = {k: v for k, v in args.items() if k != "device"}
+    return (MultiRocketHydraClassifier(**args, **model) for _ in range(2))
+
+
+def run(
+    root,
+    results,
+    dataset,
+    fold,
+    jobs=1,
+    device=None,
+    train_cases=None,
+    classifier=NAME,
+    **model,
+):
     """Fit and score one fold, and write its predictions and summary."""
-    results = Path(results) / NAME
+    if classifier not in CLASSIFIERS:
+        raise ValueError(f"classifier must be one of {CLASSIFIERS}")
+    results = Path(results) / classifier
     summary = results / "Runs" / dataset / f"fold{fold}.json"
     if summary.exists():
         return None
@@ -131,7 +163,7 @@ def run(root, results, dataset, fold, jobs=1, device=None, train_cases=None, **m
     read = perf_counter() - start
     args = dict(random_state=fold, n_jobs=jobs, device=device)
     few = _sample(y[train], 100)
-    warm = STRIDERClassifier(**args, draws=200, trees=2)
+    clf, warm = _build(classifier, args, model)
     warm.fit(X_train[few], y[train][few]).predict_proba(X_train[few])
     cuda = False
     if device is not None:
@@ -142,7 +174,7 @@ def run(root, results, dataset, fold, jobs=1, device=None, train_cases=None, **m
         torch.cuda.empty_cache()
         torch.cuda.reset_peak_memory_stats(device)
 
-    clf = STRIDERClassifier(**args, **model)
+    del warm
     start = perf_counter()
     clf.fit(X_train, y[train])
     fit = perf_counter() - start
@@ -179,10 +211,10 @@ def run(root, results, dataset, fold, jobs=1, device=None, train_cases=None, **m
         channels=X.shape[1],
         length=X.shape[2],
         classes=k,
-        shapelets=len(clf.transform_.shapelets),
+        **({"shapelets": len(clf.transform_.shapelets)} if classifier == NAME else {}),
         **_scores(y[test], predicted, true, k),
         fit_s=fit,
-        **{f"{part}_fit_s": s for part, s in clf.fit_seconds_.items()},
+        **{f"{p}_fit_s": s for p, s in getattr(clf, "fit_seconds_", {}).items()},
         predict_s=predict,
         read_train_s=read,
         peak_memory_gb=peak,
@@ -199,7 +231,7 @@ def run(root, results, dataset, fold, jobs=1, device=None, train_cases=None, **m
                 predicted,
                 every,
                 y[test],
-                NAME,
+                classifier,
                 dataset,
                 str(temporary),
                 full_path=False,
@@ -246,6 +278,7 @@ def main():
     parser.add_argument("results", type=Path)
     parser.add_argument("datasets", nargs="+")
     parser.add_argument("--folds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
+    parser.add_argument("--classifier", choices=CLASSIFIERS, default=NAME)
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--device")
     parser.add_argument("--train-cases", type=int, help="0 for all of them")
@@ -264,6 +297,7 @@ def main():
                 args.jobs,
                 args.device,
                 args.train_cases,
+                args.classifier,
             )
             print(json.dumps(row) if row else f"{dataset} {fold}: done", flush=True)
 

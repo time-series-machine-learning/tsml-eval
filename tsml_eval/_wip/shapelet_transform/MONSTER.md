@@ -63,7 +63,19 @@ Means over all five folds on the 25 finished datasets give the same picture. STR
 - Weakest: Traffic (64.9 against 75.7), DREAMERA (45.3, where the majority class is 60.7 and the best
   method 53.1), WhaleSounds, Pedestrian and CornellWhaleChallenge.
 
+## MR-Hydra on the same folds (Tony, approved 27 December 2026)
+
+`monster.py --classifier MR-Hydra` runs aeon's `MultiRocketHydraClassifier` with its defaults and writes the
+same files under `<results>/MR-Hydra`. It runs on the CPU only, so use CPU nodes. It starts when STRIDER's
+last folds have finished.
+
+The ridge holds about 50,000 float64 features a case, and copies them: allow about three times
+`cases x 50,000 x 8` bytes. That is 60 GB for 50,000 cases, 180 GB for 150,000 (Pedestrian, DREAMERA) and
+270 GB for MosquitoSound. `LenDB`, `Traffic` and the four S2Agri sets would need over a terabyte, so leave
+them out: 22 datasets, 110 folds. Do not cut their training cases to make them fit.
+It needs scikit-learn 1.9 or later: older versions use an SVD that overflows on data this size.
+
 ## Not covered
 
-- Comparators. MR-Hydra, at least, needs results on the same folds.
+- Comparators other than MR-Hydra.
 - Checkpoints. A fold that is stopped starts again. Add them only if stage 2 shows long fits.

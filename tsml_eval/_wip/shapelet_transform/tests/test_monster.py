@@ -71,3 +71,23 @@ def test_check(toy):
     assert (row["cases_with_missing"], row["fold1"]) == (1, [90, 30, 0])
     with pytest.raises(ValueError, match="missing"):
         monster.run(root, root / "bad", "Toy", 1, **SMALL)
+
+
+def test_mr_hydra(toy, tmp_path):
+    """MR-Hydra gives aeon's own predictions, in its own folder."""
+    pytest.importorskip("torch")
+    from aeon.classification.convolution_based import MultiRocketHydraClassifier
+
+    root, X, y = toy
+    out = tmp_path / "mrh"
+    with pytest.raises(ValueError, match="CPU"):
+        monster.run(root, out, "Toy", 1, device="cpu", classifier="MR-Hydra")
+    row = monster.run(root, out, "Toy", 1, classifier="MR-Hydra")
+    test = np.arange(0, 120, 4)
+    train = np.setdiff1d(np.arange(120), test)
+    clf = MultiRocketHydraClassifier(random_state=1).fit(X[train], y[train])
+    assert row["accuracy"] == np.mean(clf.predict(X[test]) == y[test])
+    assert "shapelets" not in row and row["classes"] == 3
+    path = out / "MR-Hydra/Predictions/Toy/testResample1.csv"
+    assert "MR-Hydra" in path.read_text().splitlines()[0]
+    assert not (out / "STRIDER").exists()
