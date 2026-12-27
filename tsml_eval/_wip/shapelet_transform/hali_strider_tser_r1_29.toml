@@ -28,10 +28,17 @@ email = ""
 ShapeletBased = ["STRIDER-LenSet-Split"]
 
 [slurm]
-extra_sbatch = ["--time-min=04:00:00"]
+# One packed job of 20 cores: most fits take seconds, and the supervisor would need a day to
+# feed them through 20 array places. Same limit of 20 at once (Tony).
+mode = "farm"
+max_jobs = 1
+node_cpus = 20
+node_memory_gb = 160
+# Up to 1,700 fits a job: all of them.
+waves = 85
+memory_gb = [8, 16, 32]
+time_limit = "2-00:00:00"
 env_name = "tsml-eval"
-max_active = 20
-max_user_tasks = 1970
 setup = [
     'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
     'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
