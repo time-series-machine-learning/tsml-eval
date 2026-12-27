@@ -1,0 +1,40 @@
+{
+ "collection": "LSSH-98 (98 series, inputs/lssh98.txt)",
+ "data": "IntervalBasedTSML configs/datasets/tsfr100_series.csv @ d053f545",
+ "protocol": "rolling one-step, 100 lags one channel, final 30 observations as origins, refit at every origin",
+ "tsml_eval": {
+  "commit": "a63e587031b82ec34c9c0268054b1c7b927a121d",
+  "clean": true,
+  "path": "/home/ajb2u23/Code/tsml-eval-strider-lssh98/tsml_eval/__init__.py"
+ },
+ "aeon": {
+  "commit": "276368489fb26369ff38ce7195ac449e3053bc48",
+  "source": "git archive (clean by construction)",
+  "path": "/local/ajb2u23/src/aeon-276368489/aeon/__init__.py"
+ },
+ "runner": {
+  "commit": "3d6a43d3cf6b3dc3f8d8a8f082c07aabfc09003b",
+  "clean": true
+ },
+ "python": "3.12.16",
+ "env": "/local/ajb2u23/conda/env/stacking",
+ "packages": {
+  "scikit-learn": "1.9.1",
+  "numpy": "2.3.5",
+  "numba": "0.63.1",
+  "scipy": "1.17.1",
+  "pandas": "3.0.6"
+ },
+ "machine": "uos-3lwrrh4",
+ "cpus": 64,
+ "processes": 60,
+ "threads_per_process": 1,
+ "methods": [
+  "d-STRIDER",
+  "d-STRIDER-RankSplit",
+  "STRIDER",
+  "STRIDER-RankSplit"
+ ],
+ "start": "2026-12-26T15:31:01+00:00",
+ "end": "2026-12-27T01:21:00+00:00 (approx; last task logged before 01:21:51)"
+}
