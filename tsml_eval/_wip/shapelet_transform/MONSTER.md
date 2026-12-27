@@ -37,6 +37,32 @@ predictions are a small `.npz`. A fold with a `.json` is skipped, so a stopped j
    roughly 75 GB, on the GPU and again in main memory.
 3. **Folds 1 to 4**, and the two large sets, once Tony has seen the times from stage 2.
 
+## Results (27 December 2026, partial: 131 of 140 folds, none failed)
+
+Fold 0, all 28 datasets, against the per-fold results the MONSTER authors publish
+(`monster_final_results.xlsx`). p is a Wilcoxon test on accuracy or log loss, Holm corrected over 7.
+
+| Method | Accuracy | Rank | Better/worse | p | Log loss | Rank | p |
+|---|---|---|---|---|---|---|---|
+| STRIDER | 82.50 | 3.00 | | | 0.509 | 2.32 | |
+| Quant | 81.48 | 3.43 | 15/13 | 0.39 | 0.539 | 2.50 | 0.21 |
+| ConvTran | 79.87 | 3.68 | 17/11 | 0.20 | 0.876 | 3.29 | 0.025 |
+| HInceptionTime | 77.90 | 4.29 | 20/8 | 0.004 | 1.616 | 4.91 | <0.001 |
+| TempCNN | 72.68 | 4.75 | 21/7 | <0.001 | 3.224 | 6.96 | <0.001 |
+| Hydra | 78.74 | 5.29 | 23/5 | <0.001 | 1.198 | 4.96 | <0.001 |
+| Extra trees | 72.23 | 5.68 | 22/6 | 0.002 | 0.826 | 4.04 | 0.005 |
+| FCN | 68.87 | 5.89 | 22/6 | <0.001 | 3.638 | 7.02 | <0.001 |
+
+Means over all five folds on the 25 finished datasets give the same picture. STRIDER's fits on fold 0 took
+9.5 hours in all on an H200, at most 3.4 hours, 265 GB of memory and 106 GB on the GPU.
+
+- The published file calls five datasets by other names: `S2Agri-19` and `-44` are our `-17` and `-34`, and
+  `Tiselac2` is `Tiselac`. The S2Agri matches agree with its other sheet (within 0.7 points, but one method
+  by 8 on a fold); `Tiselac2` differs by up to 3.5 points, so confirm it is the same version.
+- `S2Agri-17` and `S2Agri-34` use 1,000,000 training cases of 47 million.
+- Weakest: Traffic (64.9 against 75.7), DREAMERA (45.3, where the majority class is 60.7 and the best
+  method 53.1), WhaleSounds, Pedestrian and CornellWhaleChallenge.
+
 ## Not covered
 
 - Comparators. MR-Hydra, at least, needs results on the same folds.

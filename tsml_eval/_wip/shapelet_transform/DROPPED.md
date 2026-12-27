@@ -322,6 +322,19 @@ paper needs an ablation on the final system before claiming that they do.
 - **First differences on the Multiverse:** a clear gain on UCR (+0.25, p<0.001), but -0.36 accuracy
   on the Multiverse 66 (p=0.31).
 
+## Forecasting (27 December 2026)
+
+Tony dropped forecasting after hydra's run on LSSH-98: one step ahead, 100 lags, the last 30 points as
+origins, 98 series. `STRIDERRegressor` with 11 points and no clipping. Regression stays, on TSER.
+
+- The best form, `d-STRIDER` (forecasts the change), ranks 5th of 13 on MSE and 8th on MAE beside the 12
+  stored methods. With split ranking its MSE is 1.34 times d-DrCIF's (27/71, p<0.001), and higher than
+  Ridge's on 63 of 98 (p=0.02). It beats Naive (52/46, p=0.045).
+- It loses most on hourly traffic and electricity and on wind farms. A likely reason, not tested: a
+  forecast depends on where in the window something happens, and STRIDER has no location features.
+- Split ranking beat correlation here too (60/38 on `d-STRIDER`, p=0.024).
+- Predictions: `D:/Results/STC/STRIDER-LSSH98-hydra`; reports and code on `ajb/stc-hydra`.
+
 ## Not failures: untested or still open
 
 Mixed shapelet lengths (split 0 done), the regression rankings (split 0 done), a selection that avoids redundant shapelets (not built),
