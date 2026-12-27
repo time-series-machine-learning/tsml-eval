@@ -1360,7 +1360,7 @@ otherwise the same. UCR uses one channel, the Multiverse 1 to 3.
 
 | Part | Arm | Change |
 |---|---|---|
-| Hilbert envelope | NoHilbert | raw and first differences only |
+| Hilbert transform | NoHilbert | raw and first differences only |
 | First differences | NoDiff | raw and Hilbert only |
 | Both added series | RawOnly | raw series only |
 | Dilation | NoDilation | every shapelet has a gap of 1 |

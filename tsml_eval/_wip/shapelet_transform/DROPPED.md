@@ -313,7 +313,7 @@ The notes below are from before it.
 Checked while writing this. These are in STRIDER, but our tests do not show that they help, so the
 paper needs an ablation on the final system before claiming that they do.
 
-- **Hilbert envelope:** +0.16 UCR (p=0.45), +0.22 Multiverse (p=0.79) when added, split 0.
+- **Hilbert transform:** +0.16 UCR (p=0.45), +0.22 Multiverse (p=0.79) when added, split 0.
 - **Floor of 100 shapelets per class:** +0.29 on the 51 UCR problems it changes (p=0.26), +0.05 on
   ten Multiverse problems.
 - **Fixed length of 11 points.** Lengths that vary were better in the early system: +1.14 on UCR

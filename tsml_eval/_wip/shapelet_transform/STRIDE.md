@@ -22,7 +22,8 @@ before 24 Dec say "STRIDER 1.0" (STRIDE 0.4 before that) for that one-channel ve
 Multiverse and EEG, call it "STRIDER, one channel". Code, configs, results folders, branches
 and commits keep their names.
 
-- Raw series, first differences and Hilbert envelope; 10,000 random draws of
+- Raw series, first differences and the negated Hilbert transform (not its envelope, as older notes say);
+  10,000 random draws of
   dilated shapelets, 80% z-normalised. 5, 11, 23 or 47 points with equal chance, of the lengths
   that fit the shortest training case.
 - Candidates scored by Binary F on at most 1,000 training cases, shared between classes.
