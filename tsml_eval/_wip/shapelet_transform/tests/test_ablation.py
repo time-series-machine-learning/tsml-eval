@@ -13,6 +13,7 @@ from tsml_eval._wip.shapelet_transform._quality_study import (
     CHECKPOINT_THREE_ABLATION_ARMS,
     CHECKPOINT_THREE_ABLATION_CHANNEL_ARMS,
     CHECKPOINT_THREE_ARMS,
+    FINAL_ABLATION_ARMS,
 )
 from tsml_eval._wip.shapelet_transform.compare import evaluate
 from tsml_eval._wip.shapelet_transform.tests.test_lengths import THREE, _data, _fit
@@ -33,6 +34,15 @@ def test_arms_change_one_part():
     assert set(CHECKPOINT_THREE_ABLATION_CHANNEL_ARMS) - {
         BASE + "-MCR3" + s for s in ABLATIONS
     } == {BASE + "-MCR3-RankRandom"}
+
+
+def test_final_arms_change_one_part():
+    for name in (BASE + "-LenSet", BASE + "-MCR3-LenSet"):
+        for suffix, change in ABLATIONS.items():
+            arm = CHECKPOINT_THREE_ARMS[name + suffix]
+            assert arm == {**CHECKPOINT_THREE_ARMS[name], **change}
+            assert arm["lengths"] == "set"
+        assert CHECKPOINT_THREE_ARMS[name + "-RankRandom"]["design"]
 
 
 def test_defaults_are_strider():
@@ -149,7 +159,12 @@ def test_problem_lists():
 
 
 @pytest.mark.parametrize(
-    "arm", [*CHECKPOINT_THREE_ABLATION_ARMS, *CHECKPOINT_THREE_ABLATION_CHANNEL_ARMS]
+    "arm",
+    [
+        *CHECKPOINT_THREE_ABLATION_ARMS,
+        *CHECKPOINT_THREE_ABLATION_CHANNEL_ARMS,
+        *FINAL_ABLATION_ARMS,
+    ],
 )
 def test_evaluate(arm):
     X, y = _data(4 if "MCR3" in arm else 1)
@@ -157,7 +172,7 @@ def test_evaluate(arm):
     assert probs.shape == (12, 3)
     np.testing.assert_allclose(probs.sum(axis=1), 1)
     assert stats["oob_probabilities"].shape == (60, 3)
-    suffix = arm.removeprefix(BASE).removeprefix("-MCR3")
+    suffix = arm.removeprefix(BASE).removeprefix("-MCR3").removeprefix("-LenSet")
     assert stats["checkpoint"] == arm
     head = {"-RidgeOnly": "Ridge-PreVal", "-ForestOnly": "SimpleRotF"}
     assert stats["head"] == head.get(suffix, "SimpleRotF-PreVal")
@@ -167,3 +182,16 @@ def test_evaluate(arm):
     )
     assert stats["min_per_class"] == (0 if suffix == "-NoFloor" else 100)
     json.dumps({k: v for k, v in stats.items() if k != "oob_probabilities"})
+
+
+def test_local_plan():
+    from tsml_eval._wip.shapelet_transform import ablation
+
+    sizes = {}
+    for collection in ablation.COLLECTIONS:
+        plan = ablation.fits(collection)
+        assert len(plan) == len(set(plan))
+        assert {name for _, name, _ in plan} <= set(CHECKPOINT_THREE_ARMS)
+        sizes[collection] = len(plan)
+    # STRIDER, 11 changes and one length; one channel on the Multiverse; NoFloor.
+    assert sizes == {"UCR": 13 * 142 + 36, "Multiverse": 14 * 66 + 13}

@@ -1,6 +1,6 @@
 # Notes for writing the STRIDER paper
 
-27 December 2026, for the agent that writes the paper with Tony. Read this first, then `FINAL.md`. The working
+27 December 2026, for **kobold**, the agent that writes the paper with Tony. Read this first, then `FINAL.md`. The working
 notes are long and written as we went: use them for evidence, not wording.
 
 **All numbers below are provisional.** Every experiment is being rerun with the final code (tag `strider-1.0`).
@@ -17,7 +17,8 @@ Take the paper's numbers only from `D:/Results/STRIDER-final`, and leave a visib
   it adds something.
 - **Design closed on 27 December.** Do not propose new variants. No forecasting, no transfer learning.
 - HIVE-COTE with STC replaced by STRIDER is **HC2.1**.
-- On MONSTER, compare only with the methods in the MONSTER paper, from its published results. No MR-Hydra there.
+- On MONSTER, compare only with the seven methods in the MONSTER paper. Orc is rerunning them on our copies of the data,
+  fold 0 first. No MR-Hydra there.
 
 ## The method, exactly
 
@@ -107,10 +108,10 @@ MR-Hydra. Log loss is barely better than the majority class. EEG is where STRIDE
   Resamples of those problems are not independent confirmation. MONSTER played no part in the design, so it is the
   cleanest evidence, but 8 of its 28 datasets are also in the Multiverse 66, with other splits: CrowdSourced,
   FordChallenge, STEW, Skoda, Tiselac, UCIActivity, USCActivity and WISDM. Report the other 20 on their own as well.
-- The ablation used 11-point STRIDER on the original split. It has not been rerun with the final version. Tony has to
-  decide whether to rerun it; until then the paper must say which version it used.
+- The ablation so far used 11-point STRIDER on the original split. A rerun with the final version is prepared for hydra
+  (`HYDRA_ABLATION.md`). Use the old one only as a placeholder.
 - Times come from different clusters. STRIDER, HC2 and others ran on one thread, MONSTER on an H200 GPU with several
-  CPU cores. The published MONSTER times are from other hardware.
+  CPU cores. The published MONSTER times are from other hardware, but the reruns will be from ours.
 - The deep shapelet results are from our ports, not the authors' code, on one split. UniShape and VQShape were
   pretrained on UCR training data. SAST and RSAST were not finished.
 - No location features: STRIDER does not know where in a series a match occurs.
@@ -154,6 +155,6 @@ TimeSen2Crop, which we leave out: the Multiverse paper excluded it for labelling
 ## Still open
 
 - The rerun, then final tables, HC2.1 rebuilt from the final STRIDER files, and MONSTER over five folds.
-- Whether to rerun the ablation, and whether EEG goes in.
+- The ablation of the final version (hydra), the MONSTER comparators (orc), and whether EEG goes in.
 - Tony has not confirmed the 1,000,000-case limit for the two large S2Agri sets; it was our suggestion.
 - The aeon version of STRIDER follows the paper.

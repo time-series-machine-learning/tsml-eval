@@ -65,10 +65,12 @@ Means over all five folds on the 25 finished datasets give the same picture. STR
 
 ## Comparators
 
-Only the methods in the MONSTER paper, from its published per-fold results (Tony, 27 December 2026).
-We do not run MR-Hydra or anything else here. `monster.py --classifier MR-Hydra` exists but is not used.
+Only the seven methods in the MONSTER paper: Hydra, Quant, extra trees, FCN, TempCNN, ConvTran and
+HInceptionTime (Tony, 27 December 2026). **Orc is rerunning them on our copies of the 28 datasets**, fold 0 first, with
+the paper's settings, into `MONSTER-Baselines`. That will also give balanced accuracy and memory, which the published
+file lacks for three of them. Check the reruns against the published scores before using either.
+No MR-Hydra: `monster.py --classifier MR-Hydra` exists but is not used.
 
 ## Not covered
 
-- Running comparators ourselves.
 - Checkpoints. A fold that is stopped starts again. Add them only if stage 2 shows long fits.

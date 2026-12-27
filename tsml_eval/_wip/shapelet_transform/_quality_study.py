@@ -383,6 +383,21 @@ CHECKPOINT_THREE_ABLATION_CHANNEL_ARMS = {
         "-RankRandom": {"design": "STC-Rank-Random"},
     }.items()
 }
+# The same for STRIDER 1.0, which draws four lengths (ablation.py runs them).
+FINAL_ABLATION_ARMS = {
+    base + suffix: {**arms[base], **change}
+    for base, arms in (
+        (CHECKPOINT_THREE_LEAN_BOTH + "-LenSet", CHECKPOINT_THREE_LENGTH_ARMS),
+        (
+            CHECKPOINT_THREE_LEAN_CHANNELS + "-LenSet",
+            CHECKPOINT_THREE_LENGTH_CHANNEL_ARMS,
+        ),
+    )
+    for suffix, change in {
+        **ABLATIONS,
+        "-RankRandom": {"design": "STC-Rank-Random"},
+    }.items()
+}
 CHECKPOINT_THREE_RESAMPLED = (
     *CHECKPOINT_THREE_RESAMPLED_STOP,
     CHECKPOINT_THREE + "-MCR3",
@@ -396,6 +411,7 @@ CHECKPOINT_THREE_RESAMPLED = (
     *CHECKPOINT_THREE_LENGTH_CHANNEL_ARMS,
     *CHECKPOINT_THREE_ABLATION_ARMS,
     *CHECKPOINT_THREE_ABLATION_CHANNEL_ARMS,
+    *FINAL_ABLATION_ARMS,
 )
 DRAWS_RULES = {"cbrt": 1 / 3, "sqrt": 1 / 2}
 
@@ -438,6 +454,7 @@ CHECKPOINT_THREE_ARMS = {
     **CHECKPOINT_THREE_LENGTH_CHANNEL_ARMS,
     **CHECKPOINT_THREE_ABLATION_ARMS,
     **CHECKPOINT_THREE_ABLATION_CHANNEL_ARMS,
+    **FINAL_ABLATION_ARMS,
     CHECKPOINT_THREE_LEAN_CHANNELS: {
         **CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS[CHECKPOINT_THREE + "-MCR3"],
         **_LEAN,
