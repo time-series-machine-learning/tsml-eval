@@ -1,0 +1,78 @@
+# hydra: STRIDER 1.0 ablation
+
+tsml-eval commit: bb14dc9059a8ef536a38fb76169e67ba336d3fe7 (ajb/stc)
+aeon: 276368489fb26369ff38ce7195ac449e3053bc48 at /local/ajb2u23/src/aeon-276368489
+python: /local/ajb2u23/conda/env/stacking/bin/python
+data: UCR /local/ajb2u23/Data/UCR142 (from UCR142.zip), Multiverse /local/ajb2u23/Data/Multiverse
+jobs: 32
+start: 2026-12-27T16:44:35+00:00
+exit: 0
+end: 2026-12-27T21:00:25+00:00
+fits: 2819 finished, 0 failed
+
+## lscpu
+Architecture:                            x86_64
+CPU op-mode(s):                          32-bit, 64-bit
+Address sizes:                           52 bits physical, 57 bits virtual
+Byte Order:                              Little Endian
+CPU(s):                                  64
+On-line CPU(s) list:                     0-63
+Vendor ID:                               GenuineIntel
+Model name:                              Intel(R) Xeon(R) w7-3565X
+CPU family:                              6
+Model:                                   143
+Thread(s) per core:                      2
+Core(s) per socket:                      32
+Socket(s):                               1
+Stepping:                                8
+CPU(s) scaling MHz:                      49%
+CPU max MHz:                             4800.0000
+CPU min MHz:                             800.0000
+BogoMIPS:                                4992.00
+Flags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc art arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf tsc_known_freq pni pclmulqdq dtes64 monitor ds_cpl vmx smx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid dca sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb cat_l3 cat_l2 cdp_l3 intel_ppin cdp_l2 ssbd mba ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid cqm rdt_a avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb intel_pt avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves cqm_llc cqm_occup_llc cqm_mbm_total cqm_mbm_local split_lock_detect user_shstk avx_vnni avx512_bf16 wbnoinvd dtherm ida arat pln pts hwp hwp_act_window hwp_epp hwp_pkg_req vnmi avx512vbmi umip pku ospke waitpkg avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq la57 rdpid bus_lock_detect cldemote movdiri movdir64b enqcmd fsrm md_clear serialize tsxldtrk pconfig arch_lbr ibt amx_bf16 avx512_fp16 amx_tile amx_int8 flush_l1d arch_capabilities
+Virtualization:                          VT-x
+L1d cache:                               1.5 MiB (32 instances)
+L1i cache:                               1 MiB (32 instances)
+L2 cache:                                64 MiB (32 instances)
+L3 cache:                                82.5 MiB (1 instance)
+NUMA node(s):                            1
+NUMA node0 CPU(s):                       0-63
+Vulnerability Gather data sampling:      Not affected
+Vulnerability Indirect target selection: Not affected
+Vulnerability Itlb multihit:             Not affected
+Vulnerability L1tf:                      Not affected
+Vulnerability Mds:                       Not affected
+Vulnerability Meltdown:                  Not affected
+Vulnerability Mmio stale data:           Not affected
+Vulnerability Old microcode:             Vulnerable
+Vulnerability Reg file data sampling:    Not affected
+Vulnerability Retbleed:                  Not affected
+Vulnerability Spec rstack overflow:      Not affected
+Vulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl
+Vulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization
+Vulnerability Spectre v2:                Mitigation; Enhanced / Automatic IBRS; IBPB conditional; PBRSB-eIBRS SW sequence; BHI BHI_DIS_S
+Vulnerability Srbds:                     Not affected
+Vulnerability Tsa:                       Not affected
+Vulnerability Tsx async abort:           Not affected
+Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspace
+
+## memory
+               total        used        free      shared  buff/cache   available
+Mem:             187          18         122           0          47         168
+Swap:              7           2           5
+
+## uptime at end
+ 21:01:28 up 40 days,  8:33,  1 user,  load average: 0.80, 2.62, 4.57
+
+## OS
+Linux uos-3lwrrh4 5.14.0-687.66.1.el9_8.x86_64 #1 SMP PREEMPT_DYNAMIC Wed Nov 4 01:06:19 EST 2026 x86_64 x86_64 x86_64 GNU/Linux
+
+## packages
+Python 3.12.16
+aeon 1.6.0 /local/ajb2u23/src/aeon-276368489/aeon/__init__.py
+numpy 2.3.5 /local/ajb2u23/conda/env/stacking/lib/python3.12/site-packages/numpy/__init__.py
+scipy 1.17.1 /local/ajb2u23/conda/env/stacking/lib/python3.12/site-packages/scipy/__init__.py
+sklearn 1.9.1 /local/ajb2u23/conda/env/stacking/lib/python3.12/site-packages/sklearn/__init__.py
+numba 0.63.1 /local/ajb2u23/conda/env/stacking/lib/python3.12/site-packages/numba/__init__.py
+pandas 3.0.6 /local/ajb2u23/conda/env/stacking/lib/python3.12/site-packages/pandas/__init__.py
+joblib 1.6.0 /local/ajb2u23/conda/env/stacking/lib/python3.12/site-packages/joblib/__init__.py
