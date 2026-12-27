@@ -580,19 +580,11 @@ def _set_regressor_shapelet_based(
         return RDSTRegressor(random_state=random_state, n_jobs=n_jobs, **kwargs)
     elif r.startswith("strider"):
         from tsml_eval._wip.shapelet_transform._strider_regressor import (
-            ARMS,
-            NEXT_ARMS,
-            TARGET_ARMS,
+            SETTINGS,
             STRIDERRegressor,
         )
 
-        # Results stored under the ranking arms' names were not clipped.
-        arms = {n: {"quality": q, "target_rule": None} for n, q in ARMS.items()}
-        arms["STRIDER-NoClip"] = arms["STRIDER"]
-        arms["STRIDER"] = arms["STRIDERRegressor"] = {}
-        arms.update({n: {"target_rule": t} for n, t in TARGET_ARMS.items()})
-        arms.update(NEXT_ARMS)
-        settings = {n.casefold(): a for n, a in arms.items()}[r]
+        settings = {name.casefold(): s for name, s in SETTINGS.items()}[r]
         seed = 0 if random_state is None else random_state
         return STRIDERRegressor(
             **{"random_state": seed, "n_jobs": n_jobs, **settings, **kwargs}

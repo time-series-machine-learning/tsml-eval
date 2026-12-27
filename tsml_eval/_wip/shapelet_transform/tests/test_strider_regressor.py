@@ -30,7 +30,6 @@ from tsml_eval._wip.shapelet_transform._shapelet_quality import (
 )
 from tsml_eval._wip.shapelet_transform._strider_regressor import (
     ARMS,
-    NEXT_ARMS,
     TARGET_ARMS,
     STRIDERRegressor,
     _YeoJohnson,
@@ -106,7 +105,9 @@ def test_kept_scores_follow_the_measure(arm, channels):
     """Each kept shapelet has the better score of its MAX and PPV columns."""
     X, y = _data(channels=max(channels, 2))
     X = X[:, :channels]
-    model = STRIDERRegressor(ARMS[arm], draws=600, max_shapelets=50, trees=2).fit(X, y)
+    model = STRIDERRegressor(
+        ARMS[arm], draws=600, max_shapelets=50, trees=2, lengths=None
+    ).fit(X, y)
     transform = model.transform_
     features = transform.transform(X).astype(float)
     kept = np.array([s[0] for s in transform.shapelets])
@@ -187,6 +188,13 @@ def test_predictions():
     assert np.corrcoef(prediction, actual)[0, 1] > 0.95
     np.testing.assert_array_equal(model.fit(X, y).predict(test), prediction)
     np.testing.assert_allclose(model.fit(X, -y).predict(test), -prediction, atol=1e-6)
+    # Shapelets that cut the cases alike tie, and rounding decides between them, so
+    # only a change of units without rounding gives the same shapelets.
+    scaled = model.fit(X, 64 * y).predict(test)
+    np.testing.assert_allclose(scaled, 64 * prediction, rtol=1e-6)
+    # Squared correlation has no such ties.
+    model = STRIDERRegressor("squared_correlation", draws=800, trees=20)
+    prediction = model.fit(X, y).predict(test)
     scaled = model.fit(X, 1000 + 50 * y).predict(test)
     np.testing.assert_allclose(scaled, 1000 + 50 * prediction, rtol=1e-6)
 
@@ -261,29 +269,34 @@ def test_registered(arm):
     """The experiment code builds each arm by its result name."""
     model = get_regressor_by_name(arm, random_state=3)
     assert isinstance(model, STRIDERRegressor)
-    assert (model.quality, model.random_state) == (ARMS[arm], 3)
-    # Only STRIDER itself moved to clipping: the ranking arms' results predate it.
-    assert model.target_rule == ("clip" if arm == "STRIDER" else None)
+    assert model.random_state == 3
+    if arm != "STRIDER":
+        # The settings the stored results were run with, whatever the defaults are.
+        assert (model.quality, model.lengths) == (ARMS[arm], None)
+        assert model.target_rule is None
 
 
-@pytest.mark.parametrize("arm", [*NEXT_ARMS, "STRIDER-NoClip", "STRIDERRegressor"])
-def test_later_arms_registered(arm):
-    """Each differs from the default only by its own settings."""
-    expected = NEXT_ARMS.get(arm, {})
-    if arm == "STRIDER-NoClip":
-        expected = {"target_rule": None}
-    model = get_regressor_by_name(arm, random_state=3)
-    default = STRIDERRegressor(random_state=3).get_params()
-    assert model.get_params() == {**default, **expected}
-
-
-@pytest.mark.parametrize("arm", TARGET_ARMS)
-def test_target_arms_registered(arm):
-    """The target arms keep the default ranking."""
+@pytest.mark.parametrize(
+    "arm, quality, lengths, rule",
+    [
+        ("STRIDER", "variance_split", "set", "clip"),
+        ("STRIDERRegressor", "variance_split", "set", "clip"),
+        ("STRIDER-LenSet-Split", "variance_split", "set", "clip"),
+        ("STRIDER-LenSet", "squared_correlation", "set", "clip"),
+        ("STRIDER-Split", "variance_split", None, "clip"),
+        ("STRIDER-Clip", "squared_correlation", None, "clip"),
+        ("STRIDER-YeoJohnson", "squared_correlation", None, "yeo-johnson"),
+        ("STRIDER-NoClip", "squared_correlation", None, None),
+    ],
+)
+def test_names_keep_their_settings(arm, quality, lengths, rule):
+    """Written out in full, so that a new default cannot change a stored name."""
     model = get_regressor_by_name(arm, random_state=3)
     assert model.get_params() == {
         **STRIDERRegressor(random_state=3).get_params(),
-        "target_rule": TARGET_ARMS[arm],
+        "quality": quality,
+        "lengths": lengths,
+        "target_rule": rule,
     }
 
 
@@ -320,7 +333,7 @@ def test_target_rules(rule):
     model = STRIDERRegressor(draws=800, trees=20, target_rule=rule).fit(X, y)
     prediction = model.predict(50 * test)
     assert y.min() <= prediction.min() and prediction.max() <= y.max()
-    assert spearmanr(model.predict(test), actual)[0] > 0.9
+    assert spearmanr(model.predict(test), actual)[0] > 0.85
     # An extreme ridge prediction is limited before it is averaged.
     model.ridge_.predict = lambda features: np.full(len(features), 1e9)
     limited = model.predict(test)
@@ -352,11 +365,14 @@ def test_experiment_code_keeps_the_channels(tmp_path):
 
 @pytest.mark.parametrize("length, points", [(14, 7), (20, 10), (22, 11), (90, 11)])
 def test_short_series_use_fewer_points(length, points):
-    """As in the classifier, half the length below 22."""
+    """One length is halved below 22, and of the set only those that fit are used."""
     X, y = _data()
     X = np.concatenate([X, X, X], axis=2)[:, :, :length]
-    model = STRIDERRegressor(draws=100, trees=2).fit(X, y)
+    model = STRIDERRegressor(draws=100, trees=2, lengths=None).fit(X, y)
     assert {s[1] for s in model.transform_.shapelets} == {points}
+    model = STRIDERRegressor(draws=300, trees=2).fit(X, y)
+    fit = {k for k in (5, 11, 23, 47) if k <= length}
+    assert {s[1] for s in model.transform_.shapelets} == fit
 
 
 def test_unequal_length():
@@ -448,7 +464,7 @@ def test_forest_threads():
     np.testing.assert_array_equal(one.predict(X), three.predict(X))
 
 
-@pytest.mark.parametrize("name", ["STRIDER", "STRIDER-LenSet"])
+@pytest.mark.parametrize("name", ["STRIDER", "STRIDER-Clip"])
 def test_threads_and_lengths(name):
     """The name sets the lengths, and threads change only the ridge's rounding."""
     X, y = _curves()
@@ -459,7 +475,7 @@ def test_threads_and_lengths(name):
         )
         out.append(reg.fit(X[:40], y[:40]).predict(X[40:]))
         lengths = {s[1] for s in reg.transform_.shapelets}
-        assert lengths == ({11} if name == "STRIDER" else {5, 11, 23, 47})
+        assert lengths == ({11} if name == "STRIDER-Clip" else {5, 11, 23, 47})
     np.testing.assert_allclose(*out, rtol=1e-4)
 
 

@@ -1,0 +1,40 @@
+# The adopted STRIDERRegressor (four shapelet lengths, variance split ranking, clipping) on
+# TSER, the matched 58 problems, resamples 1 to 29: 1 arm, 1,682 fits, test files only.
+# Nothing is tested here: with resample 0, in STRIDER-TSER-Lengths-r0 under the same name,
+# it gives the 30 resamples that the stored results of the other regressors have.
+# Approved by Tony, 27 Dec 2026.
+#
+# Standard runner, no adapter:
+#   python <runner>/tsml_slurm.py check hali_strider_tser_r1_29.toml
+
+[experiment]
+name = "strider-tser-r1-29"
+cluster = "hali"
+resources = "cpu"
+task = "regression"
+repo_dir = "{home}/Code/tsml-eval-stride-regression-r1-29"
+branch = "ajb/stride-regression-r1-29"
+pin_commit = true
+data_dir = "{home}/Data/TSER"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/tser58.txt"
+results_dir = "{home}/Results/STC/STRIDER-TSER-r1-29"
+resamples = "1-29"
+priority = "resample"
+smallest_datasets_first = true
+n_jobs = 1
+email = ""
+
+[estimators]
+ShapeletBased = ["STRIDER-LenSet-Split"]
+
+[slurm]
+extra_sbatch = ["--time-min=04:00:00"]
+env_name = "tsml-eval"
+max_active = 20
+max_user_tasks = 1970
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'test "$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+]

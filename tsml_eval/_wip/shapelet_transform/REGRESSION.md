@@ -126,6 +126,15 @@ arm that is adopted. It has to pass the same rule. Any other weighting is explor
 (RMSE 32/26, p = 0.99). CAWPE weighting fails: RMSE 35/23, p = 0.088 on `STRIDER-LenSet-Split` and 33/25,
 p = 0.14 on `STRIDER-Split`, with no gain in MAE on either. The plain average stays.
 
+**Decision (Tony, 27 Dec 2026):** four lengths and split ranking, with clipping and the plain average, are
+`STRIDERRegressor`'s defaults. `STRIDER` in `get_regressor_by_name` is now what the results call
+`STRIDER-LenSet-Split`. Every other name keeps the settings its results were run with
+(`SETTINGS` in `_strider_regressor.py`); results stored as `STRIDER` are `STRIDER-NoClip`.
+
+`strider-tser-r1-29` (`hali_strider_tser_r1_29.toml`): the adopted regressor on resamples 1 to 29 of the 58
+problems, 1,682 fits, stored as `STRIDER-LenSet-Split`. It tests nothing new. With resample 0 it gives the
+30 resamples the published results have; the resamples are the same ones (checked on three problems).
+
 ## Protocols and the runner
 
 The reference is *From TSF to PULSAR*, sections 4.2, 4.4, 5.3 and 5.4, tables 5 and 6

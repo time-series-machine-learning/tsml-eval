@@ -11,9 +11,9 @@ STRIDE.
 only. The name does not change. Call the older results "STRIDER, 11 points" where it matters.
 
 **Classes:** `STRIDERClassifier` (`STRIDER` in `get_classifier_by_name`) has these settings built in,
-with `n_jobs` and `device`. `STRIDERRegressor` limits the ridge to the range of the training targets by
-default (26 Dec 2026, `REGRESSION.md`). It still draws 11 points; `STRIDER-LenSet` in
-`get_regressor_by_name` draws the four lengths, under test. It has `n_jobs` but no `device`. The long experiment names below keep their meaning.
+with `n_jobs` and `device`. `STRIDERRegressor` draws the same four lengths, ranks shapelets by the variance
+one split removes, and limits the ridge to the range of the training targets (27 Dec 2026,
+`REGRESSION.md`). It has `n_jobs` but no `device`. The long experiment names below keep their meaning.
 
 `STC-C3-Lean-S1000-K2000-MCR3-LenSet` in the experiment code, and `STC-C3-Lean-S1000-K2000-LenSet` on
 univariate problems, which is the same model there. Without `-LenSet` they are the 11-point

@@ -1524,6 +1524,8 @@ FreshPRINCE (6.12) and DrCIF (6.38) lead, STRIDER 7.22. One split only.
 - `stc-strider-lenset-mv43-r1-29` on Iridis 6 (Tony, approved, run by orc): the four-length STRIDER on the 43
   sound Multiverse problems, resamples 1 to 29, 1,247 fits. Branch `ajb/stc-strider-lengths`.
 - MONSTER on Iridis X (Tony, approved, run by orc): 28 datasets, 5 folds, `7065f681`.
+- `strider-tser-r1-29` on Hali (Tony, approved 27 Dec): the adopted regressor, TSER 58, resamples 1 to 29.
+- MR-Hydra on MONSTER, 22 datasets that fit in memory (Tony, approved 27 Dec, for orc): `MONSTER.md`.
 - Forecasting DROPPED (Tony, 27 Dec), see `DROPPED.md`. Before that:
 - `STRIDERRegressor` merged into this branch. Tony will run the forecasting study on hydra:
   `HYDRA_FORECASTING.md`.

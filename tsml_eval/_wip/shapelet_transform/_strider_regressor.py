@@ -1,6 +1,6 @@
 """STRIDER for a continuous target."""
 
-__all__ = ["ARMS", "NEXT_ARMS", "TARGET_ARMS", "STRIDERRegressor"]
+__all__ = ["ARMS", "NEXT_ARMS", "SETTINGS", "TARGET_ARMS", "STRIDERRegressor"]
 
 import numpy as np
 from aeon.regression.base import BaseRegressor
@@ -15,7 +15,8 @@ from ._rotation_forest_regressor import SimpleRotationForestRegressor
 from ._shapelet_quality import TARGET_MEASURES
 from .dilation import point_counts
 
-# Result names of STRIDER and of the arms that change only how candidates are ranked.
+# Studies up to 27 Dec 2026, by result name. The first changed only how candidates are
+# ranked, with 11 points and no limit on the ridge.
 ARMS = {
     "STRIDER": "squared_correlation",
     "STRIDER-RankSpearman": "spearman",
@@ -24,11 +25,23 @@ ARMS = {
 }
 # Arms that change only how the target is treated, with the default ranking.
 TARGET_ARMS = {"STRIDER-Clip": "clip", "STRIDER-YeoJohnson": "yeo-johnson"}
-# Arms on top of clipping, the default since 26 Dec 2026.
+# Arms on top of clipping. The last is the default since 27 Dec 2026.
 NEXT_ARMS = {
-    "STRIDER-LenSet": {"lengths": "set"},
-    "STRIDER-Split": {"quality": "variance_split"},
+    "STRIDER-LenSet": {"lengths": "set", "quality": "squared_correlation"},
+    "STRIDER-Split": {"lengths": None, "quality": "variance_split"},
     "STRIDER-LenSet-Split": {"lengths": "set", "quality": "variance_split"},
+}
+# Every setting that differs between the studies, by result name, so that a name keeps
+# the settings its results were run with when a default changes. "STRIDER" is the
+# exception: it is always the default, and results stored under it are STRIDER-NoClip.
+_FIRST = {"quality": "squared_correlation", "lengths": None, "target_rule": None}
+SETTINGS = {
+    **{name: {**_FIRST, "quality": q} for name, q in ARMS.items()},
+    "STRIDER-NoClip": _FIRST,
+    **{name: {**_FIRST, "target_rule": t} for name, t in TARGET_ARMS.items()},
+    **{name: {"target_rule": "clip", **arm} for name, arm in NEXT_ARMS.items()},
+    "STRIDER": {},
+    "STRIDERRegressor": {},
 }
 
 
@@ -126,16 +139,16 @@ class STRIDERRegressor(BaseRegressor):
 
     The classifier's settings, except for the ranking of candidates, the class floor
     and the heads' losses: raw series, first differences and Hilbert transform; 10,000
-    draws of 11-point dilated shapelets on 1 to 3 channels; at most min(10 n, 2,000)
-    kept, scored on at most 1,000 cases; MAX and PPV. Series shorter than 22 use half
-    their length as points.
+    draws of dilated shapelets of 5, 11, 23 or 47 points on 1 to 3 channels; at most
+    min(10 n, 2,000) kept, scored on at most 1,000 cases; MAX and PPV.
 
     Parameters
     ----------
-    quality : str, default="squared_correlation"
+    quality : str, default="variance_split"
         How candidates are ranked, by the better of MAX and PPV.
+        "variance_split" is the variance removed by the best threshold.
         "squared_correlation" is Binary F for a continuous target. "spearman" does the
-        same on ranks. "variance_split" is the variance removed by the best threshold.
+        same on ranks.
         "random" keeps candidates in random order.
     draws : int, default=10000
         Candidate shapelets.
@@ -145,9 +158,10 @@ class STRIDERRegressor(BaseRegressor):
         Trees in the rotation forest.
     random_state : int, default=0
         Seed.
-    lengths : None or "set", default=None
-        None gives every shapelet 11 points. "set" draws 5, 11, 23 or 47 for each, as
-        STRIDERClassifier does. Untested for regression, so not the default.
+    lengths : None or "set", default="set"
+        "set" draws 5, 11, 23 or 47 points for each shapelet, as STRIDERClassifier
+        does. None gives every shapelet 11 points, or half the length of series
+        shorter than 22.
     n_jobs : int, default=1
         Threads. The transform and the forest do not depend on it. The ridge uses it
         for BLAS, which can change its predictions slightly.
@@ -175,12 +189,12 @@ class STRIDERRegressor(BaseRegressor):
 
     def __init__(
         self,
-        quality="squared_correlation",
+        quality="variance_split",
         draws=10000,
         max_shapelets=2000,
         trees=200,
         random_state=0,
-        lengths=None,
+        lengths="set",
         n_jobs=1,
         target_rule="clip",
     ):
