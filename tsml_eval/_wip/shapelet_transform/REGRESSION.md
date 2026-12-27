@@ -110,6 +110,22 @@ out-of-bag and leave-one-out train files made after the timed fit (`regression_h
 test is CAWPE's, weight = train RMSE to the power -4, against the plain average of the same arm, on the
 arm that is adopted. It has to pass the same rule. Any other weighting is exploratory.
 
+**Result (27 Dec 2026):** 174 of 174 fits, none failed. Errors are relative to predicting the training mean
+(geometric mean over the 58 problems); tests are against `STRIDER-Clip`.
+
+| Arm | RMSE | MAE | RMSE better/worse | MAE better/worse | Fit, hours |
+|---|---|---|---|---|---|
+| Training mean | 1.000 | 1.000 | | | |
+| `STRIDER-Clip` | 0.575 | 0.518 | | | 2.24 |
+| `STRIDER-LenSet` | 0.565 | 0.509 | 34/24, p = 0.088 | 31/27, p = 0.24 | 3.22 |
+| `STRIDER-Split` | 0.570 | 0.513 | 33/25, p = 0.009 | 35/23, p = 0.013 | 2.75 |
+| `STRIDER-LenSet-Split` | 0.563 | 0.507 | 37/21, p = 0.012 | 36/22, p = 0.081 | 2.83 |
+
+`STRIDER-Split` passes. `STRIDER-LenSet` neither passes nor is worse, so the lengths are Tony's decision.
+`STRIDER-LenSet-Split` also passes against `STRIDER-Clip`, and does not differ from `STRIDER-Split`
+(RMSE 32/26, p = 0.99). CAWPE weighting fails: RMSE 35/23, p = 0.088 on `STRIDER-LenSet-Split` and 33/25,
+p = 0.14 on `STRIDER-Split`, with no gain in MAE on either. The plain average stays.
+
 ## Protocols and the runner
 
 The reference is *From TSF to PULSAR*, sections 4.2, 4.4, 5.3 and 5.4, tables 5 and 6

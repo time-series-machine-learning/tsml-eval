@@ -1518,7 +1518,7 @@ FreshPRINCE (6.12) and DrCIF (6.38) lead, STRIDER 7.22. One split only.
 
 ## Running (26 Dec)
 
-- `strider-tser-lengths-r0` on Hali (Tony, approved): four lengths, variance split ranking, and both, for
+- DONE 27 Dec, result in `REGRESSION.md`: `strider-tser-lengths-r0` on Hali (Tony, approved): four lengths, variance split ranking, and both, for
   regression on top of clipping. TSER 58, original split, 174 fits, forest and ridge also saved
   separately. Branch `ajb/stride-regression-lengths`; the rule is in `REGRESSION.md`.
 - `stc-strider-lenset-mv43-r1-29` on Iridis 6 (Tony, approved, run by orc): the four-length STRIDER on the 43
