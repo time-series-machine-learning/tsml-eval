@@ -12,6 +12,7 @@ from threadpoolctl import threadpool_limits
 from ._class_floor import ClassFloorTransform
 from ._ridge_regressor import BlockRidge
 from ._rotation_forest_regressor import SimpleRotationForestRegressor
+from ._series import fill_missing, pad_short
 from ._shapelet_quality import TARGET_MEASURES
 from .dilation import point_counts
 
@@ -142,6 +143,9 @@ class STRIDERRegressor(BaseRegressor):
     draws of dilated shapelets of 5, 11, 23 or 47 points on 1 to 3 channels; at most
     min(10 n, 2,000) kept, scored on at most 1,000 cases; MAX and PPV.
 
+    Missing values are interpolated within their channel, and cases to predict that are
+    shorter than every training case are extended with their last value.
+
     Parameters
     ----------
     quality : str, default="variance_split"
@@ -184,6 +188,7 @@ class STRIDERRegressor(BaseRegressor):
     _tags = {
         "capability:multivariate": True,
         "capability:unequal_length": True,
+        "capability:missing_values": True,
         "X_inner_type": ["numpy3D", "np-list"],
     }
 
@@ -222,6 +227,8 @@ class STRIDERRegressor(BaseRegressor):
         if constant:
             return self
         jobs = check_n_jobs(self.n_jobs)
+        X = fill_missing(X)
+        self._shortest = min(x.shape[1] for x in X)
         self.range_ = float(y.min()), float(y.max())
         if self.target_rule == "yeo-johnson":
             self.target_ = _YeoJohnson().fit(y)
@@ -231,7 +238,7 @@ class STRIDERRegressor(BaseRegressor):
             quality=self.quality,
             n_shapelet_samples=self.draws,
             max_shapelets=min(10 * len(y), self.max_shapelets),
-            points=int(point_counts(min(x.shape[1] for x in X), False)[0]),
+            points=int(point_counts(self._shortest, False)[0]),
             lengths=self.lengths,
             random_state=self.random_state,
             n_jobs=jobs,
@@ -255,6 +262,7 @@ class STRIDERRegressor(BaseRegressor):
             constant = np.full(len(X), self.mean_)
             self.heads_ = {"forest": constant, "ridge": constant}
             return constant
+        X = pad_short(fill_missing(X), self._shortest)
         features = self.transform_.transform(X)
         self.heads_ = {
             "forest": self.forest_.predict(features),
@@ -280,7 +288,9 @@ class STRIDERRegressor(BaseRegressor):
         if self.forest_ is None:
             constant = np.full(len(X), self.mean_)
             return {"forest": constant, "ridge": constant}
-        features = self.transform_.transform(self._preprocess_collection(X, False))
+        features = self.transform_.transform(
+            fill_missing(self._preprocess_collection(X, False))
+        )
         return {
             "forest": self.forest_.out_of_bag(features, y),
             "ridge": self._limit(self.ridge_.loo_predictions_),

@@ -250,11 +250,16 @@ def run_classification_experiment(
         cv_size = 10
         start = int(round(time.time() * 1000))
         if use_fit_predict:
-            train_probs = classifier.fit_predict_proba(X_train, y_train)
+            estimate = []
+            mem_usage, fit_and_train_time = record_max_memory(
+                lambda: estimate.append(classifier.fit_predict_proba(X_train, y_train)),
+                interval=MEMRECORD_INTERVAL,
+                return_func_time=True,
+            )
+            train_probs = estimate[0]
             needs_fit = False
             if hasattr(classifier, "fit_time_millis_"):
                 fit_time = classifier.fit_time_millis_
-            fit_and_train_time = int(round(time.time() * 1000)) - start
         else:
             _, counts = np.unique(y_cv, return_counts=True)
             cv_size = min(cv_size, max(2, int(np.min(counts))))

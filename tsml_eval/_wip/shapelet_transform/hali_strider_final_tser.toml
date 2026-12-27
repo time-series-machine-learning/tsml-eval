@@ -1,0 +1,38 @@
+# STRIDER 1.0, TSER 58, resamples 0 to 29: 1,740 fits.
+# The final version, tag strider-1.0, run as STRIDER by the standard experiment code (FINAL.md).
+[experiment]
+name = "strider-final-tser"
+cluster = "hali"
+resources = "cpu"
+task = "regression"
+repo_dir = "{home}/Code/tsml-eval-strider-final"
+branch = "ajb/strider-final"
+pin_commit = true
+data_dir = "{home}/Data/TSER"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/tser58.txt"
+results_dir = "{home}/Results/STRIDER-final/TSER"
+resamples = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
+priority = "resample"
+smallest_datasets_first = true
+n_jobs = 1
+email = ""
+
+[estimators]
+ShapeletBased = ["STRIDER"]
+
+[slurm]
+# One packed job of 10 cores: 20 free cores on one node are rare on Hali.
+mode = "farm"
+max_jobs = 1
+node_cpus = 10
+node_memory_gb = 80
+waves = 175
+memory_gb = [8, 16, 32]
+time_limit = "20:00:00"
+env_name = "tsml-eval"
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1 MEMRECORD_INTERVAL=0.1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'test "$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+]

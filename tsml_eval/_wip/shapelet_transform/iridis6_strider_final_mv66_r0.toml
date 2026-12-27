@@ -1,0 +1,32 @@
+# STRIDER 1.0, Multiverse 66, original split: 66 fits.
+# The final version, tag strider-1.0, run as STRIDER by the standard experiment code (FINAL.md).
+[experiment]
+name = "strider-final-mv66-r0"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-strider-final"
+branch = "ajb/strider-final"
+pin_commit = true
+data_dir = "{home}/Data/Multiverse"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/multiverse_core66.txt"
+results_dir = "{home}/Results/STRIDER-final/Multiverse"
+resamples = [0]
+priority = "resample"
+smallest_datasets_first = true
+train_files = true
+n_jobs = 1
+email = ""
+
+[estimators]
+ShapeletBased = ["STRIDER"]
+
+[slurm]
+env_name = "tsml-eval-torch"
+memory_gb = [8, 16, 32, 64, 128, 256, 620]
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1 MEMRECORD_INTERVAL=0.1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'test "$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+]

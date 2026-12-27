@@ -13,6 +13,7 @@ from threadpoolctl import threadpool_limits
 
 from ._class_floor import ClassFloorTransform
 from ._probability_heads import VoteHead
+from ._series import fill_missing, pad_short
 from .dilation import point_counts
 from .heads import make_head
 
@@ -27,6 +28,9 @@ class STRIDERClassifier(BaseClassifier):
 
     The same model as the experiment names STC-C3-Lean-S1000-K2000-LenSet (one channel)
     and STC-C3-Lean-S1000-K2000-MCR3-LenSet (several).
+
+    Missing values are interpolated within their channel, and cases to predict that are
+    shorter than every training case are extended with their last value.
 
     Parameters
     ----------
@@ -51,11 +55,14 @@ class STRIDERClassifier(BaseClassifier):
     ----------
     fit_seconds_ : dict
         Time to fit the transform, the forest and the ridge.
+    fit_time_millis_ : int
+        Their sum, in milliseconds. With train estimates it includes their time.
     """
 
     _tags = {
         "capability:multivariate": True,
         "capability:unequal_length": True,
+        "capability:missing_values": True,
         "capability:multithreading": True,
         "capability:train_estimate": True,
         "X_inner_type": ["numpy3D", "np-list"],
@@ -100,11 +107,13 @@ class STRIDERClassifier(BaseClassifier):
         if min(self.trees, self.draws, self.max_shapelets) < 1:
             raise ValueError("trees, draws and max_shapelets must be positive")
         self._n_jobs = check_n_jobs(self.n_jobs)
+        X = fill_missing(X)
+        self._shortest = min(x.shape[1] for x in X)
         seed = self.random_state
         if not isinstance(seed, Integral):
             seed = int(check_random_state(seed).randint(np.iinfo(np.int32).max))
         self.transform_ = ClassFloorTransform(
-            points=int(point_counts(min(x.shape[1] for x in X), False)[0]),
+            points=int(point_counts(self._shortest, False)[0]),
             n_shapelet_samples=self.draws,
             max_shapelets=min(10 * len(y), self.max_shapelets),
             random_state=seed,
@@ -133,6 +142,8 @@ class STRIDERClassifier(BaseClassifier):
             with threadpool_limits(self._n_jobs if name == "ridge" else 1):
                 out.append(getattr(head, method)(features, y))
             self.fit_seconds_[name] = perf_counter() - start
+        # Read by the experiment code, which cannot time a fit with a train estimate.
+        self.fit_time_millis_ = round(1000 * sum(self.fit_seconds_.values()))
         return VoteHead()._mean(out) if method == "fit_predict_proba" else None
 
     @staticmethod
@@ -141,6 +152,7 @@ class STRIDERClassifier(BaseClassifier):
 
     def _predict_proba(self, X):
         """Mean of the forest's and the ridge's probabilities."""
+        X = pad_short(fill_missing(X), self._shortest)
         with threadpool_limits(1):
             features = self._finite(self.transform_.transform(X))
             forest = self.heads_["forest"].predict_proba(features)

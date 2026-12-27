@@ -172,7 +172,10 @@ def test_float32_cache_and_refit(cls):
     assert rst.transform(X).shape == (10, 0)
 
 
-@pytest.mark.parametrize("measure", list(QUALITY_MEASURES))
+# Mutual information has its own reference in test_selection_arms.py.
+@pytest.mark.parametrize(
+    "measure", [m for m in QUALITY_MEASURES if m != "mutual_information"]
+)
 def test_quality_against_reference(measure):
     """Check the compiled scores against independent implementations with ties."""
     x = np.array([0.0, 0.0, 0.5, 1.0, 0.3, 0.5, 0.4, 0.7, 0.6])
