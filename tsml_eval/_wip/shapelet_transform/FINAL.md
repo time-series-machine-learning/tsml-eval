@@ -24,8 +24,11 @@ use is `ajb/strider-final`, which must not move. The paper calls the method STRI
 | MONSTER 28 | 5 supplied folds | 140 | `monster.py`, as in `MONSTER.md` | 9.5 GPU hours for fold 0 |
 | EEG core 90 (optional, to see if it adds anything) | original split | 90 | `iridis6_strider_final_eeg90_r0.toml` | about 6 |
 
-TSER has 63 problems. The 58 are those the published regressors finished; left out are the three BIDMC32,
-NewsTitleSentiment and PPGDalia_eq.
+TSER has 63 problems. The 58 leave out the three BIDMC32, NewsTitleSentiment and PPGDalia_eq. **Correction, 28 Dec:**
+this file said the published regressors had not finished those five. They have: aeon serves all 30 resamples of
+all 19 regressors on them. STRIDER is being run on the five (`hali_strider_final_tser5.toml`, 150 fits), and the
+paper should then use all 63. RDST and MR-Hydra are being run on the large Multiverse problems they have no stored
+result for (`hali_mv_missing_rdst.toml`, `hali_mv_missing_mrhydra.toml`), to compare on 65 problems, not 62.
 
 ## What it should show (written before any result)
 
