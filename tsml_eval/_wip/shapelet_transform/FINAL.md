@@ -46,3 +46,27 @@ A sanity check, not another experiment. **No result here changes the design.**
   predictions, to the last digit.
 - **The first ten fits of each Hali job include compiling the code** (15 seconds for UCR, about 27 for TSER), as
   they started together in a new checkout. Repeat those 20 fits at the end before using their times.
+
+### 28 December: Hali finished
+
+Both runs completed with no failures, and all 10,260 files were copied to `D:/Results/STRIDER-final` and match Hali by checksum.
+
+- **UCR, 4,260 fits: every stored prediction and probability is reproduced exactly.** The means do not change: accuracy 87.64,
+  balanced accuracy 85.68, log loss 0.386 on the 142; 88.83 / 87.15 / 0.354 on the 112; 83.20 / 80.19 / 0.504 on the extra 30.
+- **TSER, 1,740 fits: the original split is reproduced exactly on all 58.** Resamples 1 to 29 are new.
+- **Do not use the new fit times.** UCR takes 0.95 h for one split against 0.61 h before with the same models: about 2.4 s more
+  on every small fit, and about 1.45 times on large fits and on prediction. The nodes are shared; the cause has not been shown.
+  Hydra's control took 0.73 h and the older Hali run of the original split 0.69 h. Times for the paper need a separate run.
+
+TSER, 58 problems, mean of 30 resamples, against the 19 published regressors. p is Wilcoxon on log ratios, Holm over the 19.
+
+| Published | Mean rank RMSE | STRIDER wins | RMSE ratio | p | Mean rank MAE | STRIDER wins | MAE ratio | p |
+|---|---|---|---|---|---|---|---|---|
+| STRIDER | 4.02 | | | | 5.26 | | | |
+| DrCIF | 4.47 | 36 | 0.932 | 0.032 | 4.95 | 32 | 0.940 | 0.56 |
+| FreshPRINCE | 4.93 | 33 | 0.975 | 0.15 | 5.07 | 27 | 1.011 | 0.69 |
+| Rotation forest | 6.24 | 40 | 0.891 | 0.007 | 6.02 | 33 | 0.915 | 0.56 |
+| InceptionTime | 6.95 | 42 | 0.863 | 0.018 | 7.34 | 36 | 0.904 | 0.56 |
+
+Resamples 1 to 29 alone, which played no part in the design, give the same picture (rank 3.97 on RMSE, DrCIF p = 0.032).
+STRIDER is worse than predicting the training mean on 11 of the 58, original split.
