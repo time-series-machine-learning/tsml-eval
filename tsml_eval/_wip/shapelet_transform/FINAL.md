@@ -55,8 +55,9 @@ Both runs completed with no failures, and all 10,260 files were copied to `D:/Re
   balanced accuracy 85.68, log loss 0.386 on the 142; 88.83 / 87.15 / 0.354 on the 112; 83.20 / 80.19 / 0.504 on the extra 30.
 - **TSER, 1,740 fits: the original split is reproduced exactly on all 58.** Resamples 1 to 29 are new.
 - **Do not use the new fit times.** UCR takes 0.95 h for one split against 0.61 h before with the same models: about 2.4 s more
-  on every small fit, and about 1.45 times on large fits and on prediction. The nodes are shared; the cause has not been shown.
-  Hydra's control took 0.73 h and the older Hali run of the original split 0.69 h. Times for the paper need a separate run.
+  on every small fit, and about 1.45 times on large fits and on prediction. The 2.4 s fits the lack of a warm-up: the older runner
+  loaded the compiled code before the clock started, the standard one does not. The 1.45 has not been explained; the nodes are shared.
+  Hydra's control took 0.73 h and the older Hali run of the original split 0.69 h. Times for the paper need a separate run: `HYDRA_TIMING.md`.
 
 TSER, 58 problems, mean of 30 resamples, against the 19 published regressors. p is Wilcoxon on log ratios, Holm over the 19.
 
