@@ -71,3 +71,22 @@ TSER, 58 problems, mean of 30 resamples, against the 19 published regressors. p 
 
 Resamples 1 to 29 alone, which played no part in the design, give the same picture (rank 3.97 on RMSE, DrCIF p = 0.032).
 STRIDER is worse than predicting the training mean on 11 of the 58, original split.
+
+## HC2 and HC2.1 over 30 Multiverse resamples (28 Dec, set up, not submitted)
+
+The ensembles weight each component by its train accuracy, and the stored components have
+no train files for resamples 1 to 29. So far HC2.1 on the Multiverse is on the original
+split only (65 problems).
+
+- Config: `iridis6_hc2_components_mv40.toml`. Arsenal, DrCIF-500, TDE and STC on 40 problems,
+  resamples 0 to 29, 4,800 fits, from the code and environment of the final STRIDER runs.
+- STC is included because HC2 has to be rebuilt from the same three other components.
+- The 40 are the sound 43 less AustraliaRainfall_disc, EigenWorms and Skoda. On those a
+  component lacks some or all of the resamples, and TDE takes 137 and 42 hours a fit on
+  AustraliaRainfall_disc and Skoda.
+- Cost, from the stored original split: about 2,050 core hours, the longest fit about 7.
+- Checks when it is back: all 9,600 files; test labels equal to STRIDER's; test predictions
+  compared with the stored test files, which older code produced; HC2 compared with the
+  stored HC2.
+- Then HC2.1 against HC2 on the 40 problems, both rebuilt with prior correction 0.5. It
+  goes in the paper whatever it shows, beside the original splits and not pooled with them.

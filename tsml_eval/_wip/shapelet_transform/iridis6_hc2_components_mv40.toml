@@ -1,0 +1,45 @@
+# The four HC2 components with train files, for HC2 and HC2.1 over 30 resamples on the
+# Multiverse: 4 classifiers x 40 problems x 30 resamples = 4,800 fits.
+#
+# The stored results for resamples 1 to 29 have no train files, and the ensembles need
+# them for their weights. Resample 0 is included so that all 30 come from one run and
+# can be compared with the stored files. STRIDER's files already exist (fa9c3257).
+#
+# 43 problems without subject overlap, less three on which a component cannot finish or
+# never has: AustraliaRainfall_disc, EigenWorms (DrCIF) and Skoda (TDE). These are the 40
+# problems in the paper's table of 30 resamples.
+[experiment]
+name = "hc2-components-mv40-r0-29"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-strider-final"
+branch = "ajb/strider-final"
+pin_commit = true
+data_dir = "{home}/Data/Multiverse"
+datasets = "{repo}/tsml_eval/_wip/shapelet_transform/multiverse_sound43.txt"
+exclude_datasets = ["AustraliaRainfall_disc", "EigenWorms", "Skoda"]
+# On Home, not ~/Results: Scratch is close to its file limit and this adds 9,600 files.
+results_dir = "{home}/HC2-Components/Multiverse"
+resamples = 30
+priority = "resample"
+smallest_datasets_first = true
+train_files = true
+n_jobs = 1
+email = ""
+
+[estimators]
+ConvolutionBased = ["Arsenal"]
+IntervalBased = ["DrCIF-500"]
+DictionaryBased = ["TDE"]
+ShapeletBased = ["STC"]
+
+[slurm]
+env_name = "tsml-eval-torch"
+memory_gb = [4, 8, 16, 32, 64, 128, 256, 620]
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1 MEMRECORD_INTERVAL=0.1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'test "$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+]
