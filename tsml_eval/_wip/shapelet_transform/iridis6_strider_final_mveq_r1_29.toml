@@ -1,0 +1,32 @@
+# STRIDER 1.0 on the archive equal length files (_eq), resamples 1 to 29 of the 4 unequal length problems among the 43: 116 fits.
+# See STRIDER_EQ.md.
+[experiment]
+name = "strider-final-mveq-r1-29"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-strider-final"
+branch = "ajb/strider-final"
+pin_commit = true
+data_dir = "{home}/Data/Multiverse-eq"
+datasets = "{home}/Data/Multiverse-eq/unequal4.txt"
+results_dir = "{home}/Results/STRIDER-final/Multiverse-eq"
+resamples = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
+priority = "resample"
+smallest_datasets_first = true
+train_files = true
+n_jobs = 1
+email = ""
+
+[estimators]
+ShapeletBased = ["STRIDER"]
+
+[slurm]
+env_name = "tsml-eval-torch"
+memory_gb = [8, 16, 32, 64, 128, 256, 620]
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1 MEMRECORD_INTERVAL=0.1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'test "$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+]
