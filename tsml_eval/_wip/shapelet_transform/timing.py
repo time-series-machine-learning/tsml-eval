@@ -28,6 +28,21 @@ HERE = Path(__file__).resolve().parent
 METHODS = ("STRIDER", "RDST", "MR-Hydra")
 CODE_NAMES = {"MR-Hydra": "MRHydra"}
 THREADS = ("NUMBA", "OMP", "OPENBLAS", "MKL")
+# The archive's versions with equal lengths or with missing values filled. The stored
+# results of RDST and MR-Hydra used them. STRIDER takes the original files.
+VERSIONS = {
+    "AsphaltObstaclesCoordinates": "_eq",
+    "AsphaltRegularityCoordinates": "_eq",
+    "CharacterTrajectories": "_eq",
+    "CounterMovementJump": "_eq",
+    "JapaneseVowels": "_eq",
+    "SpokenArabicDigits": "_eq",
+    "BeijingPM10Quality_disc": "_nmv",
+    "BeijingPM25Quality_disc": "_nmv",
+    "BenzeneConcentration_disc": "_nmv",
+    "HouseholdPowerConsumption1_disc": "_nmv",
+    "HouseholdPowerConsumption2_disc": "_nmv",
+}
 
 
 def needs():
@@ -52,6 +67,12 @@ def problems(collection):
 def memory(need, method):
     """GB to set aside for a fit: a fifth more than was measured, and one more."""
     return 1.2 * need[method] + 1
+
+
+def data_file(data, method, problem, split):
+    """The .ts file a method reads for a problem."""
+    version = "" if method == "STRIDER" else VERSIONS.get(problem, "")
+    return Path(data) / problem / f"{problem}{version}_{split}.ts"
 
 
 def result_file(results, collection, method, problem):
@@ -87,7 +108,7 @@ def measure(method, X_train, y_train, X_test, measured=_measured):
     with threadpool_limits(limits=1):
         rng = np.random.default_rng(1)
         # Several channels where there are several: other compiled code is used.
-        warm = rng.normal(size=(16, min(X_train.shape[1], 4), 32))
+        warm = rng.normal(size=(16, min(X_train[0].shape[0], 4), 32))
         start = perf_counter()
         model().fit(warm, np.arange(16) % 2).predict_proba(warm[:4])
         info = {"warm_up_s": perf_counter() - start}
@@ -103,11 +124,13 @@ def measure(method, X_train, y_train, X_test, measured=_measured):
 
 def one(data, results, collection, method, problem, measured=_measured):
     """Measure one fit on the original split and write its file."""
+    from aeon.datasets import load_from_ts_file
     from sklearn.preprocessing import LabelEncoder
 
-    from tsml_eval.utils.datasets import load_experiment_data
-
-    X_train, y_train, X_test, y_test, _ = load_experiment_data(data, problem, 0, False)
+    (X_train, y_train), (X_test, y_test) = (
+        load_from_ts_file(str(data_file(data, method, problem, split)))
+        for split in ("TRAIN", "TEST")
+    )
     encoder = LabelEncoder().fit(y_train)
     y_train, y_test = encoder.transform(y_train), encoder.transform(y_test)
     probs, info = measure(method, X_train, y_train, X_test, measured)
@@ -124,8 +147,8 @@ def one(data, results, collection, method, problem, measured=_measured):
         **info,
         "train_cases": len(y_train),
         "test_cases": len(y_test),
-        "channels": X_train.shape[1],
-        "length": X_train.shape[2],
+        "channels": X_train[0].shape[0],
+        "length": max(x.shape[1] for x in X_train),
         "predictions_md5": hashlib.md5(
             predicted.astype(np.int64).tobytes()
         ).hexdigest(),
@@ -211,9 +234,11 @@ def run(data, results, jobs=8, gigabytes=130, only=None):
         if collection not in data or only and problem not in only:
             continue
         folder = data[collection]
-        file = Path(folder) / problem / f"{problem}_TRAIN.ts"
-        if not file.exists():
-            raise FileNotFoundError(file)
+        for method in METHODS:
+            for split in ("TRAIN", "TEST"):
+                file = data_file(folder, method, problem, split)
+                if not file.exists():
+                    raise FileNotFoundError(file)
         tasks.append((folder, results, collection, problem, turn, need))
     tasks.sort(key=lambda t: -t[-1]["hours"])
     names = physical_cores()[-jobs:]

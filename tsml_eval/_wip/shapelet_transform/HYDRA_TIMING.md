@@ -48,6 +48,18 @@ python -m tsml_eval._wip.shapelet_transform.timing score <results> --output timi
 - Watch `free -g` while the BIDMC32 problems run, near the start. If less than 15 GB is available, stop and tell Tony.
 - Do not change settings or code. A failed fit is a result too: report the end of its log and carry on.
 
+## Second run, for the 28 fits that failed (start only when Tony says)
+
+The failures were gaps in `timing.py`, now fixed. RDST and MR-Hydra now read the archive's `_eq` or `_nmv` files on those
+11 problems, as in their stored results, and STRIDER reads the original files.
+
+- Update your worktree to the commit that adds this section, or later, and record it. Same environment, aeon, cores and memory.
+- Each of the 11 problem folders needs its `_eq` or `_nmv` pair beside the original (`VERSIONS` in `timing.py`). The run stops at
+  once with `FileNotFoundError` if one is missing: tell Tony, and do not make one yourself.
+- Run the tests, then the third and fourth commands above with the **same results folder**. Finished fits are skipped, so only
+  the 28 run. Machine quiet, as before.
+- Update `timing.csv` (612 rows), `failed.txt`, `machine.txt` and `NOTES.md` on `ajb/stc-hydra-timing`.
+
 ## Send back
 
 On a branch `ajb/stc-hydra-timing`:

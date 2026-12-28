@@ -17,20 +17,28 @@ def _measured(call):
     return call(), perf_counter() - start, 1
 
 
-def _write(folder, name, channels):
+def _text(value):
+    return "?" if np.isnan(value) else f"{value:.5f}"
+
+
+def _write(folder, name, channels, version="", unequal=False, missing=False):
     rng = np.random.default_rng(0)
-    (folder / name).mkdir(parents=True)
+    (folder / name).mkdir(parents=True, exist_ok=True)
     for part, n in (("TRAIN", 12), ("TEST", 6)):
-        lines = [f"@problemName {name}", "@timestamps false", "@missing false"]
+        lines = [f"@problemName {name}", "@timestamps false", f"@missing {str(missing).lower()}"]
         lines += [f"@univariate {str(channels == 1).lower()}"]
         lines += [f"@dimensions {channels}"] if channels > 1 else []
-        lines += ["@equalLength true", "@seriesLength 30", "@classLabel true b a"]
+        lines += ["@equalLength false"] if unequal else ["@equalLength true"]
+        lines += [] if unequal else ["@seriesLength 30"]
+        lines += ["@classLabel true b a"]
         lines += ["@data"]
         for i in range(n):
             x = rng.normal(size=(channels, 30)) + (i % 2) * np.sin(np.arange(30))
-            series = ":".join(",".join(f"{v:.5f}" for v in c) for c in x)
+            x = x[:, : 30 - i % 5] if unequal else x
+            x[0, 3:6] = np.nan if missing else x[0, 3:6]
+            series = ":".join(",".join(map(_text, c)) for c in x)
             lines.append(f"{series}:{'ab'[i % 2]}")
-        file = folder / name / f"{name}_{part}.ts"
+        file = folder / name / f"{name}{version}_{part}.ts"
         file.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -59,6 +67,27 @@ def test_one(tmp_path, method, channels):
     assert (a["train_cases"], a["test_cases"], a["channels"]) == (12, 6, channels)
     b = timing.one(*args, measured=_measured)
     assert a["predictions_md5"] == b["predictions_md5"]
+
+
+@pytest.mark.parametrize("method", METHODS)
+@pytest.mark.parametrize(
+    "problem", ["JapaneseVowels", "HouseholdPowerConsumption1_disc"]
+)
+def test_unequal_or_missing(tmp_path, method, problem):
+    if method == "MR-Hydra":
+        pytest.importorskip("torch")
+    unequal = problem == "JapaneseVowels"
+    data, version = tmp_path / "data", timing.VERSIONS[problem]
+    _write(data, problem, 3, unequal=unequal, missing=not unequal)
+    _write(data, problem, 3, version)
+    row = timing.one(str(data), tmp_path, "Multiverse", method, problem, _measured)
+    assert (row["channels"], row["length"], row["train_cases"]) == (3, 30, 12)
+    used = timing.data_file(data, method, problem, "TRAIN").name
+    assert used == f"{problem}{'' if method == 'STRIDER' else version}_TRAIN.ts"
+
+
+def test_versions_are_timed_problems():
+    assert set(timing.VERSIONS) <= set(timing.problems("Multiverse"))
 
 
 def test_memory_is_shared_in_order():
