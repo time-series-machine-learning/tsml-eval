@@ -28,7 +28,9 @@ TSER has 63 problems. The 58 leave out the three BIDMC32, NewsTitleSentiment and
 this file said the published regressors had not finished those five. They have: aeon serves all 30 resamples of
 all 19 regressors on them. STRIDER is being run on the five (`hali_strider_final_tser5.toml`, 150 fits), and the
 paper should then use all 63. RDST and MR-Hydra are being run on the large Multiverse problems they have no stored
-result for (`hali_mv_missing_rdst.toml`, `hali_mv_missing_mrhydra.toml`), to compare on 65 problems, not 62.
+result for (`hali_mv_missing_rdst.toml`, `hali_mv_missing_mrhydra.toml`), to compare on 65 problems, not 62. On TSER both
+have only 45 of 63 original splits; the other 18 each (`hali_tser_missing_rdst.toml`, `hali_tser_missing_mrhydra.toml`)
+start by themselves when the five TSER problems finish. Many of those are small, so size is not why they are missing.
 
 ## What it should show (written before any result)
 
