@@ -1,6 +1,7 @@
 # LITE on raw series, differences and Hilbert: ten single networks on the 102 UCR problems where five
 # LITE networks took under half an hour (Iridis X, original split). See LITE_VIEWS.md. For the next
 # stage, not the STRIDER paper. NOT TO BE SUBMITTED until Tony says so.
+# Run the runner with ~/.conda/envs/tsml-eval-gpu/bin/python: it builds the networks, which needs TensorFlow.
 # All 142 problems: use {repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt
 [experiment]
 name = "lite-views-ucr-r0"
@@ -26,7 +27,7 @@ DeepLearning = [
 ]
 
 [slurm]
-max_active = 12
+max_active = 24   # Hali runs at most 4 GPUs per user; the rest wait, so the 15 minute refill never runs dry
 env_name = "tsml-eval-gpu"
 memory_gb = [32, 64, 128]
 time_limit = "12:00:00"

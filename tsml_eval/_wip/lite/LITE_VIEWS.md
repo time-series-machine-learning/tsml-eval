@@ -17,6 +17,7 @@
 Ten single networks, original split: `LITE-Raw-1` to `6`, `LITE-Diff-1`, `2`, `LITE-Hilbert-1`, `2`. 102 UCR problems where five
 networks took under half an hour on Iridis X, so 1,020 fits. LITETime's times on Hali's GPUs (resample 1) give about 49 GPU hours,
 plus about a minute to start each job, 66 in all. All 142 problems: 96, or about 120 with starting.
+Hali allows 4 GPUs per user, so at best about 17 hours for the 102 and 30 for all 142.
 
 ## Comparison, fixed before any results
 
