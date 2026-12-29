@@ -36,6 +36,9 @@ deep_learning_classifiers = [
     ["cslclassifier", "csl"],
     ["softshapeclassifier", "softshape"],
     ["milletclassifier", "millet"],
+    # LITE on raw series, differences and Hilbert (tsml_eval._wip.lite)
+    ["liteviewsclassifier", "lite-views"],
+    *[f"lite-{v}-{i}" for v in ("raw", "diff", "hilbert") for i in range(1, 7)],
 ]
 neuro_classifiers = [
     ["eegnetclassifier", "eegnet"],
@@ -402,6 +405,17 @@ def _set_classifier_deep_learning(
         from tsml_eval._wip.deep_shapelets import MILLETClassifier
 
         return MILLETClassifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    elif c == "liteviewsclassifier" or c == "lite-views":
+        from tsml_eval._wip.lite._lite_views import LITEViewsClassifier
+
+        return LITEViewsClassifier(random_state=random_state, **kwargs)
+    elif c.startswith("lite-"):
+        from tsml_eval._wip.lite._lite_views import LITEViewClassifier
+
+        _, view, member = c.split("-")
+        return LITEViewClassifier(
+            view=view, member=int(member), random_state=random_state, **kwargs
+        )
     else:
         raise ValueError(f"UNKNOWN CLASSIFIER: {c} in get_classifier_by_name")
 
