@@ -1,5 +1,21 @@
 # STRIDER on MONSTER
 
+**29 Dec 2026, Tony: S2Agri-17 and S2Agri-34 are dropped from the paper. We report 26 datasets, and 18 outside the Multiverse.**
+Nothing else is subsampled. The two S2Agri-10pc sets stay, and STRIDER uses all their training cases. The paper states the
+omission and gives our one million case scores for the two (accuracy 94.88 and 94.20, fifth of eight on both). No rare class
+sampling in the paper. Five folds, published results for the others, WISDM fold 3 left out for all (two published results missing):
+
+| 26 datasets | Accuracy | Rank | Better/worse, p | Balanced | Log loss | Rank |
+|---|---|---|---|---|---|---|
+| STRIDER | 81.17 | 2.69 | | 75.73 | 0.539 | 2.15 |
+| Quant | 80.28 | 3.23 | 13/13, 0.41 | not published | 0.583 | 2.35 |
+| ConvTran | 78.71 | 3.54 | 17/9, 0.25 | 73.80 | 1.001 | 3.46 |
+| HInceptionTime | 75.49 | 4.12 | 20/6, 0.002 | 70.15 | 1.721 | 5.04 |
+| Majority | 36.72 | | | 23.37 | 1.805 | |
+
+On the 18: STRIDER 79.78, Quant 79.25 (8/10), ConvTran 77.00 (10/8); Quant has the better log loss rank (2.33 v 2.50).
+The rest of this file is older and still says 28.
+
 26 Dec 2026. 28 datasets, 5 supplied folds each, on Iridis. `monster.py` runs it.
 
 ## What runs

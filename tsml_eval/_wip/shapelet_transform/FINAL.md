@@ -132,3 +132,17 @@ filled run, and Skoda, EigenWorms and AustraliaRainfall_disc are not in either r
 
 HC2.1 v HC2: accuracy 22/9 (p=0.005), log loss 24/10 (p=0.007). DuckDuckGeese gains 25.6; without it the mean gain is 1.54, not
 2.25. Median 0.88. EthanolConcentration loses 7.1. p values not corrected. On the original split of the same 34: 15/11, p=0.23.
+
+## Sign-off list (29 Dec, evening). Tony signs off results Wed 30 or Thu 31 Dec; arXiv version this week
+
+In the paper and ShapeletBasedTSML, both committed locally and not pushed: hydra timings (939ff664, 612/612; predictions match the
+stored ones), STRIDER on `_eq`, HC2.1 over 30 resamples of 34 problems, TSER on 63 (r0) and 55 (30 splits), MONSTER on 26.
+Made by `D:/Results/STRIDER-final/paper-tables/update_20261229{,b}.py`, `tools/make_tables.py` and `tools/make_figures.py`.
+
+One core on hydra, fit then predict, in minutes: UCR 142 STRIDER 31.8 + 6.2, RDST 22.4 + 24.1, MR-Hydra 36.1 + 43.0. Multiverse 62
+STRIDER 77 + 9, RDST 308 + 100, MR-Hydra 195 + 35.
+
+Waiting: (1) 44 RDST and MR-Hydra fits, Iridis 6; (2) HC2 components on six more problems, Iridis 6 (34 to 40); (3) Shapeleter timing on
+hydra, asked for by orc with Tony's approval; (4) balanced accuracy of Quant, Hydra and extra trees on MONSTER from orc's reruns.
+Only (1) holds up a table. Writing left: abstract, main findings, conclusions, code link, and Section 5.4's cost by stage
+(measure it or cut it). Repo: `benchmark.py` must read `_eq` and `_nmv` files.
