@@ -1,0 +1,41 @@
+# The four HC2 components with train files, on the archive's equal length (_eq) or filled
+# (_nmv) files of six Multiverse problems: 4 classifiers x 6 problems x 30 resamples = 720 fits.
+#
+# iridis6_hc2_components_mv40.toml read the original files of these six, by mistake. Arsenal,
+# DrCIF and TDE failed on all six, and STC on the two with missing values. STC did run on the
+# four with unequal lengths, but those files are not used either: every method uses _eq.
+# Set up the folder of links first: see "Filled files" in STRIDER_EQ.md.
+[experiment]
+name = "hc2-components-mvfilled6-r0-29"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-strider-final"
+branch = "ajb/strider-final"
+pin_commit = true
+data_dir = "{home}/Data/Multiverse-filled"
+datasets = "{home}/Data/Multiverse-filled/filled6.txt"
+# On Home, not ~/Results: Scratch is close to its file limit and this adds 1,440 files.
+results_dir = "{home}/HC2-Components/Multiverse-filled"
+resamples = 30
+priority = "resample"
+smallest_datasets_first = true
+train_files = true
+n_jobs = 1
+email = ""
+
+[estimators]
+ConvolutionBased = ["Arsenal"]
+IntervalBased = ["DrCIF-500"]
+DictionaryBased = ["TDE"]
+ShapeletBased = ["STC"]
+
+[slurm]
+env_name = "tsml-eval-torch"
+memory_gb = [4, 8, 16, 32, 64, 128, 256, 620]
+setup = [
+    'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1 MEMRECORD_INTERVAL=0.1',
+    'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+    'test "$(git -C "$HOME/Code/aeon-head" rev-parse HEAD)" = 276368489fb26369ff38ce7195ac449e3053bc48',
+    'git -C "$HOME/Code/aeon-head" diff --quiet HEAD -- aeon',
+]

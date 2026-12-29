@@ -95,3 +95,16 @@ split only (65 problems).
   stored HC2.
 - Then HC2.1 against HC2 on the 40 problems, both rebuilt with prior correction 0.5. It
   goes in the paper whatever it shows, beside the original splits and not pooled with them.
+
+## TSER: which problems are resampled (Tony, 29 Dec)
+
+Report the original split on all 63 problems, and 30 resamples only on those that pass the screen used for the Multiverse.
+
+- **Rule:** scale each regressor's RMSE by its mean over resamples 1 to 29, average over the 19 published regressors, and leave
+  a problem out if its original split is more than three standard deviations above the mean of its resamples. STRIDER is not used.
+- **Out, 8:** BIDMC32HR, BIDMC32RR, BIDMC32SpO2, BeijingPM10Quality_nmv, BeijingPM25Quality_nmv, BenzeneConcentration_nmv,
+  IEEEPPG and PPGDalia_eq, all 13 deviations or more. The next is LiveFuelMoistureContent at 2.7, so the threshold hardly matters.
+- **Ranks of 20 on the other 55 (30 splits):** RMSE STRIDER 3.69, DrCIF 4.20, FreshPRINCE 4.91; MAE DrCIF 4.71, FreshPRINCE and
+  STRIDER 5.02. On all 63 original splits: RMSE STRIDER 5.48, FreshPRINCE 5.79, DrCIF 5.89; MAE DrCIF and FreshPRINCE 6.14,
+  STRIDER 6.19.
+- The first place on MAE over 63 problems and 30 splits (5.10) came from the leaking problems. Do not use it.
