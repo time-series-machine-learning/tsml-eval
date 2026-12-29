@@ -1597,3 +1597,23 @@ gives it the mean weight of the other four. MR-Hydra added the same way is a con
 - LITE is weak alone, so the gain is from diversity. On the Multiverse the weight matters, so it needs train files.
 - Cost of LITE: 83 GPU hours on UCR 142 and 346 on the Multiverse 66, one split. 10-fold CV train files were put at about 750
   GPU hours for UCR. Cheaper idea, untested: train the five networks on five folds, each leaving one out, so the train estimate is free.
+
+**Correction, later on 29 Dec (Tony asked whether train files existed): they do, for 95 of the UCR 112.** They are in
+`C:/ResultsWorkingArea/HC3/LiteTime` on goblin (Jan 2024, cross-validated train files, 2,848 over 30 resamples). Missing:
+HandOutlines and the 16 from ToeSegmentation1 to Yoga. Splits and labels match ours on all 95; mean train accuracy 85.4,
+test 84.8. None for the Multiverse. LITE now has its own weight (train accuracy ** 4), `analysis/hc21_lite_own_weight.py`,
+which reproduces the published HC2.1 on every split used. Test predictions are from the same 2024 run.
+
+| Balanced accuracy, 95 UCR problems | Original split | Mean of resamples 0 to 9 (FordB 8) |
+|---|---|---|
+| HC2.1 | 85.56 | 87.37 |
+| + LITE, own weight | 86.08 (51/19, p<0.001) | 87.90 (64/23, p<0.001) |
+| LITE in place of Arsenal, own weight | 86.29 (51/20, p<0.001) | 88.17 (68/20, p<0.001) |
+| + MR-Hydra, own weight | 85.62 (48/29, p=0.24) | not available (files for resamples 0 to 2 only) |
+| LITE alone | 82.85 | 84.87 |
+| Majority | 28.89 | 28.89 |
+
+- Accuracy over 10 resamples: 88.97 to 89.37 added, 89.47 in place of Arsenal. Log loss 0.358 to 0.341 added, 0.356 in place.
+- In place of Arsenal v added, 10 resamples: +0.28 balanced accuracy (57/28, p<0.001), but worse log loss.
+- The 10-fold CV run on Iridis X (`universe-ucr-litetime-train0`, 12 Dec, 142 problems, resample 0) was copied to D: two hours
+  after it started, with 4 train files. orc asked to look for the rest.

@@ -2,7 +2,7 @@
 
 Usage: python hc21_lite.py <UCR|Multiverse> <output folder>
 Rebuilds HC2.1 (weights train accuracy ** 4, probabilities over class prior ** 0.5) and checks it
-against the published scores. LITE has no train files, so it gets the mean weight of the others.
+against the published scores. LITE has train files on 95 UCR problems only (see hc21_lite_own_weight.py), so here it gets the mean weight of the others.
 """
 import sys, os
 import numpy as np, pandas as pd
