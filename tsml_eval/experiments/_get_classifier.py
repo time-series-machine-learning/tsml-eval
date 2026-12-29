@@ -39,6 +39,12 @@ deep_learning_classifiers = [
     # LITE on raw series, differences and Hilbert (tsml_eval._wip.lite)
     ["liteviewsclassifier", "lite-views"],
     *[f"lite-{v}-{i}" for v in ("raw", "diff", "hilbert") for i in range(1, 7)],
+    # the same networks, trained faster
+    "lite-memory",
+    "lite-fast-1",
+    "lite-fast-6",
+    "lite-fast-6-xla",
+    "lite-fast-views",
 ]
 neuro_classifiers = [
     ["eegnetclassifier", "eegnet"],
@@ -409,6 +415,20 @@ def _set_classifier_deep_learning(
         from tsml_eval._wip.lite._lite_views import LITEViewsClassifier
 
         return LITEViewsClassifier(random_state=random_state, **kwargs)
+    elif c == "lite-memory":  # one network, best weights kept in memory
+        from tsml_eval._wip.lite._lite_memory import IndividualLITEClassifier
+
+        return IndividualLITEClassifier(random_state=random_state, **kwargs)
+    elif c.startswith("lite-fast-"):  # networks on the raw series, or two on each view
+        from tsml_eval._wip.lite._lite_fast import LITEFastClassifier
+
+        if c == "lite-fast-views":
+            kwargs = {"views": ("raw", "diff", "hilbert"), "n_per_view": 2, **kwargs}
+        else:
+            kwargs = {"n_per_view": int(c.split("-")[2]), **kwargs}
+        return LITEFastClassifier(
+            jit=c.endswith("xla"), random_state=random_state, **kwargs
+        )
     elif c.startswith("lite-"):
         from tsml_eval._wip.lite._lite_views import LITEViewClassifier
 
