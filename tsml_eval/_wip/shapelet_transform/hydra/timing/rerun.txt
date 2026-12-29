@@ -1,3 +1,4 @@
+# The 28 fits that failed in the first run, rerun on 29 December on the _eq / _nmv versions (all finished)
 MR-Hydra AsphaltObstaclesCoordinates
 MR-Hydra AsphaltRegularityCoordinates
 MR-Hydra BeijingPM10Quality_disc

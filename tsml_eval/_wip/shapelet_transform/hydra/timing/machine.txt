@@ -18,7 +18,8 @@ memory at end:
 Mem:             187          19         122           0          47         167
 Swap:              7           2           5
 jobs: 8 (timing.py default), cores 24-31, memory share 130 GB
-fits: 612 run, 584 finished, 28 failed (failed.txt)
+fits: 612; 584 in the first run, the 28 that failed rerun on the _eq / _nmv data (rerun.txt); all 612 finished
+rerun: 2026-12-29T19:38:20 to 19:50:22, load 0.18 at start, same code, cores 24-31, 8 at once
 lowest available memory during the run (15 s samples): 13:51:50 avail 91
 
 ## lscpu
