@@ -108,3 +108,27 @@ Report the original split on all 63 problems, and 30 resamples only on those tha
   STRIDER 5.02. On all 63 original splits: RMSE STRIDER 5.48, FreshPRINCE 5.79, DrCIF 5.89; MAE DrCIF and FreshPRINCE 6.14,
   STRIDER 6.19.
 - The first place on MAE over 63 problems and 30 splits (5.10) came from the leaking problems. Do not use it.
+
+## Multiverse results in on 29 Dec (evening)
+
+**STRIDER on the `_eq` files of six problems: complete, 122 fits**, `D:/Results/STRIDER-final/Multiverse-eq-Iridis6-20261229`, checksums
+OK, same labels as before. Balanced accuracy on the original split, original files to `_eq`: AsphaltObstaclesCoordinates 79.27 to
+85.88, AsphaltRegularityCoordinates 98.54 to 99.08, CharacterTrajectories 98.71 to 98.82, CounterMovementJump 90.99 to 92.11,
+JapaneseVowels 97.99 to 99.26, SpokenArabicDigits 98.82 to 98.86. Mean over 66: 76.04 to 76.19. Against HC2 29/30, p=0.98.
+
+**HC2.1 against HC2 over 30 resamples**, both built from orc's components (`D:/Results/HC2-Components-Multiverse-Iridis6-20261229`,
+8,400 files, checksums OK), prior correction 0.5, `analysis/hc21_mv_resamples.py`. 34 of the 43 sound problems: six wait for the
+filled run, and Skoda, EigenWorms and AustraliaRainfall_disc are not in either run.
+
+| 34 problems, 30 resamples | Accuracy | Balanced accuracy | Log loss | Bal v HC2 (better/worse) |
+|---|---|---|---|---|
+| HC2.1 | 76.09 | 73.73 | 0.609 | 25/6, p=0.0003 |
+| STRIDER | 75.36 | 72.66 | 0.629 | 19/14, p=0.27 |
+| HC2 | 74.39 | 71.48 | 0.636 | |
+| MR-Hydra | 74.41 | 71.32 | 8.838 | 12/22, p=0.21 |
+| RDST | 73.12 | 68.91 | 9.283 | 9/24, p=0.018 |
+| STC | 70.80 | 67.24 | 0.755 | 5/29, p<0.001 |
+| Majority | 38.36 | 28.94 | | |
+
+HC2.1 v HC2: accuracy 22/9 (p=0.005), log loss 24/10 (p=0.007). DuckDuckGeese gains 25.6; without it the mean gain is 1.54, not
+2.25. Median 0.88. EthanolConcentration loses 7.1. p values not corrected. On the original split of the same 34: 15/11, p=0.23.
