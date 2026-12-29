@@ -1575,3 +1575,25 @@ p < 0.05 and MAE no worse. Errors are relative to predicting the training mean; 
   MAE: Yeo-Johnson 4.43, FreshPRINCE 5.90, DrCIF 6.05.
 - MR-Hydra, 36 problems with stored results: RMSE 0.706 against 0.612 for Clip, which wins 27 of 36
   (p = 0.0004); 1.03 h and 22 GB against 0.48 h and 1.1 GB.
+
+## Next stage, not for the paper: LITE in HC2.1 (29 Dec, Tony)
+
+LITETime (LITEMV on the Multiverse) added to HC2.1 from stored test files, original splits (`analysis/hc21_lite.py`). The
+script reproduces the published HC2.1 to 1e-11. LITE has no train files (4 of 142 on UCR), so the main test, fixed beforehand,
+gives it the mean weight of the other four. MR-Hydra added the same way is a control. Brackets: better/worse than HC2.1, Wilcoxon p.
+
+| Balanced accuracy | UCR 142 | Multiverse 65 |
+|---|---|---|
+| HC2.1 | 85.36 | 77.66 |
+| + LITE, mean weight | 85.86 (70/34, p<0.001) | 77.72 (30/25, p=0.79) |
+| + LITE, half weight | 85.72 (67/27, p<0.001) | 78.25 (33/14, p=0.003) |
+| + LITE, weight from its test accuracy (not a fair result) | 85.94 (71/29) | 78.38 (36/13) |
+| LITE in place of Arsenal | 85.88 (78/39, p<0.001) | 77.47 (34/25, p=0.86) |
+| + MR-Hydra, mean weight | 85.17 (66/48, p=0.71) | 77.63 (22/29, p=0.35; 62 problems) |
+| LITE alone | 81.49 | 70.73 |
+
+- Log loss with LITE at the mean weight: UCR 0.402 to 0.390 (p<0.001), Multiverse 0.527 to 0.519 (p=0.016).
+- UCR 112 +0.59 (p<0.001); the extra 30 +0.18 (15/10, p=0.46).
+- LITE is weak alone, so the gain is from diversity. On the Multiverse the weight matters, so it needs train files.
+- Cost of LITE: 83 GPU hours on UCR 142 and 346 on the Multiverse 66, one split. 10-fold CV train files were put at about 750
+  GPU hours for UCR. Cheaper idea, untested: train the five networks on five folds, each leaving one out, so the train estimate is free.
