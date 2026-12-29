@@ -12,12 +12,11 @@
 - Differences are scaled to the raw training standard deviation of each channel, because batch normalisation adds 0.001 to the
   variance and would shrink the differences of smooth series. Raw and Hilbert are left alone, so the raw networks are aeon's.
 
-## Pilot (prepared, not submitted): `hali_lite_views_ucr.toml`
+## Run (approved by Tony, 29 Dec): `hali_lite_views_ucr.toml`
 
-Ten single networks, original split: `LITE-Raw-1` to `6`, `LITE-Diff-1`, `2`, `LITE-Hilbert-1`, `2`. 102 UCR problems where five
-networks took under half an hour on Iridis X, so 1,020 fits. LITETime's times on Hali's GPUs (resample 1) give about 49 GPU hours,
-plus about a minute to start each job, 66 in all. All 142 problems: 96, or about 120 with starting.
-Hali allows 4 GPUs per user, so at best about 17 hours for the 102 and 30 for all 142.
+Ten single networks, original split: `LITE-Raw-1` to `6`, `LITE-Diff-1`, `2`, `LITE-Hilbert-1`, `2`, on all 142 UCR problems, so
+1,420 fits. LITETime's times on Hali's GPUs (resample 1) give about 96 GPU hours, plus about a minute to start each job, 120 in
+all. Hali allows 4 GPUs per user, so at best about 30 hours.
 
 ## Comparison, fixed before any results
 
@@ -29,4 +28,4 @@ Hali allows 4 GPUs per user, so at best about 17 hours for the 102 and 30 for al
 4. The six raw networks should match the stored LITETime (five networks) in mean accuracy; if not, find out why first.
 
 Overlap is the main risk: DrCIF uses differences and STRIDER uses both, so LITE may improve alone and add less to HC2.1.
-The pilot leaves out the 40 slowest problems. A positive result needs checking on those before anything is claimed.
+Results are reported for UCR 112, the extra 30 and all 142. One split only: a positive result needs more resamples.

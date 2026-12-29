@@ -1,8 +1,6 @@
-# LITE on raw series, differences and Hilbert: ten single networks on the 102 UCR problems where five
-# LITE networks took under half an hour (Iridis X, original split). See LITE_VIEWS.md. For the next
-# stage, not the STRIDER paper. NOT TO BE SUBMITTED until Tony says so.
+# LITE on raw series, differences and Hilbert: ten single networks on the 142 UCR problems, original
+# split. See LITE_VIEWS.md. For the next stage, not the STRIDER paper. Approved by Tony, 29 Dec 2026.
 # Run the runner with ~/.conda/envs/tsml-eval-gpu/bin/python: it builds the networks, which needs TensorFlow.
-# All 142 problems: use {repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt
 [experiment]
 name = "lite-views-ucr-r0"
 cluster = "hali"
@@ -12,7 +10,7 @@ repo_dir = "{home}/Code/tsml-eval-lite-views"
 branch = "ajb/lite-views"
 pin_commit = true
 data_dir = "{home}/Data/UCR"
-datasets = "{repo}/tsml_eval/_wip/lite/ucr_102.txt"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
 results_dir = "{home}/Results/LITE-Views/UCR"
 resamples = 1
 smallest_datasets_first = true
