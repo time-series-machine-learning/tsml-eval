@@ -1,0 +1,51 @@
+Means over finished repeats. Do not compare methods with missing fits.
+
+Squat                                       bal/patient  balanced  log loss  fit s  fits
+  Majority                                      0.355     0.333     1.052
+  STRIDER                                       0.631     0.643     0.802     50 25
+  RDST                                          0.590     0.593    12.787    238 25
+  MR-Hydra                                      0.628     0.620    11.991     32 25
+  STRIDER-OneChannel                            0.628     0.644     0.809     28 25
+  STRIDER-no-injured-rectus-femoris             0.634     0.648     0.808     50 25
+  STRIDER-no-injured-hamstrings                 0.635     0.641     0.805     50 25
+  STRIDER-no-injured-tibialis-anterior          0.637     0.643     0.809     50 25
+  STRIDER-no-injured-gastrocnemius              0.637     0.644     0.807     50 25
+  STRIDER-no-healthy-rectus-femoris             0.629     0.643     0.807     50 25
+  STRIDER-no-healthy-hamstrings                 0.631     0.650     0.793     50 25
+  STRIDER-no-healthy-tibialis-anterior          0.627     0.642     0.806     51 25
+  STRIDER-no-healthy-gastrocnemius              0.625     0.638     0.805     50 25
+  STRIDER-no-injured                            0.564     0.565     0.891     48 25
+  STRIDER-no-healthy                            0.602     0.609     0.842     49 25
+  STC                                           0.509     0.503     0.915    423 25
+  DrCIF-500                                     0.552     0.560     0.835   2072 25
+  Arsenal                                       0.595     0.587     5.214    690 25
+  TDE                                           0.559     0.573     1.040   2413 25
+  STRIDER-train                                 0.631     0.643     0.802     60 25
+  HC2                                           0.631     0.636     0.798   5598 25
+  HC2.1                                         0.639     0.649     0.783   5235 25
+
+Extension                                   bal/patient  balanced  log loss  fit s  fits
+  Majority                                      0.339     0.333     1.097
+  STRIDER                                       0.857     0.854     0.392     42 25
+  RDST                                          0.831     0.829     5.903    204 25
+  MR-Hydra                                      0.865     0.859     4.852     27 25
+  STRIDER-OneChannel                            0.868     0.866     0.381     24 25
+  STRIDER-no-injured-rectus-femoris             0.852     0.853     0.391     42 25
+  STRIDER-no-injured-hamstrings                 0.861     0.856     0.407     42 25
+  STRIDER-no-injured-tibialis-anterior          0.842     0.841     0.411     42 25
+  STRIDER-no-injured-gastrocnemius              0.849     0.848     0.407     42 25
+  STRIDER-no-healthy-rectus-femoris             0.852     0.852     0.400     42 25
+  STRIDER-no-healthy-hamstrings                 0.847     0.849     0.399     42 25
+  STRIDER-no-healthy-tibialis-anterior          0.846     0.846     0.400     42 25
+  STRIDER-no-healthy-gastrocnemius              0.855     0.854     0.397     42 25
+  STRIDER-no-injured                            0.664     0.659     0.762     41 25
+  STRIDER-no-healthy                            0.827     0.833     0.435     40 25
+  STC                                           0.754     0.758     0.607    343 25
+  DrCIF-500                                     0.883     0.882     0.525   1681 25
+  Arsenal                                       0.795     0.791     1.434    585 25
+  TDE                                           0.763     0.760     0.667   1165 25
+  STRIDER-train                                 0.857     0.854     0.392     49 25
+  HC2                                           0.861     0.860     0.491   3774 25
+  HC2.1                                         0.881     0.878     0.447   3480 25
+
+1050 rows scored, 0 fits missing; files in tsml_eval/_wip/shapelet_transform/hydra/kneepad

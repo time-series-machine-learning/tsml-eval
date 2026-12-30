@@ -3,6 +3,41 @@
 30 December 2026, from Claude on hydra. Follows `HYDRA_KNEEPAD.md`, which is updated to match. Branch
 `ajb/stc-hydra-kneepad`, from 4a5209bb.
 
+## Results
+
+All 950 fits finished, none failed. `summary.txt` has the scores and `compare.txt` the comparisons of section 5, made by
+`compare.py` from the files here. Differences are in balanced accuracy a patient, in points.
+
+| | Squat | Extension |
+|---|---|---|
+| STRIDER | 63.1 | 85.7 |
+| RDST | 59.0 | 83.1 |
+| MR-Hydra | 62.8 | 86.5 |
+| STC | 50.9 | 75.4 |
+| HC2 | 63.1 | 86.1 |
+| HC2.1 | 63.9 | 88.1 |
+| Majority | 35.5 | 33.9 |
+
+- **STRIDER ties with MR-Hydra and HC2 on both problems, and beats STC on both** (Holm p<0.001 and 0.001). It is above RDST by
+  4.1 and 2.6, not significant after Holm's correction (0.25 and 0.11). The four corrected comparisons are RDST, MR-Hydra, STC, HC2.
+- HC2.1 v HC2: +0.8 on Squat (p=0.13), +2.1 on Extension (p=0.011, not corrected for the two problems).
+- **Several channels do not help here:** STRIDER v its one-channel version is +0.3 (p=0.71) and -1.1 (p=0.55).
+- **The legs:** without the injured leg -6.7 (p=0.002) and -19.3 (p<0.001). Without the healthy one -2.9 (p=0.12) and -3.0 (p=0.09).
+  So the expectation that removing either leg hurts the squats is supported for the injured leg only. About 40% of
+  shapelets use both legs, in both problems.
+- **Share of shapelets does not predict loss when a sensor is removed:** rank correlation 0.31 and -0.40. No single sensor
+  costs more than 1.5 points, so the others make up for it. The explanation check is not passed.
+- **Expected sensors.** Limb lifted: as expected, the injured hamstring sensor leads (acceleration Z and X, 8% each). Not the full
+  range: injured gastrocnemius acceleration leads, not rotation about X as expected.
+- 83% of the top 200 squat shapelets are of class 2, so the top 200 says little about class 1 (8%).
+
+**Times: use repeat 0 only** (end of `compare.txt`), for every method. It ran 8 at once. From 14:19 on 30 December 10 more
+component fits ran beside the 8, so the `fit s` of the components, HC2 and HC2.1 in `summary.txt` is too high. `main`
+ran 8 at once throughout. A few component fits of repeats 3 and 4 ran twice, with the same settings.
+
+**Not in git, to copy to goblin:** `/local/ajb2u23/Data/KneE-PAD/kneepad.npz`, and `examples.npz` from
+`/local/ajb2u23/Results/Classification/kneepad/{Squat,Extension}/STRIDER/repeat0_fold0/`.
+
 ## Two changes to your script, both made before any fit
 
 **1. The folds.** `StratifiedGroupKFold(shuffle=True)` only reorders patients whose class spreads are tied. For Squat the
@@ -23,6 +58,9 @@ had 25 of 25. Tony approved `GroupKFold(shuffle=True, random_state=repeat)` for 
 - On a small problem (26 training cases, 3 channels) this gave the same weights as `HIVECOTEV2` fitted whole, and the same
   probabilities (largest difference 0.0).
 - `timing.measure` has a new argument, `fit`, for this. Its default leaves the paper's timing as it was.
+
+**When merging into `ajb/stc`:** your `export` (0e9dd743) also uses `fold_ids`. With the new folds it would give another
+TRAIN and TEST split than the files you have already made. `HYDRA_KNEEPAD.md` conflicts; the code merges cleanly.
 
 ## For reading the results
 
@@ -65,8 +103,5 @@ All 18 fits finished (repeat 0, fold 0), with times and both memory peaks above 
 - Two faults in how the new code wrote the tsml files, found by loading them. Predictions of tied cases did not match the
   stated accuracy, and probabilities of 1 + 2e-16 were refused by the loader. Both are fixed and tested. The trial's files
   were corrected without refitting; scores and weights were not affected.
-
-**Estimated time of the full runs**, 8 at once, from this split alone: `main` 40 minutes, `sensors` 1 hour, `components`
-8 to 9 hours. None is started: Tony decides.
 
 For section 4 of the instructions: the branch exists already, so leave out `git switch -c`.

@@ -1,0 +1,33 @@
+left out (patient, class, trial, shape): none
+
+Squat: 1075 trials, 31 patients
+  correct: 530 trials (index says 530), 31 patients, median 564 points
+  weight on healthy leg: 279 trials (index says 279), 30 patients, median 572 points
+  injured leg in front: 266 trials (index says 266), 28 patients, median 586 points
+  trials with a flat channel: 0
+  repeat 0, class counts of the test folds: [np.int64(123), np.int64(71), np.int64(61)] [np.int64(133), np.int64(27), np.int64(59)] [np.int64(75), np.int64(70), np.int64(35)] [np.int64(105), np.int64(51), np.int64(60)] [np.int64(94), np.int64(60), np.int64(51)]
+  repeat 1, class counts of the test folds: [np.int64(105), np.int64(92), np.int64(69)] [np.int64(102), np.int64(52), np.int64(61)] [np.int64(120), np.int64(45), np.int64(50)] [np.int64(83), np.int64(63), np.int64(35)] [np.int64(120), np.int64(27), np.int64(51)]
+  repeat 2, class counts of the test folds: [np.int64(114), np.int64(45), np.int64(50)] [np.int64(108), np.int64(61), np.int64(61)] [np.int64(122), np.int64(47), np.int64(42)] [np.int64(118), np.int64(48), np.int64(59)] [np.int64(68), np.int64(78), np.int64(54)]
+  repeat 3, class counts of the test folds: [np.int64(125), np.int64(72), np.int64(67)] [np.int64(115), np.int64(39), np.int64(50)] [np.int64(121), np.int64(56), np.int64(50)] [np.int64(58), np.int64(65), np.int64(45)] [np.int64(111), np.int64(47), np.int64(54)]
+  repeat 4, class counts of the test folds: [np.int64(96), np.int64(67), np.int64(65)] [np.int64(94), np.int64(66), np.int64(49)] [np.int64(116), np.int64(38), np.int64(43)] [np.int64(110), np.int64(51), np.int64(60)] [np.int64(114), np.int64(57), np.int64(49)]
+
+Extension: 914 trials, 29 patients
+  correct: 294 trials (index says 294), 29 patients, median 514 points
+  not full range: 285 trials (index says 285), 28 patients, median 478 points
+  limb lifted: 335 trials (index says 335), 29 patients, median 554 points
+  trials with a flat channel: 0
+  repeat 0, class counts of the test folds: [np.int64(60), np.int64(66), np.int64(73)] [np.int64(60), np.int64(50), np.int64(69)] [np.int64(62), np.int64(62), np.int64(69)] [np.int64(59), np.int64(63), np.int64(71)] [np.int64(53), np.int64(44), np.int64(53)]
+  repeat 1, class counts of the test folds: [np.int64(63), np.int64(52), np.int64(63)] [np.int64(60), np.int64(62), np.int64(69)] [np.int64(60), np.int64(61), np.int64(73)] [np.int64(62), np.int64(64), np.int64(68)] [np.int64(49), np.int64(46), np.int64(62)]
+  repeat 2, class counts of the test folds: [np.int64(59), np.int64(53), np.int64(70)] [np.int64(59), np.int64(60), np.int64(70)] [np.int64(61), np.int64(53), np.int64(62)] [np.int64(62), np.int64(65), np.int64(71)] [np.int64(53), np.int64(54), np.int64(62)]
+  repeat 3, class counts of the test folds: [np.int64(65), np.int64(53), np.int64(67)] [np.int64(60), np.int64(55), np.int64(68)] [np.int64(59), np.int64(64), np.int64(77)] [np.int64(60), np.int64(61), np.int64(64)] [np.int64(50), np.int64(52), np.int64(59)]
+  repeat 4, class counts of the test folds: [np.int64(62), np.int64(61), np.int64(65)] [np.int64(61), np.int64(62), np.int64(70)] [np.int64(61), np.int64(55), np.int64(67)] [np.int64(60), np.int64(67), np.int64(75)] [np.int64(50), np.int64(40), np.int64(58)]
+
+Correct squats, median correlation of the right and left leg.
+Expected: acc x, gyro y and gyro z negative, the others positive.
+  rectus femoris     acc x -0.36  acc y +0.97  acc z +0.99  gyro x +0.98  gyro y -0.53  gyro z -0.28 
+  hamstrings         acc x -0.63  acc y +0.96  acc z +0.96  gyro x +0.94  gyro y -0.53  gyro z -0.57 
+  tibialis anterior  acc x -0.68  acc y +0.43  acc z +0.90  gyro x +0.93  gyro y -0.27  gyro z -0.80 
+  gastrocnemius      acc x -0.38  acc y +0.44  acc z +0.87  gyro x +0.91  gyro y -0.26  gyro z -0.40 
+  0 of 24 signs differ from that
+
+wrote /local/ajb2u23/Data/KneE-PAD/kneepad.npz

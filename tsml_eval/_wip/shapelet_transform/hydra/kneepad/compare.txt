@@ -1,0 +1,74 @@
+
+Squat: balanced accuracy a patient, difference in points, better/worse
+  STRIDER v RDST                        +4.10  18/12  p=0.0822  Holm 0.2466
+  STRIDER v MR-Hydra                    +0.30  13/17  p=0.6733  Holm 1.0000
+  STRIDER v STC                        +12.18  28/3  p=0.0000  Holm 0.0000
+  STRIDER v HC2                         +0.01  10/19  p=0.6114  Holm 1.0000
+  STRIDER v STRIDER-OneChannel          +0.30  16/14  p=0.7112
+  HC2.1 v HC2                           +0.76  17/11  p=0.1328
+  STRIDER v no injured leg              +6.72  24/6  p=0.0020
+  STRIDER v no healthy leg              +2.91  19/12  p=0.1216
+  shapelets with channels on both legs: 40.3%
+                           share %  loss when removed
+healthy tibialis anterior    14.95               0.38
+healthy rectus femoris       14.66               0.18
+healthy hamstrings           14.53               0.07
+injured hamstrings           12.96              -0.33
+injured rectus femoris       12.35              -0.26
+injured tibialis anterior    11.09              -0.54
+injured gastrocnemius        10.14              -0.61
+healthy gastrocnemius         9.33               0.67
+  rank correlation of share and loss: 0.31
+  class 0, 9% of shapelets: injured tibialis anterior gyro x 18%, injured tibialis anterior acc z 14%, healthy tibialis anterior gyro x 12%, injured gastrocnemius gyro x 8%
+  class 1, 8% of shapelets: healthy rectus femoris acc z 10%, healthy hamstrings acc y 8%, healthy rectus femoris gyro x 6%, healthy hamstrings gyro x 5%
+  class 2, 83% of shapelets: healthy hamstrings acc y 4%, healthy rectus femoris acc z 4%, injured hamstrings acc y 3%, healthy rectus femoris gyro x 3%
+
+Extension: balanced accuracy a patient, difference in points, better/worse
+  STRIDER v RDST                        +2.62  22/7  p=0.0365  Holm 0.1096
+  STRIDER v MR-Hydra                    -0.82  17/11  p=0.8199  Holm 1.0000
+  STRIDER v STC                        +10.27  21/7  p=0.0003  Holm 0.0013
+  STRIDER v HC2                         -0.39  13/11  p=0.9544  Holm 1.0000
+  STRIDER v STRIDER-OneChannel          -1.09  14/15  p=0.5519
+  HC2.1 v HC2                           +2.05  19/6  p=0.0106
+  STRIDER v no injured leg             +19.26  27/2  p=0.0000
+  STRIDER v no healthy leg              +2.96  17/12  p=0.0896
+  shapelets with channels on both legs: 41.2%
+                           share %  loss when removed
+injured hamstrings           24.33              -0.38
+injured gastrocnemius        15.18               0.75
+injured rectus femoris       15.09               0.49
+injured tibialis anterior    13.30               1.45
+healthy rectus femoris       11.47               0.46
+healthy gastrocnemius         7.95               0.21
+healthy tibialis anterior     7.31               1.04
+healthy hamstrings            5.36               0.96
+  rank correlation of share and loss: -0.4
+  class 0, 11% of shapelets: injured tibialis anterior gyro y 11%, injured gastrocnemius acc z 10%, injured gastrocnemius gyro y 8%, injured tibialis anterior acc x 5%
+  class 1, 42% of shapelets: injured gastrocnemius acc y 7%, injured gastrocnemius acc z 6%, injured hamstrings acc x 6%, healthy rectus femoris acc x 5%
+  class 2, 47% of shapelets: injured hamstrings acc z 8%, injured hamstrings acc x 8%, injured hamstrings gyro y 7%, injured rectus femoris acc y 7%
+
+Repeat 0 only (8 fits at once): mean seconds and largest GB
+                               fit_s  predict_s  peak GB
+exercise  method                                        
+Extension Arsenal              530.5      129.4      1.2
+          DrCIF-500           1520.1      301.0      5.8
+          HC2                 3357.9      587.3      8.9
+          HC2.1               3093.1      583.0      8.9
+          MR-Hydra              26.5        6.1      2.8
+          RDST                 196.9       49.5      1.6
+          STC                  309.1        5.8      1.5
+          STRIDER               41.5        1.4      1.5
+          STRIDER-OneChannel    25.3        0.9      1.5
+          STRIDER-train         44.3        1.5      1.5
+          TDE                  998.2      151.1      8.9
+Squat     Arsenal              626.0      151.9      1.4
+          DrCIF-500           1865.7      355.0      6.8
+          HC2                 5054.3      729.1      9.0
+          HC2.1               4728.3      724.9      9.0
+          MR-Hydra              31.7        7.3      3.0
+          RDST                 237.7       59.9      1.8
+          STC                  381.4        6.0      1.7
+          STRIDER               49.6        1.9      1.7
+          STRIDER-OneChannel    27.9        1.1      1.7
+          STRIDER-train         55.4        1.9      1.7
+          TDE                 2181.1      216.2      9.0
