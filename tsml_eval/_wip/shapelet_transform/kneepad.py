@@ -1,6 +1,7 @@
 """KneE-PAD case study: which exercises were done wrongly, and which sensors show it.
 
 ``prepare`` turns the published archive into one file with fixed splits by patient.
+``export`` writes the trials at their own lengths as .ts files with patient ids.
 ``run`` makes the fits, each in its own process on one physical core. Finished fits are
 skipped. ``score`` collects the results. See ``HYDRA_KNEEPAD.md``.
 
@@ -64,18 +65,24 @@ GROUPS = {
 TOP = 200
 
 
-def align(trial, left_injured, length=LENGTH):
-    """Injured leg first, as if it were the right one, and ``length`` points long.
+def orient(trial, left_injured):
+    """The injured leg first, as if it were the right one.
 
     ``trial`` has 48 rows as published: sensors 1 to 4 on the right leg, then 5 to 8 on
     the left, each with three acceleration and three rotation axes.
     """
     legs = np.asarray(trial, dtype=np.float64).reshape(2, 4, 6, -1)
     if left_injured:
-        legs = legs[::-1] * MIRROR[:, None]
-    old = np.linspace(0, 1, legs.shape[-1])
-    new = np.linspace(0, 1, length)
-    return np.stack([np.interp(new, old, x) for x in legs.reshape(48, -1)])
+        # Adding zero turns -0.0 into 0.0.
+        legs = legs[::-1] * MIRROR[:, None] + 0.0
+    return legs.reshape(48, -1)
+
+
+def align(trial, left_injured, length=LENGTH):
+    """``orient``, then linear interpolation to ``length`` points."""
+    rows = orient(trial, left_injured)
+    old, new = np.linspace(0, 1, rows.shape[1]), np.linspace(0, 1, length)
+    return np.stack([np.interp(new, old, x) for x in rows])
 
 
 def read_trials(archive):
@@ -87,6 +94,23 @@ def read_trials(archive):
         for (patient, label, trial), i in sorted(found):
             values = np.load(io.BytesIO(z.read(i)), allow_pickle=False)
             yield patient, label, trial, values
+
+
+def usable(archive, dropped):
+    """Yield (exercise, patient, class, trial, values); add unusable ones to a list."""
+    for patient, label, trial, values in read_trials(archive):
+        exercise = {0: "Squat", 1: "Extension"}.get(label // 3)
+        if exercise is None:
+            continue
+        size = values.shape[-1]
+        if (
+            values.shape != (48, size)
+            or size < SHORTEST
+            or not np.isfinite(values).all()
+        ):
+            dropped.append((patient, label, trial, values.shape))
+        else:
+            yield exercise, patient, label % 3, trial, values
 
 
 def fold_ids(y, patients, repeats=REPEATS, folds=FOLDS):
@@ -105,25 +129,15 @@ def prepare(archive, output):
     """Write the aligned trials and the splits, and print what was found."""
     kept = {e: [] for e in EXERCISES}
     dropped, legs = [], []
-    for patient, label, trial, values in read_trials(archive):
-        exercise = {0: "Squat", 1: "Extension"}.get(label // 3)
-        if exercise is None:
-            continue
-        size = values.shape[-1]
-        if (
-            values.shape != (48, size)
-            or size < SHORTEST
-            or not np.isfinite(values).all()
-        ):
-            dropped.append((patient, label, trial, values.shape))
-            continue
-        if label == 0:
+    for exercise, patient, label, trial, values in usable(archive, dropped):
+        size = values.shape[1]
+        if (exercise, label) == ("Squat", 0):
             both = values.reshape(2, 24, -1)
             with np.errstate(invalid="ignore", divide="ignore"):
                 legs.append([np.corrcoef(a, b)[0, 1] for a, b in zip(*both)])
         case = align(values, patient in LEFT_INJURED).astype(np.float32)
         flat = int((np.ptp(values, axis=1) < 1e-9).sum())
-        kept[exercise].append((patient, label % 3, trial, size, flat, case))
+        kept[exercise].append((patient, label, trial, size, flat, case))
     data = {}
     print("left out (patient, class, trial, shape):", dropped or "none")
     for exercise, rows in kept.items():
@@ -150,7 +164,8 @@ def prepare(archive, output):
         print(f"  trials with a flat channel: {(flat > 0).sum()}")
         for r in range(REPEATS):
             parts = [np.bincount(y[folds[r] == f], minlength=3) for f in range(FOLDS)]
-            print(f"  repeat {r}, class counts of the test folds:", *map(list, parts))
+            parts = [p.tolist() for p in parts]
+            print(f"  repeat {r}, class counts of the test folds:", *parts)
     if legs:
         middle = np.nanmedian(legs, axis=0).reshape(4, 6)
         print("\nCorrect squats, median correlation of the right and left leg.")
@@ -161,6 +176,99 @@ def prepare(archive, output):
         print(f"  {wrong} of 24 signs differ from that")
     np.savez_compressed(output, **data)
     print("\nwrote", output)
+
+
+def write_ts(path, name, X, y):
+    """Write cases of any length in the .ts format, exact to 32-bit precision."""
+    lengths = {x.shape[1] for x in X}
+    head = [
+        "# KneE-PAD, doi 10.5281/zenodo.12112951, CC BY 4.0, changed: see the README.",
+        f"@problemName {name}",
+        "@timestamps false",
+        "@missing false",
+        "@univariate false",
+        f"@dimensions {len(X[0])}",
+        f"@equalLength {str(len(lengths) == 1).lower()}",
+        *([f"@seriesLength {min(lengths)}"] if len(lengths) == 1 else []),
+        "@classLabel true 0 1 2",
+        "@data",
+    ]
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(head) + "\n")
+        for x, label in zip(X, y):
+            text = x.astype(np.float32).astype(str)
+            f.write(":".join(map(",".join, text)) + f":{label}\n")
+
+
+README = """# {name}
+
+{exercise} exercises of patients with a knee injury, from KneE-PAD (Scientific Data
+2025, 12:610; doi 10.5281/zenodo.12112951; CC BY 4.0). Classes: {classes}.
+
+- 48 channels at 148.148 Hz: {channels}
+  In that order for each of: {sensors}.
+- **Unequal length**, as recorded: not filtered, scaled or resampled. 32-bit values.
+- Changed from the source: the injured leg comes first. For patients whose left leg is
+  injured the legs are swapped, and acceleration x and rotation y and z are negated, so
+  every case reads as a right leg injury. cases_train.tsv and cases_test.tsv give the
+  injured leg and the source file of each case. Walking is not included.
+- TRAIN and TEST share no patient. {name}_id_TRAIN.txt and {name}_id_TEST.txt hold the
+  patient of each case, in the order of the .ts files. Read them as strings.
+- **Resample by patient**, for example with cv_folds in the Slurm runner, which reads
+  the ids. An ordinary resample ignores them and puts every patient on both sides.
+
+Made by `kneepad.py export` (tsml-eval, tsml_eval/_wip/shapelet_transform).
+"""
+
+
+def export(archive, output):
+    """Write each problem as a folder of .ts, patient id and description files."""
+    cases, dropped = {e: [] for e in EXERCISES}, []
+    for exercise, patient, label, trial, values in usable(archive, dropped):
+        x = orient(values, patient in LEFT_INJURED)
+        cases[exercise].append((patient, label, trial, x))
+    print("left out (patient, class, trial, shape):", dropped or "none")
+    for exercise, rows in cases.items():
+        name = f"KneePAD{exercise}"
+        folder = Path(output) / name
+        folder.mkdir(parents=True, exist_ok=True)
+        patient, y = (np.array([r[k] for r in rows]) for k in (0, 1))
+        # A third of the patients for testing.
+        test = fold_ids(y, patient, repeats=1, folds=3)[0] == 0
+        for split, mine in (("TRAIN", ~test), ("TEST", test)):
+            part = [rows[i] for i in np.flatnonzero(mine)]
+            write_ts(
+                folder / f"{name}_{split}.ts",
+                name,
+                [r[3] for r in part],
+                [r[1] for r in part],
+            )
+            ids = "".join(f"{r[0]:02d}\n" for r in part)
+            path = folder / f"{name}_id_{split}.txt"
+            path.write_text(ids, encoding="utf-8", newline="\n")
+            path = folder / f"cases_{split.lower()}.tsv"
+            with open(path, "w", newline="", encoding="utf-8") as f:
+                writer = csv.writer(f, delimiter="\t", lineterminator="\n")
+                names = ("participant_id", "class", "class_name", "injured_leg")
+                writer.writerow((*names, "points", "source"))
+                for p, label, trial, x in part:
+                    leg = "left" if p in LEFT_INJURED else "right"
+                    source = FIRST_CLASS[exercise] + label
+                    source = f"dataset/Subject_{p}/{source}/Trial_{trial}/imu.npy"
+                    text = EXERCISES[exercise][label]
+                    writer.writerow((f"{p:02d}", label, text, leg, x.shape[1], source))
+            counts = np.bincount(y[mine], minlength=3)
+            print(name, split, len(part), "cases, classes", *counts, end=", ")
+            print("patients", *sorted(set(patient[mine])), flush=True)
+        text = README.format(
+            name=name,
+            exercise=exercise,
+            classes=", ".join(f"{c} {t}" for c, t in enumerate(EXERCISES[exercise])),
+            channels="acceleration x, y, z (g), then rotation x, y, z (degrees/s).",
+            sensors=", ".join(SENSORS),
+        )
+        path = folder / f"README_{name}.md"
+        path.write_text(text, encoding="utf-8", newline="\n")
 
 
 def load(data, exercise):
@@ -436,8 +544,8 @@ def score(data, results, output):
 def main():
     """Prepare the data, run the fits or score them."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("step", choices=["prepare", "run", "score", "one"])
-    parser.add_argument("source", help="dataset.zip to prepare, else the prepared file")
+    parser.add_argument("step", choices=["prepare", "export", "run", "score", "one"])
+    parser.add_argument("source", help="dataset.zip, or the prepared file")
     parser.add_argument("target", help="the file to write, else the results folder")
     parser.add_argument("--group", choices=list(GROUPS), default="main")
     parser.add_argument("--jobs", type=int, default=8)
@@ -448,6 +556,8 @@ def main():
     source, target = Path(args.source).resolve(), Path(args.target).resolve()
     if args.step == "prepare":
         prepare(source, target)
+    elif args.step == "export":
+        export(source, target)
     elif args.step == "score":
         score(source, target, args.output)
     elif args.step == "one":

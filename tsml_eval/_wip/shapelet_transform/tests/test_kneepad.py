@@ -81,6 +81,36 @@ def test_prepare(data):
     assert (spread.argmax(axis=1) == 2 * 6 + 3).all()
 
 
+def test_export(data, tmp_path):
+    """The .ts files hold every trial at its own length, in the order of the ids."""
+    from aeon.datasets import load_from_ts_file
+
+    archive = data.with_name("dataset.zip")
+    kneepad.export(archive, tmp_path)
+    source = {(p, c, t): v for p, c, t, v in kneepad.read_trials(archive)}
+    for exercise, total in (("Squat", 89), ("Extension", 90)):
+        name, patients, found = f"KneePAD{exercise}", [], 0
+        for split in ("TRAIN", "TEST"):
+            X, y = load_from_ts_file(str(tmp_path / name / f"{name}_{split}.ts"))
+            assert isinstance(X, list) and set(y) == {"0", "1", "2"}
+            ids = (tmp_path / name / f"{name}_id_{split}.txt").read_text().split()
+            path = tmp_path / name / f"cases_{split.lower()}.tsv"
+            with open(path, newline="", encoding="utf-8") as f:
+                rows = list(csv.DictReader(f, delimiter="\t"))
+            assert len(X) == len(y) == len(ids) == len(rows)
+            patients.append(set(ids))
+            found += len(X)
+            for x, label, patient, row in zip(X, y, ids, rows):
+                key = tuple(int(k.split("_")[-1]) for k in row["source"].split("/")[1:4])
+                assert key[0] == int(patient) == int(row["participant_id"])
+                assert key[1] == kneepad.FIRST_CLASS[exercise] + int(label)
+                left = key[0] in kneepad.LEFT_INJURED
+                expected = kneepad.orient(source[key], left).astype(np.float32)
+                np.testing.assert_array_equal(np.asarray(x, dtype=np.float32), expected)
+        assert found == total
+        assert not patients[0] & patients[1]
+
+
 def test_shapelets_and_matches(data):
     d = kneepad.load(data, "Extension")
     X = d["X"].astype(np.float64)

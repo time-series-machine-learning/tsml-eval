@@ -9,7 +9,7 @@ in patients it has never seen, and do its shapelets show which sensors give the 
 
 KneE-PAD (Scientific Data 2025, 12:610; doi 10.5281/zenodo.12112951; CC BY 4.0; 289 MB). 31 patients with a knee injury,
 8 sensors, 4 on each leg, each with 3 acceleration and 3 rotation axes at 148 Hz: 48 channels. It is not in the Multiverse,
-and we found no published classification scores. Only the archive's index and about 20 trials have been read on goblin.
+and we found no published classification scores. `prepare` has been run on goblin; no classifier has been fitted.
 
 | Problem | Correct | Error 1 | Error 2 | Trials | Patients |
 |---|---|---|---|---|---|
@@ -21,10 +21,16 @@ and we found no published classification scores. Only the archive's index and ab
 - **Lengths vary** (222 to 1,164 points, median about 560), which the paper does not say. Every trial is put on 500 points
   by linear interpolation, so all methods get equal lengths. The duration of a trial is therefore not used.
 - **The injured leg comes first**, as if it were always the right leg. For the 11 patients with a left injury the legs are
-  swapped, and the axes that change sign in a mirror (acceleration X, rotation Y and Z) are negated. The trials read on goblin
-  agree with this: the legs mirror each other in squats, and the injured shin is the one that moves in extensions.
+  swapped, and the axes that change sign in a mirror (acceleration X, rotation Y and Z) are negated. The data agree with
+  this: the legs mirror each other in correct squats (all 24 signs), and the injured shin is the one that moves in extensions (two patients checked).
 - The paper says the errors were found and grouped afterwards. Nearly every patient has about 10 trials of each, so do not
   claim more than the paper does.
+
+**Unequal length files, not for this paper.** `kneepad.py export dataset.zip <folder>` writes `KneePADSquat` and
+`KneePADExtension` as `_TRAIN.ts` and `_TEST.ts` at the recorded lengths, a third of the patients in TEST. `<name>_id_TRAIN.txt` and
+`_id_TEST.txt` give the patient of each case, as for the EEG problems. Made and checked on goblin, in `D:/Data/KneE-PAD`: all 1,989
+trials read back as published. **Resample them by patient**, with `cv_folds` in the Slurm runner (`ajb/slurm-runner`), which reads the
+ids. An ordinary resample ignores the ids and puts every patient on both sides. Nothing below uses these files.
 
 ## 1. Set up
 
@@ -77,13 +83,13 @@ If the new environment gives trouble, `P=$B/conda/env/stacking/bin/python` has t
 
 ```bash
 $P -c "import aeon, tsml_eval; print(aeon.__file__, tsml_eval.__file__)"    # both under /local/ajb2u23/src
-$P -m pytest -o addopts="" tsml_eval/_wip/shapelet_transform/tests/test_kneepad.py       # 12 pass
+$P -m pytest -o addopts="" tsml_eval/_wip/shapelet_transform/tests/test_kneepad.py       # 13 pass
 $P -m $M prepare $B/Data/KneE-PAD/dataset.zip $D | tee $R/prepare.txt
 ```
 
 `prepare` should report 1,075 squats and 914 extensions with the class counts above, and nothing left out. It also prints the
 correlation of the two legs in correct squats: acceleration X and rotation Y and Z should be negative, the rest positive.
-**Stop and tell goblin** if the counts differ, or if more than 3 of the 24 signs do.
+On goblin the counts and all 24 signs were as expected, so **stop and tell goblin** if anything differs.
 
 ## 3. Run
 
@@ -139,7 +145,7 @@ Also copy these to goblin, but **not to git**: `kneepad.npz`, and `examples.npz`
 
 ## 5. How it will be read (written before any result)
 
-This rests on the class definitions, the data paper and the few trials read. No classifier has been fitted to the data.
+This rests on the class definitions, the data paper and a few trials looked at. No classifier has been fitted to the data.
 
 **Which method is better.** The two problems separately.
 - Main measure: balanced accuracy for each patient (the mean over the classes they have), averaged over the five repeats.
