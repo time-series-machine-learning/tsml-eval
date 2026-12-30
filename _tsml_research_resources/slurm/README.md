@@ -189,6 +189,7 @@ checkout) and `{name}` (the experiment name), as well as environment variables a
 | `start_resample` | `0` | With a count: `start_resample = 10`, `resamples = 30` → 10..29. |
 | `retry_timeouts` | `false` | Resubmit a task that hit the time limit (up to `max_attempts`) instead of marking it failed. For checkpointed runs (`-ch` in `extra_args`), which resume where they stopped. |
 | `cv_folds` | – | Classification only: k-fold cross-validation instead of resamples (`-cv`); see example 9. Replaces `resamples`: each dataset runs its own folds. |
+| `subject_resample` | `false` | Classification only: keep each subject on one side of every resample (`-sr`); see example 10. |
 | `train_files` | `false` | Also write train predictions (`-tr`); a task then needs both files. |
 | `test_files` | `false` | Clustering only: also write test assignments (`-te`). |
 | `n_jobs` | `1` | Threads per experiment. Above 1, the threaded entry point is used with `-nj`, and more CPUs are requested. |
@@ -368,6 +369,16 @@ number of folds. Folds depend only on the labels and IDs,
 so every classifier sees the same ones. `check` lists which datasets are split by
 subject. The `*_eeg_*_cv.toml` experiments are the EEG runs done this way, with
 results in `~/Results/EEG-CV`.
+
+### 10. Random resamples, split by subject
+
+An ordinary resample ignores the subject ID files, so it puts trials of the same subject
+in train and test. With `subject_resample = true`, resample 0 is the split on file and
+each later one draws as many test subjects at random, with the resample number as the
+seed, spread over the classes and with every class in train and test. The number of cases
+varies a little. Use it with `resamples = 30` as usual. It needs ID files for every
+dataset and no subject in both TRAIN and TEST; `check` lists the datasets that fail this,
+and their runs stop with an error. The checkout in `repo_dir` must have the `-sr` flag.
 
 ## Monitoring and control
 

@@ -134,6 +134,7 @@ def run_experiment(args):
                 benchmark_time=args.benchmark_time,
                 overwrite=args.overwrite,
                 predefined_resample=args.predefined_resample,
+                subject_resample=args.subject_resample,
                 cv_folds=args.cv_folds,
                 checkpoint=args.checkpoint,
                 checkpoint_interval=args.checkpoint_interval,

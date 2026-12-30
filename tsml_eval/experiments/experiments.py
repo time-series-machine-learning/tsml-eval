@@ -53,6 +53,8 @@ from tsml_eval.utils.resampling import (
     cv_fold_indices,
     resample_data,
     stratified_resample_data,
+    subject_resample_data,
+    subject_resample_indices,
 )
 from tsml_eval.utils.results_writing import (
     write_classification_results,
@@ -481,6 +483,7 @@ def load_and_run_classification_experiment(
     checkpoint=False,
     checkpoint_interval=None,
     train_cv_groups=None,
+    subject_resample=False,
 ):
     """Load a dataset and run a classification experiment.
 
@@ -549,12 +552,21 @@ def load_and_run_classification_experiment(
         estimate made by cross-validation uses ``train_cv_groups`` folds grouped by
         subject (see ``run_classification_experiment``'s ``train_estimate_groups``).
         Not available with a random resample (``resample_id`` > 0 and no
-        ``cv_folds``), which loses the case order.
+        ``cv_folds`` or ``subject_resample``), which loses the case order.
+    subject_resample : bool, default=False
+        Resample by subject: every subject is kept on one side of the split, with as
+        many test subjects as the default split (see ``subject_resample_indices``).
+        Needs subject IDs (<problem_path>/<dataset>/<dataset>+"_id_TRAIN.txt" and
+        "_id_TEST.txt") and a default split with no subject on both sides.
     """
     if classifier_name is None:
         classifier_name = type(classifier).__name__
     if cv_folds is not None and predefined_resample:
         raise ValueError("cv_folds and predefined_resample cannot be used together")
+    if subject_resample and (cv_folds is not None or predefined_resample):
+        raise ValueError(
+            "subject_resample cannot be used with cv_folds or predefined_resample"
+        )
 
     build_test_file, build_train_file = _check_existing_results(
         results_path,
@@ -574,12 +586,24 @@ def load_and_run_classification_experiment(
         problem_path, dataset, resample_id, predefined_resample
     )
 
+    if subject_resample:
+        subjects = load_subject_ids(problem_path, dataset)
+        if subjects is None:
+            raise ValueError(f"subject_resample needs subject ID files for {dataset}")
+        train_idx, _ = subject_resample_indices(y_train, y_test, subjects, resample_id)
+        train_subjects = subjects[train_idx]
+        if "train_groups" in classifier.get_params(deep=False):
+            # as for cv_folds below
+            classifier.set_params(train_groups=list(train_subjects))
+
     train_estimate_groups = None
     if train_cv_groups is not None and build_train_file:
         ids = load_subject_ids(problem_path, dataset)
         if ids is None:
             raise ValueError(f"train_cv_groups needs subject ID files for {dataset}")
-        if cv_folds is not None:
+        if subject_resample:
+            train_estimate_groups = train_subjects
+        elif cv_folds is not None:
             train_idx, _ = cv_fold_indices(y_train, y_test, resample_id, cv_folds, ids)
             train_estimate_groups = ids[train_idx]
         elif resample:
@@ -605,6 +629,10 @@ def load_and_run_classification_experiment(
             resample_id,
             n_folds=cv_folds,
             groups=groups,
+        )
+    elif resample and subject_resample:
+        X_train, y_train, X_test, y_test = subject_resample_data(
+            X_train, y_train, X_test, y_test, subjects, resample_id
         )
     elif resample:
         X_train, y_train, X_test, y_test = stratified_resample_data(

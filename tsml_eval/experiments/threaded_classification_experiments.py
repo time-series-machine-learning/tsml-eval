@@ -32,6 +32,8 @@ def run_experiment(args):
     if args is not None and args.__len__() > 0:
         print("Input args = ", args)
         args = parse_args(args)
+        if args.within_subject_folds:
+            raise ValueError("within_subject_folds needs classification_experiments")
 
         # this is also checked in load_and_run, but doing a quick check here so can
         # print a message and make sure data is not loaded
@@ -78,6 +80,9 @@ def run_experiment(args):
                 benchmark_time=args.benchmark_time,
                 overwrite=args.overwrite,
                 predefined_resample=args.predefined_resample,
+                cv_folds=args.cv_folds,
+                train_cv_groups=args.train_cv_groups,
+                subject_resample=args.subject_resample,
             )
     # local run (no args)
     else:

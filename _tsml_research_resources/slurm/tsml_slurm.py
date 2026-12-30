@@ -216,6 +216,7 @@ class Experiment:
     numba_cache_dir: Path | None = None
     cv_folds: int = 0
     within_subject_folds: int = 0
+    subject_resample: bool = False
     retry_timeouts: bool = False
     datasets: tuple[str, ...] = field(default=())
     dataset_info: Path | None = None  # CSV: a dataset column, then per-dataset values
@@ -427,6 +428,7 @@ def _simple_settings(exp):
         "email_hours": float,
         "cv_folds": int,
         "within_subject_folds": int,
+        "subject_resample": bool,
         "retry_timeouts": bool,
     }
     unknown = sorted(set(exp) - set(allowed))
@@ -492,6 +494,17 @@ def validate(e):
             raise ConfigError("cv_folds must be at least 2")
         if {"-pr", "--predefined_resample"} & set(e.extra_args):
             raise ConfigError("cv_folds cannot be used with a predefined resample")
+    if e.subject_resample:
+        if e.task != "classification":
+            raise ConfigError("subject_resample only applies to classification")
+        if e.cv_folds or e.within_subject_folds:
+            raise ConfigError(
+                "Use one of subject_resample, cv_folds and within_subject_folds"
+            )
+        if {"-pr", "--predefined_resample"} & set(e.extra_args):
+            raise ConfigError(
+                "subject_resample cannot be used with a predefined resample"
+            )
     if e.max_attempts < 1 or e.n_jobs < 1:
         raise ConfigError("max_attempts and n_jobs must be at least 1")
     if e.priority not in ("resample", "estimator", "dataset"):
@@ -675,6 +688,8 @@ def fingerprints(e, legacy=False):
             settings["cv_folds"] = e.cv_folds
         if e.within_subject_folds:
             settings["within_subject_folds"] = e.within_subject_folds
+        if e.subject_resample:
+            settings["subject_resample"] = True
         content = json.dumps(settings, sort_keys=True)
         prints[estimator.name] = hashlib.sha256(content.encode()).hexdigest()[:12]
     return prints
@@ -685,17 +700,42 @@ def fingerprints(e, legacy=False):
 # ======================================================================================
 
 
-def subject_count(e, dataset):
-    """Count the subjects in a dataset's _id_TRAIN/_id_TEST files, or None."""
+def subject_sets(e, dataset):
+    """Subjects in a dataset's _id_TRAIN and _id_TEST files, or None without them."""
     folder = e.data_dir / dataset
     paths = [folder / f"{dataset}_id_{split}.txt" for split in ("TRAIN", "TEST")]
     if not any(p.is_file() for p in paths):
         return None
-    subjects = set()
+    sets = []
     for path in paths:
         with path.open(encoding="utf-8-sig") as file:
-            subjects.update(line.strip() for line in file if line.strip())
-    return len(subjects)
+            sets.append({line.strip() for line in file if line.strip()})
+    return sets
+
+
+def subject_count(e, dataset):
+    """Count the subjects in a dataset's _id_TRAIN/_id_TEST files, or None."""
+    sets = subject_sets(e, dataset)
+    return None if sets is None else len(sets[0] | sets[1])
+
+
+def subject_resample_problems(e):
+    """Datasets that cannot be resampled by subject, each with the reason."""
+    problems = []
+    for dataset in e.datasets if e.subject_resample else ():
+        try:
+            sets = subject_sets(e, dataset)
+        except OSError as error:
+            problems.append(f"{dataset}: subject_resample, {error}")
+            continue
+        if sets is None:
+            problems.append(f"{dataset}: subject_resample needs subject ID files")
+        elif sets[0] & sets[1]:
+            problems.append(
+                f"{dataset}: subject_resample needs a split by subject, but "
+                f"{len(sets[0] & sets[1])} subjects are in both TRAIN and TEST"
+            )
+    return problems
 
 
 def subjects_per_fold(n_subjects, n_folds):
@@ -1167,6 +1207,8 @@ def _experiment_arguments(e, task):
         args += ["-cv", str(e.cv_folds)]
     if e.within_subject_folds:
         args += ["-ws", str(e.within_subject_folds)]
+    if e.subject_resample:
+        args.append("-sr")
     args += list(e.extra_args)
     kwargs = task_kwargs(e, task)
     if kwargs is None:
@@ -2205,6 +2247,7 @@ def cmd_check(e, args):
                 + ", ".join(absent[:10])
                 + (" ..." if len(absent) > 10 else "")
             )
+    problems += subject_resample_problems(e)
     if e.repo_dir.is_dir():
         try:
             branch, commit, dirty = git_revision(e.repo_dir)

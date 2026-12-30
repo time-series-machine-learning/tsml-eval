@@ -816,6 +816,39 @@ estimators = ["A"]
     assert args[args.index("-ws") + 1] == "10" and "-cv" not in args
 
 
+def test_subject_resample(world):
+    plain = make(world)
+    e = make(world, body="subject_resample = true")
+    for body in ("cv_folds = 10", "within_subject_folds = 10"):
+        path = world["tmp"] / "exp.toml"
+        flag = "subject_resample = true"
+        text = path.read_text().replace("resamples = 2", "")
+        path.write_text(text.replace(flag, f"{flag}\n{body}"))
+        with pytest.raises(ts.ConfigError, match="Use one of"):
+            ts.load_experiment(path, cluster_dir=world["clusters"], user="tester")
+        make(world, body="subject_resample = true")
+    with pytest.raises(ts.ConfigError, match="only applies to classification"):
+        make(world, body="subject_resample = true", task="regression")
+    with pytest.raises(ts.ConfigError, match="predefined"):
+        make(world, body='subject_resample = true\nextra_args = ["-pr"]')
+    ts.read_datasets(plain)
+    ts.read_datasets(e)
+    # Small is split by subject, Mid shares one, Big has no IDs
+    data = world["home"] / "Data"
+    for dataset, train, test in (("Small", "1\n2\n", "3\n"), ("Mid", "1\n2\n", "2\n")):
+        (data / dataset / f"{dataset}_id_TRAIN.txt").write_text(train)
+        (data / dataset / f"{dataset}_id_TEST.txt").write_text(test)
+    problems = ts.subject_resample_problems(e)
+    assert len(problems) == 2 and ts.subject_resample_problems(plain) == []
+    assert any(p.startswith("Big") and "ID files" in p for p in problems)
+    assert any(p.startswith("Mid") and "1 subjects" in p for p in problems)
+    assert ts.subject_count(e, "Small") == 3 and ts.subject_count(e, "Big") is None
+    task = next(iter(ts.all_tasks(e)))
+    assert "-sr" in ts._experiment_arguments(e, task)
+    assert "-sr" not in ts._experiment_arguments(plain, task)
+    assert ts.fingerprints(e) != ts.fingerprints(plain)
+
+
 def test_fingerprint_unchanged_without_cv_folds(world):
     # the fingerprint of an experiment without cv_folds must not depend on it,
     # or every experiment started before cv_folds existed would be refused
