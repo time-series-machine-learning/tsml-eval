@@ -49,13 +49,14 @@ def needs():
     """Peak GB of each method and hours of all three, as measured on the clusters.
 
     Only the problems that all three finished there: AustraliaRainfall_disc, PenDigits,
-    Tiselac and USCActivity of the Multiverse 66 are left out.
+    Tiselac and USCActivity of the Multiverse 66 are left out. STC has its own hours,
+    on UCR only; its GB are the peak of HC2, which contains it.
     """
     table = {}
     with open(HERE / "timing_needs.csv", newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             key = row.pop("collection"), row.pop("problem")
-            table[key] = {k: float(v) for k, v in row.items()}
+            table[key] = {k: float(v) for k, v in row.items() if v}
     return table
 
 
@@ -198,13 +199,13 @@ class _Memory:
                 self.changed.notify_all()
 
 
-def _problem(task, cores, shared):
+def _problem(task, cores, shared, methods):
     data, results, collection, problem, turn, need = task
     core = cores.get()
     failed = 0
     try:
-        for k in range(len(METHODS)):
-            method = METHODS[(turn + k) % len(METHODS)]
+        for k in range(len(methods)):
+            method = methods[(turn + k) % len(methods)]
             path = result_file(results, collection, method, problem)
             if path.exists():
                 continue
@@ -227,20 +228,21 @@ def _problem(task, cores, shared):
     return failed
 
 
-def run(data, results, jobs=8, gigabytes=130, only=None):
+def run(data, results, jobs=8, gigabytes=130, only=None, methods=METHODS):
     """Measure what is missing. ``data`` maps a collection to its folder."""
     tasks = []
     for turn, ((collection, problem), need) in enumerate(needs().items()):
         if collection not in data or only and problem not in only:
             continue
         folder = data[collection]
-        for method in METHODS:
+        for method in methods:
             for split in ("TRAIN", "TEST"):
                 file = data_file(folder, method, problem, split)
                 if not file.exists():
                     raise FileNotFoundError(file)
         tasks.append((folder, results, collection, problem, turn, need))
-    tasks.sort(key=lambda t: -t[-1]["hours"])
+    hours = "STC_hours" if tuple(methods) == ("STC",) else "hours"
+    tasks.sort(key=lambda t: -t[-1][hours])
     names = physical_cores()[-jobs:]
     cores = queue.Queue()
     for core in names:
@@ -248,16 +250,16 @@ def run(data, results, jobs=8, gigabytes=130, only=None):
     shared = _Memory(gigabytes)
     print(len(tasks), "problems on cores", *names, flush=True)
     with ThreadPoolExecutor(len(names)) as pool:
-        failed = sum(pool.map(lambda t: _problem(t, cores, shared), tasks))
+        failed = sum(pool.map(lambda t: _problem(t, cores, shared, methods), tasks))
     print("finished,", failed, "failed", flush=True)
     return failed
 
 
-def score(results, output):
+def score(results, output, methods=METHODS):
     """One row for each finished fit; says which are missing."""
     rows, missing = [], []
     for collection in ("UCR", "Multiverse"):
-        for method in METHODS:
+        for method in methods:
             for problem in problems(collection):
                 path = result_file(results, collection, method, problem)
                 if path.exists():
@@ -283,6 +285,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=8)
     parser.add_argument("--memory", type=float, default=130, help="GB for all fits")
     parser.add_argument("--problems", nargs="+", help="only these, for a try")
+    parser.add_argument("--methods", nargs="+", default=METHODS)
     parser.add_argument("--output", default="timing.csv")
     parser.add_argument("--data", help=argparse.SUPPRESS)
     parser.add_argument("--fit", nargs=3, help=argparse.SUPPRESS)
@@ -291,13 +294,14 @@ def main():
     if args.step == "one":
         one(args.data, results, *args.fit)
     elif args.step == "score":
-        score(results, args.output)
+        score(results, args.output, args.methods)
     else:
         data = {"UCR": args.ucr, "Multiverse": args.multiverse}
         data = {k: str(Path(v).resolve()) for k, v in data.items() if v}
         if not data:
             parser.error("give --ucr, --multiverse or both")
-        sys.exit(bool(run(data, results, args.jobs, args.memory, args.problems)))
+        options = args.jobs, args.memory, args.problems, args.methods
+        sys.exit(bool(run(data, results, *options)))
 
 
 if __name__ == "__main__":

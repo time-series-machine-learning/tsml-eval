@@ -147,3 +147,25 @@ def test_run(tmp_path, monkeypatch):
     assert timing.run(data, tmp_path, jobs=2, only=names) == 1
     assert [c[1:] for c in calls] == [("RDST", "Coffee")]
     assert len(timing.score(tmp_path, tmp_path / "timing.csv")) == 8
+
+
+def test_stc_only(tmp_path, monkeypatch):
+    _write(tmp_path / "data", "Try", 1)
+    row = timing.one(str(tmp_path / "data"), tmp_path, "UCR", "STC", "Try", _measured)
+    assert row["method"] == "STC" and row["fit_s"] > 0
+    order = []
+
+    def fake(task, cores, shared, methods):
+        order.append((task[3], methods, timing.memory(task[-1], "STC")))
+        return 0
+
+    monkeypatch.setattr(timing, "_problem", fake)
+    monkeypatch.setattr(timing, "physical_cores", lambda: [0])
+    names = ["Coffee", "KeplerLightCurves"]
+    for name in names:
+        _write(tmp_path / "data", name, 1)
+    data = {"UCR": str(tmp_path / "data")}
+    assert timing.run(data, tmp_path, only=names, methods=["STC"]) == 0
+    assert [o[:2] for o in order] == [("KeplerLightCurves", ["STC"]), ("Coffee", ["STC"])]
+    needs = [n for (c, _), n in timing.needs().items() if c == "UCR"]
+    assert max(8 * timing.memory(n, "STC") for n in needs) < 130
