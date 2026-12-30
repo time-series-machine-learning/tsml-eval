@@ -95,8 +95,12 @@ def _measured(call):
     return result, seconds, _status("VmHWM")
 
 
-def measure(method, X_train, y_train, X_test, measured=_measured):
-    """Fit and predict once, after a small fit that loads the compiled code."""
+def measure(method, X_train, y_train, X_test, measured=_measured, fit="fit"):
+    """Fit and predict once, after a small fit that loads the compiled code.
+
+    ``fit`` names the method that fits: ``fit_predict_proba`` adds a train estimate,
+    which ``measured`` is then given as the result of the fit.
+    """
     from threadpoolctl import threadpool_limits
 
     from tsml_eval.experiments import get_classifier_by_name
@@ -110,11 +114,13 @@ def measure(method, X_train, y_train, X_test, measured=_measured):
         # Several channels where there are several: other compiled code is used.
         warm = rng.normal(size=(16, min(X_train[0].shape[0], 4), 32))
         start = perf_counter()
-        model().fit(warm, np.arange(16) % 2).predict_proba(warm[:4])
+        small = model()
+        getattr(small, fit)(warm, np.arange(16) % 2)
+        small.predict_proba(warm[:4])
         info = {"warm_up_s": perf_counter() - start}
         classifier = model()
         _, info["fit_s"], info["fit_peak_bytes"] = measured(
-            lambda: classifier.fit(X_train, y_train)
+            lambda: getattr(classifier, fit)(X_train, y_train)
         )
         probs, info["predict_s"], info["predict_peak_bytes"] = measured(
             lambda: classifier.predict_proba(X_test)

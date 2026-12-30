@@ -77,7 +77,7 @@ If the new environment gives trouble, `P=$B/conda/env/stacking/bin/python` has t
 
 ```bash
 $P -c "import aeon, tsml_eval; print(aeon.__file__, tsml_eval.__file__)"    # both under /local/ajb2u23/src
-$P -m pytest -o addopts="" tsml_eval/_wip/shapelet_transform/tests/test_kneepad.py       # 12 pass
+$P -m pytest -o addopts="" tsml_eval/_wip/shapelet_transform/tests/test_kneepad.py       # 16 pass
 $P -m $M prepare $B/Data/KneE-PAD/dataset.zip $D | tee $R/prepare.txt
 ```
 
@@ -88,6 +88,8 @@ correlation of the two legs in correct squats: acceleration X and rotation Y and
 ## 3. Run
 
 Five folds by patient, repeated five times: 25 splits of each problem. No patient is ever in both training and test.
+Patients are put in folds at random (`GroupKFold`, shuffled), without stratifying: `StratifiedGroupKFold`, used at first, gave
+the squats only 7 different test sets in 25. Changed on 30 December, before any fit.
 
 ```bash
 uptime; free -g                                                    # quiet? see below
@@ -95,22 +97,28 @@ $P -m $M run $D $R --first                                         # a try: 8 fi
 $P -m $M score $D $R --output $R/try
 $P -m $M run $D $R --group main    2>&1 | tee $R/main.txt          # 200 fits, less the 8 already done
 $P -m $M run $D $R --group sensors 2>&1 | tee $R/sensors.txt       # 500 fits
-$P -m $M run $D $R --group slow --first                            # 4 fits: how long do STC and HC2 take?
+$P -m $M run $D $R --group components --first                      # 10 fits: how long do they take?
 ```
 
 | Group | What | Fits |
 |---|---|---|
 | `main` | STRIDER, RDST, MR-Hydra, and STRIDER with one channel a shapelet | 200 |
 | `sensors` | STRIDER refitted without each of the 8 sensors, without the injured leg and without the healthy one | 500 |
-| `slow` | STC and HC2, defaults | 100 |
+| `components` | STC, DrCIF-500, Arsenal, TDE and STRIDER (as `STRIDER-train`), each with a train estimate | 250 |
 
 - **Time.** On problems of about this size hydra took under two minutes a fit for STRIDER, RDST and MR-Hydra. Those problems
   had fewer channels, so take this as rough: about an hour each for `main` and `sensors`, 8 at once. **There is no estimate
-  for STC and HC2.** Look at `fit_s` in the `result.json` files of their first split, then decide whether to run
-  `--group slow` in full.
+  for the components.** Look at `fit_s` in the `result.json` files of their first split, then decide whether to run
+  `--group components` in full.
 - **The machine should be quiet**, as the times go in the paper: load below about 2, nothing else heavy. **The Shapeleter timing
   may still be running on the same cores (24 to 31): let it finish first.** `sensors` is not used for times, so `--jobs 24`
   is fine there.
+- **HC2 is built from its components, not fitted whole** (Tony, 30 December). `score` weights them by train accuracy to the
+  fourth, with prior correction 0.5, as aeon does. On a small problem this gave exactly the probabilities of `HIVECOTEV2`.
+  HC2.1 has STRIDER in place of STC. Their fit times are sums over the components, train estimates included, and so is the
+  `fit_s` of STC. Compare STRIDER's own time from `main`, which has no train estimate.
+- Components write train and test files in the tsml format to `$R/tsml/<method>/Predictions/<exercise>/`, with
+  resample = 5 x repeat + fold.
 - One thread and one physical core a fit. The methods of a split run in turn on the same core.
 - Finished fits are skipped, so any command can be stopped and repeated. Logs are in
   `$R/<exercise>/<method>/repeat<r>_fold<f>/log.txt`.
@@ -147,6 +155,10 @@ This rests on the class definitions, the data paper and the few trials read. No 
   Wilcoxon tests, Holm's correction.
 - Also: balanced accuracy over all trials, log loss, fit and prediction time, peak memory, and a Majority row.
 - **The scores are reported whichever way they come out**, including if STRIDER ties or loses. The dataset is not swapped.
+
+- HC2.1 against HC2 is a separate comparison: the same test over patients, one for each problem.
+- The components estimate train accuracy over trials, not patients, as HC2 always does. Trials of one patient are on both
+  sides, so the weights are likely to be too high, and perhaps not equally so for each component.
 
 **What the shapelets show.** For each training fold, a sensor's share of the 200 best shapelets by Binary F. Expected:
 - *Not the full range:* the injured shin (tibialis anterior and gastrocnemius sensors), in rotation about X.

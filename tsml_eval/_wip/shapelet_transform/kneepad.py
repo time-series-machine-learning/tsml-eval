@@ -2,7 +2,8 @@
 
 ``prepare`` turns the published archive into one file with fixed splits by patient.
 ``run`` makes the fits, each in its own process on one physical core. Finished fits are
-skipped. ``score`` collects the results. See ``HYDRA_KNEEPAD.md``.
+skipped. ``score`` collects the results, and builds HC2 and HC2.1 from their components.
+See ``HYDRA_KNEEPAD.md``.
 
 Data: KneE-PAD, doi 10.5281/zenodo.12112951, CC BY 4.0.
 """
@@ -59,8 +60,13 @@ REMOVED = {f"STRIDER-no-{s.replace(' ', '-')}": s for s in (*SENSORS, *LEGS)}
 GROUPS = {
     "main": ("STRIDER", "RDST", "MR-Hydra", ONE_CHANNEL),
     "sensors": tuple(REMOVED),
-    "slow": ("STC", "HC2"),
+    "components": ("STC", "DrCIF-500", "Arsenal", "TDE", "STRIDER-train"),
 }
+# HC2 is not fitted whole. It is put together from components with train estimates, as
+# aeon's HIVECOTEV2 does, so that STRIDER can take the place of STC (HC2.1).
+SHARED = ("DrCIF-500", "Arsenal", "TDE")
+ENSEMBLES = {"HC2": ("STC", *SHARED), "HC2.1": ("STRIDER-train", *SHARED)}
+ALPHA, PRIOR_CORRECTION = 4, 0.5
 TOP = 200
 
 
@@ -90,12 +96,16 @@ def read_trials(archive):
 
 
 def fold_ids(y, patients, repeats=REPEATS, folds=FOLDS):
-    """The test fold of each case in each repeat. A patient is never in two folds."""
-    from sklearn.model_selection import StratifiedGroupKFold
+    """The test fold of each case in each repeat. A patient is never in two folds.
+
+    Not ``StratifiedGroupKFold``: its shuffle only reorders tied patients, which gave
+    the squats almost the same folds in every repeat.
+    """
+    from sklearn.model_selection import GroupKFold
 
     out = np.full((repeats, len(y)), -1)
     for r in range(repeats):
-        split = StratifiedGroupKFold(folds, shuffle=True, random_state=r)
+        split = GroupKFold(folds, shuffle=True, random_state=r)
         for f, (_, test) in enumerate(split.split(np.zeros(len(y)), y, patients)):
             out[r, test] = f
     return out
@@ -257,6 +267,38 @@ def fit_folder(results, exercise, method, repeat, fold):
     return Path(results) / exercise / method / f"repeat{repeat}_fold{fold}"
 
 
+def break_ties(probs):
+    """Predictions with ties broken at random, as the components' ``fit_predict``."""
+    rng = np.random.RandomState(0)
+    return np.array([rng.choice(np.flatnonzero(p == p.max())) for p in probs])
+
+
+def write_files(results, exercise, method, resample, parts, info):
+    """Write the train and test results of a component in the tsml format."""
+    from tsml_eval.utils.results_writing import write_classification_results
+
+    for split, (probs, y, predicted) in parts.items():
+        write_classification_results(
+            predicted,
+            np.minimum(probs, 1),  # rounding: the loader rejects 1.0000000000000002
+            y,
+            method,
+            exercise,
+            str(Path(results) / "tsml"),
+            full_path=False,
+            split=split,
+            resample_id=resample,
+            time_unit="MILLISECONDS",
+            first_line_comment="KneE-PAD, resample = 5 * repeat + fold",
+            accuracy=float((predicted == y).mean()),
+            predict_time=round(1000 * info["predict_s"]) if split == "TEST" else -1,
+            memory_usage=info["fit_peak_bytes"],
+            n_classes=probs.shape[1],
+            train_estimate_method="Custom" if split == "TRAIN" else "N/A",
+            fit_and_estimate_time=round(1000 * info["fit_s"]),
+        )
+
+
 def one(data, results, exercise, method, repeat, fold, measured=_measured):
     """Make one fit and write its files. ``result.json`` is written last."""
     d = load(data, exercise)
@@ -269,13 +311,25 @@ def one(data, results, exercise, method, repeat, fold, measured=_measured):
         fitted.append(out[0])
         return out
 
-    name = "STRIDER" if method in REMOVED or method == ONE_CHANNEL else method
+    name = "STRIDER" if method.startswith("STRIDER") else method
+    component = method in GROUPS["components"]
+    fit = "fit_predict_proba" if component else "fit"
     with one_channel() if method == ONE_CHANNEL else nullcontext():
-        probs, info = measure(name, X[~test], d["y"][~test], X[test], keep)
+        probs, info = measure(name, X[~test], d["y"][~test], X[test], keep, fit)
     y = d["y"][test]
     folder = fit_folder(results, exercise, method, repeat, fold)
     folder.mkdir(parents=True, exist_ok=True)
     np.savez(folder / "test.npz", probs=probs, case=np.flatnonzero(test))
+    train_accuracy = None
+    if component:
+        predicted = break_ties(fitted[0])
+        train_accuracy = float((predicted == d["y"][~test]).mean())
+        parts = {
+            "TRAIN": (fitted[0], d["y"][~test], predicted),
+            "TEST": (probs, y, probs.argmax(axis=1)),
+        }
+        resample = FOLDS * repeat + fold
+        write_files(results, exercise, method, resample, parts, info)
     if method == "STRIDER":
         transform = fitted[0].transform_
         train = {k: d[k][~test] for k in ("y", "patient", "trial")}
@@ -297,6 +351,7 @@ def one(data, results, exercise, method, repeat, fold, measured=_measured):
         "train_cases": int((~test).sum()),
         "test_cases": int(test.sum()),
         "channels": X.shape[1],
+        "train_accuracy": train_accuracy,
     }
     part = folder / "result.part"
     part.write_text(json.dumps(row), encoding="utf-8")
@@ -374,6 +429,45 @@ def summarise(y, patient, probs):
     return float(np.mean(people)), float(pooled), float(-np.log(p).mean())
 
 
+def read_fit(results, exercise, method, repeat, fold):
+    """The record, test cases and probabilities of a finished fit, or None."""
+    folder = fit_folder(results, exercise, method, repeat, fold)
+    if not (folder / "result.json").exists():
+        return None
+    row = json.loads((folder / "result.json").read_text(encoding="utf-8"))
+    with np.load(folder / "test.npz", allow_pickle=False) as z:
+        return row, z["case"], z["probs"]
+
+
+def combine(probs, accuracies, prior):
+    """HIVECOTEV2's vote: weights are train accuracy to the fourth, then the prior."""
+    weights = np.array(accuracies) ** ALPHA
+    if not weights.any():
+        weights = np.ones(len(weights))
+    total = sum(w * p for w, p in zip(weights, probs)) / prior**PRIOR_CORRECTION
+    return total / total.sum(axis=1, keepdims=True)
+
+
+def read_ensemble(d, results, exercise, method, repeat, fold):
+    """As ``read_fit``, for an ensemble. Times are sums and memory is the largest."""
+    parts = [read_fit(results, exercise, m, repeat, fold) for m in ENSEMBLES[method]]
+    if None in parts:
+        return None
+    rows, cases, probs = zip(*parts)
+    if not all(np.array_equal(c, cases[0]) for c in cases):
+        raise ValueError(f"components of {method} have different test cases")
+    train = d["y"][d["fold"][repeat] != fold]
+    prior = np.bincount(train, minlength=3) / len(train)
+    out = combine(probs, [r["train_accuracy"] for r in rows], prior)
+    row = {**rows[0], "method": method, "train_accuracy": None}
+    row["accuracy"] = float((out.argmax(axis=1) == d["y"][cases[0]]).mean())
+    for k in ("warm_up_s", "fit_s", "predict_s"):
+        row[k] = sum(r[k] for r in rows)
+    for k in ("fit_peak_bytes", "predict_peak_bytes"):
+        row[k] = max(r[k] for r in rows)
+    return row, cases[0], out
+
+
 def score(data, results, output):
     """Write fits.csv, predictions.csv.gz and shapelets.csv, and print a summary."""
     results, output = Path(results), Path(output)
@@ -385,20 +479,21 @@ def score(data, results, output):
         base = [summarise(d["y"], d["patient"], majority(d, r)) for r in range(REPEATS)]
         print(f"\n{exercise:43s} bal/patient  balanced  log loss  fit s  fits")
         print(f"  {'Majority':41s}", *(f"{v:9.3f}" for v in np.mean(base, axis=0)))
-        for method in (m for g in GROUPS.values() for m in g):
+        for method in (*(m for g in GROUPS.values() for m in g), *ENSEMBLES):
             seconds, scores = [], []
             for r in range(REPEATS):
                 probs = np.full((len(d["y"]), 3), np.nan)
                 for f in range(FOLDS):
-                    folder = fit_folder(results, exercise, method, r, f)
-                    if not (folder / "result.json").exists():
-                        missing += 1
+                    if method in ENSEMBLES:
+                        found = read_ensemble(d, results, exercise, method, r, f)
+                    else:
+                        found = read_fit(results, exercise, method, r, f)
+                        missing += found is None
+                    if found is None:
                         continue
-                    text = (folder / "result.json").read_text(encoding="utf-8")
-                    fits.append(json.loads(text))
-                    seconds.append(fits[-1]["fit_s"])
-                    with np.load(folder / "test.npz", allow_pickle=False) as z:
-                        case, p = z["case"], z["probs"]
+                    row, case, p = found
+                    fits.append(row)
+                    seconds.append(row["fit_s"])
                     probs[case] = p
                     for i, q in zip(case, p):
                         info = (d["patient"][i], d["trial"][i], d["y"][i])
@@ -406,6 +501,7 @@ def score(data, results, output):
                             (exercise, method, r, f, *info, *(f"{v:.6g}" for v in q))
                         )
                     if method == "STRIDER":
+                        folder = fit_folder(results, exercise, method, r, f)
                         path = folder / "shapelets.csv"
                         with open(path, newline="", encoding="utf-8") as g:
                             top = [x for _, x in zip(range(TOP), csv.DictReader(g))]
@@ -429,7 +525,7 @@ def score(data, results, output):
         writer = csv.writer(f)
         writer.writerow((*names, "p0", "p1", "p2"))
         writer.writerows(predictions)
-    print(f"\n{len(fits)} fits scored, {missing} missing; files in {output}")
+    print(f"\n{len(fits)} rows scored, {missing} fits missing; files in {output}")
     return fits
 
 

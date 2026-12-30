@@ -76,6 +76,11 @@ def test_prepare(data):
             assert len(set(folds[d["patient"] == patient])) == 1
         for f in range(kneepad.FOLDS):
             assert set(d["y"][folds != f]) == {0, 1, 2}
+    partitions = {
+        frozenset(frozenset(d["patient"][f == k]) for k in range(kneepad.FOLDS))
+        for f in d["fold"]
+    }
+    assert len(partitions) == kneepad.REPEATS
     # The informative channel is on the injured shin whichever leg that was.
     spread = d["X"].std(axis=2)
     assert (spread.argmax(axis=1) == 2 * 6 + 3).all()
@@ -136,7 +141,54 @@ def test_one_and_score(data, tmp_path, capsys):
     assert len(fits) == 3
     with open(tmp_path / "out" / "shapelets.csv", newline="", encoding="utf-8") as f:
         assert len(list(csv.DictReader(f))) == kneepad.TOP
-    assert "3 fits scored" in capsys.readouterr().out
+    assert "3 rows scored" in capsys.readouterr().out
+
+
+def test_ensembles(data, tmp_path, monkeypatch):
+    """Components leave tsml files, and the ensembles are built from what they left."""
+    from tsml_eval.evaluation.storage import load_classifier_results
+
+    def measure(name, X, y, X_test, measured, fit):
+        assert fit == "fit_predict_proba"
+        rng = np.random.default_rng(len(name))
+        info = dict.fromkeys(("warm_up_s", "fit_s", "predict_s"), 2.0)
+        # Many ties, as TDE has: the files must still agree with their accuracy.
+        measured(lambda: rng.permuted(np.tile([0.5, 0.5, 0.0], (len(y), 1)), axis=1))
+        info |= dict.fromkeys(("fit_peak_bytes", "predict_peak_bytes"), len(name))
+        probs = rng.dirichlet(np.ones(3), len(X_test))
+        probs[0] = [1 + 2e-16, 0, 0]
+        return probs, info
+
+    monkeypatch.setattr(kneepad, "measure", measure)
+    d = kneepad.load(data, "Squat")
+    for method in kneepad.GROUPS["components"]:
+        row = kneepad.one(data, tmp_path, "Squat", method, 1, 2, _measured)
+        folder = tmp_path / "tsml" / method / "Predictions" / "Squat"
+        train = load_classifier_results(folder / "trainResample7.csv")
+        test = load_classifier_results(folder / "testResample7.csv")
+        in_test = d["fold"][1] == 2
+        np.testing.assert_array_equal(train.class_labels, d["y"][~in_test])
+        np.testing.assert_array_equal(test.class_labels, d["y"][in_test])
+        assert row["train_accuracy"] == pytest.approx(train.accuracy, abs=1e-6)
+    fits = {f["method"]: f for f in kneepad.score(data, tmp_path, tmp_path / "out")}
+    assert set(fits) == {*kneepad.GROUPS["components"], *kneepad.ENSEMBLES}
+    assert fits["HC2"]["fit_s"] == 8
+    assert fits["HC2"]["fit_peak_bytes"] == len("DrCIF-500")
+
+
+def test_combine():
+    """The same vote as aeon's, given the same weights."""
+    from aeon.classification.hybrid import HIVECOTEV2
+
+    rng = np.random.default_rng(0)
+    probs = [rng.dirichlet(np.ones(3), 20) for _ in range(4)]
+    accuracies, prior = [0.9, 0.7, 0.8, 0.6], np.array([0.5, 0.3, 0.2])
+    model = HIVECOTEV2()
+    model.n_classes_, model.class_prior_ = 3, prior
+    model.weights_ = [a**model.alpha for a in accuracies]
+    np.testing.assert_allclose(
+        kneepad.combine(probs, accuracies, prior), model._combine(probs)
+    )
 
 
 def test_run(data, tmp_path, monkeypatch):
@@ -169,7 +221,7 @@ def test_run(data, tmp_path, monkeypatch):
     assert len(set(made)) == 700
 
 
-@pytest.mark.parametrize("method", ["RDST", "MR-Hydra", "STC", "HC2"])
+@pytest.mark.parametrize("method", ["RDST", "MR-Hydra", *kneepad.ENSEMBLES["HC2"]])
 def test_methods_exist(method):
     from tsml_eval._wip.shapelet_transform.timing import CODE_NAMES
     from tsml_eval.experiments import get_classifier_by_name
