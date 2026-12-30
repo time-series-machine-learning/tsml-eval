@@ -1,12 +1,14 @@
 """General tests for the experiments module."""
 
 import os
+import shutil
 
 import numpy as np
 import pandas as pd
 import pytest
 from aeon.classification import DummyClassifier
 from aeon.clustering import DummyClusterer
+from aeon.datasets import load_from_ts_file
 from aeon.regression import DummyRegressor
 from aeon.testing.data_generation import make_example_3d_numpy
 from aeon.transformations.collection import BaseCollectionTransformer
@@ -18,9 +20,11 @@ from tsml_eval.experiments import (
     load_and_run_regression_experiment,
     run_classification_experiment,
     run_regression_experiment,
+    threaded_classification_experiments,
 )
 from tsml_eval.experiments.tests import _CLASSIFIER_RESULTS_PATH
 from tsml_eval.testing.testing_utils import _TEST_DATA_PATH, _TEST_OUTPUT_PATH
+from tsml_eval.utils.resampling import subject_resample_indices
 from tsml_eval.utils.tests.test_results_writing import _check_classification_file_format
 
 
@@ -261,3 +265,30 @@ def test_train_estimate_with_dataframe_input(run_experiment, estimator, tmp_path
     assert os.path.exists(
         tmp_path / type(estimator).__name__ / "Predictions" / "trainResults.csv"
     )
+
+
+@pytest.mark.parametrize(
+    "module", [classification_experiments, threaded_classification_experiments]
+)
+def test_experiments_subject_resample(tmp_path, module):
+    """The -sr flag keeps subjects apart, and stops without usable subject IDs."""
+    dataset = "MinimalChinatown"
+    data, results = tmp_path / "data", tmp_path / "results"
+    shutil.copytree(f"{_TEST_DATA_PATH}/{dataset}", data / dataset)
+    args = [str(data), str(results), "DummyClassifier", dataset, "2", "-sr"]
+    with pytest.raises(ValueError, match="needs subject ID files"):
+        module.run_experiment(args)
+
+    # 20 train and 20 test cases, 5 subjects of 4 cases in each
+    y = []
+    for split, first in (("TRAIN", 0), ("TEST", 5)):
+        ids = [str(first + i // 4) for i in range(20)]
+        (data / dataset / f"{dataset}_id_{split}.txt").write_text("\n".join(ids))
+        y.append(load_from_ts_file(str(data / dataset / f"{dataset}_{split}.ts"))[1])
+    module.run_experiment(args)
+    file = results / "DummyClassifier/Predictions" / dataset / "testResample2.csv"
+    _check_classification_file_format(str(file))
+    written = [float(x.split(",")[0]) for x in file.read_text().splitlines()[3:]]
+    _, test = subject_resample_indices(*y, np.arange(40) // 4, 2)
+    # classes 1 and 2 are written as 0 and 1
+    assert written == [float(v) - 1 for v in np.concatenate(y)[test]]

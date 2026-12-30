@@ -29,8 +29,10 @@ and we found no published classification scores. `prepare` has been run on gobli
 **Unequal length files, not for this paper.** `kneepad.py export dataset.zip <folder>` writes `KneePADSquat` and
 `KneePADExtension` as `_TRAIN.ts` and `_TEST.ts` at the recorded lengths, a third of the patients in TEST. `<name>_id_TRAIN.txt` and
 `_id_TEST.txt` give the patient of each case, as for the EEG problems. Made and checked on goblin, in `D:/Data/KneE-PAD`: all 1,989
-trials read back as published. **Resample them by patient**, with `cv_folds` in the Slurm runner (`ajb/slurm-runner`), which reads the
-ids. An ordinary resample ignores the ids and puts every patient on both sides. Nothing below uses these files.
+trials read back as published. **Resample them by patient**: `-sr` (`subject_resample = true` in a Slurm config) gives random
+resamples, split 0 being the files as they are, and `cv_folds` gives folds. `-sr` is on `ajb/stc` and `ajb/slurm-runner` since 30 Dec, so
+not in `strider-1.0`. An ordinary resample ignores the ids and puts every patient on both sides. Nothing below uses these files: the
+folds in `kneepad.py` are already by patient.
 
 ## 1. Set up
 

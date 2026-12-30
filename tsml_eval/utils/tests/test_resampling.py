@@ -18,6 +18,8 @@ from tsml_eval.utils.resampling import (
     resample_data_indices,
     stratified_resample_data,
     stratified_resample_data_indices,
+    subject_resample_data,
+    subject_resample_indices,
 )
 from tsml_eval.utils.results_validation import compare_result_file_resample
 
@@ -219,3 +221,76 @@ def test_compare_result_file_resample_invalid():
 
     with pytest.raises(ValueError, match="Input results file have different"):
         compare_result_file_resample(p1, p3)
+
+
+def _subject_labels():
+    """Ten subjects, two of them test, with class c held by few subjects."""
+    subjects = np.repeat([f"{i:02d}" for i in range(10)], 12)
+    y = np.tile(["a", "a", "b"], 40)
+    y[np.isin(subjects, ["03", "08", "09"]) & (np.arange(120) % 4 == 0)] = "c"
+    return y[:96], y[96:], subjects
+
+
+def test_subject_resample_indices():
+    """Subjects stay on one side, as many as in the given split, with every class."""
+    y_train, y_test, subjects = _subject_labels()
+    y = np.concatenate((y_train, y_test))
+    train, test = subject_resample_indices(y_train, y_test, subjects, 0)
+    assert np.array_equal(train, np.arange(96))
+    assert np.array_equal(test, np.arange(96, 120))
+    drawn, splits = np.zeros(10), set()
+    for r in range(1, 201):
+        train, test = subject_resample_indices(y_train, y_test, subjects, r)
+        assert np.array_equal(np.sort(np.append(train, test)), np.arange(120))
+        assert not set(subjects[train]) & set(subjects[test])
+        assert len(set(subjects[test])) == 2
+        assert set(y[train]) == set(y[test]) == {"a", "b", "c"}
+        drawn[np.unique(subjects[test]).astype(int)] += 1
+        splits.add(tuple(np.unique(subjects[test])))
+    assert drawn.min() > 0 and len(splits) > 15
+    again = subject_resample_indices(y_train, y_test, subjects, 200)
+    assert np.array_equal(again[0], train) and np.array_equal(again[1], test)
+
+
+def test_subject_resample_one_class_each():
+    """Every subject is as likely to be drawn, when each has a single class."""
+    subjects = np.repeat(np.arange(30), 4)
+    y = np.where(subjects % 3 == 0, "ill", "well")
+    drawn = np.zeros(30)
+    for r in range(1, 601):
+        _, test = subject_resample_indices(y[:80], y[80:], subjects, r)
+        chosen = np.unique(subjects[test])
+        assert len(chosen) == 10 and 3 <= np.sum(chosen % 3 == 0) <= 4
+        drawn[chosen] += 1
+    assert np.all(np.abs(drawn / 600 - 1 / 3) < 0.1)
+
+
+def test_subject_resample_bad_subjects():
+    """IDs must match the cases, and no subject may be in both train and test."""
+    y_train, y_test, subjects = _subject_labels()
+    with pytest.raises(ValueError, match="one per case"):
+        subject_resample_indices(y_train, y_test, subjects[1:], 1)
+    subjects[-1] = subjects[0]
+    for r in (0, 1):
+        with pytest.raises(ValueError, match="1 subjects are in both"):
+            subject_resample_indices(y_train, y_test, subjects, r)
+
+
+@pytest.mark.parametrize(
+    "loader", [load_minimal_chinatown, load_unequal_minimal_chinatown]
+)
+def test_subject_resample_data(loader):
+    """Resampled data matches the indices, for arrays and lists."""
+    X_train, y_train = loader(split="TRAIN")
+    X_test, y_test = loader(split="TEST")
+    n_train, n = len(y_train), len(y_train) + len(y_test)
+    subjects = np.append(np.arange(n_train) // 4, 100 + np.arange(n - n_train) // 4)
+    train_X, train_y, test_X, test_y = subject_resample_data(
+        X_train, y_train, X_test, y_test, subjects, 3
+    )
+    train, test = subject_resample_indices(y_train, y_test, subjects, 3)
+    X, y = list(X_train) + list(X_test), np.concatenate((y_train, y_test))
+    for new_X, new_y, index in ((train_X, train_y, train), (test_X, test_y, test)):
+        assert isinstance(new_X, type(X_train)) and len(new_X) == len(index)
+        assert np.array_equal(new_y, y[index])
+        assert all(np.array_equal(a, X[i]) for a, i in zip(new_X, index))

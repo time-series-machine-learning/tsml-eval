@@ -214,8 +214,8 @@ README = """# {name}
   injured leg and the source file of each case. Walking is not included.
 - TRAIN and TEST share no patient. {name}_id_TRAIN.txt and {name}_id_TEST.txt hold the
   patient of each case, in the order of the .ts files. Read them as strings.
-- **Resample by patient**, for example with cv_folds in the Slurm runner, which reads
-  the ids. An ordinary resample ignores them and puts every patient on both sides.
+- **Resample by patient**: subject_resample (-sr) for random splits, or cv_folds, in the
+  Slurm runner. An ordinary resample ignores the ids: every patient is on both sides.
 
 Made by `kneepad.py export` (tsml-eval, tsml_eval/_wip/shapelet_transform).
 """

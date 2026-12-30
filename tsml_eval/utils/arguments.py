@@ -16,8 +16,8 @@ def parse_args(args):
 
     The following is the --help output for tsml_eval:
 
-    usage: tsml_eval [-h] [--version] [-ow] [-pr] [-rs RANDOM_SEED] [-nj N_JOBS]
-                     [-tr] [-te] [-fc FIT_CONTRACT] [-ch]
+    usage: tsml_eval [-h] [--version] [-ow] [-pr] [-sr] [-rs RANDOM_SEED]
+                     [-nj N_JOBS] [-tr] [-te] [-fc FIT_CONTRACT] [-ch]
                      [-dtn DATA_TRANSFORM_NAME] [-tto] [-rn] [-nc N_CLUSTERS]
                      [-ctts] [-fs FORECASTING_STRATEGY] [-bt] [-wa]
                      [-ams ATT_MAX_SHAPE] [-kw KEY VALUE TYPE]
@@ -49,6 +49,12 @@ def parse_args(args):
                             load a dataset file with a predefined resample. The
                             dataset file must follow the naming format
                             '{dataset_name}{resample_id}.ts' (default: False).
+      -sr, --subject_resample
+                            keep each subject on one side of the split when
+                            resampling, with as many test subjects as the default
+                            split. Needs subject IDs in {dataset_name}_id_TRAIN.txt
+                            and _id_TEST.txt, and no subject in both. Only used in
+                            classification (default: False).
       -rs RANDOM_SEED, --random_seed RANDOM_SEED
                             use a different random seed than the resample ID. If
                             None use the {resample_id} (default: None).
@@ -172,6 +178,15 @@ def parse_args(args):
         help="load a dataset file with a predefined resample. The dataset file must "
         "follow the naming format '{dataset_name}{resample_id}.ts' "
         "(default: %(default)s).",
+    )
+    parser.add_argument(
+        "-sr",
+        "--subject_resample",
+        action="store_true",
+        help="keep each subject on one side of the split when resampling, with as many "
+        "test subjects as the default split. Needs subject IDs in "
+        "{dataset_name}_id_TRAIN.txt and _id_TEST.txt, and no subject in both. Only "
+        "used in classification (default: %(default)s).",
     )
     parser.add_argument(
         "-rs",

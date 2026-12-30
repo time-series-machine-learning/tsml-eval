@@ -47,7 +47,7 @@ from sklearn.model_selection import KFold, StratifiedKFold
 from tsml_eval.estimators.classification._sklearn import SklearnToAeonClassifier
 from tsml_eval.estimators.clustering._sklearn import SklearnToAeonClusterer
 from tsml_eval.estimators.regression._sklearn import SklearnToAeonRegressor
-from tsml_eval.utils.datasets import load_experiment_data
+from tsml_eval.utils.datasets import load_experiment_data, load_subject_ids
 from tsml_eval.utils.experiments import (
     _attributes_path,
     _check_existing_results,
@@ -59,7 +59,11 @@ from tsml_eval.utils.experiments import (
     timing_benchmark,
 )
 from tsml_eval.utils.memory_recorder import record_max_memory
-from tsml_eval.utils.resampling import resample_data, stratified_resample_data
+from tsml_eval.utils.resampling import (
+    resample_data,
+    stratified_resample_data,
+    subject_resample_data,
+)
 from tsml_eval.utils.results_writing import (
     write_classification_results,
     write_clustering_results,
@@ -381,6 +385,7 @@ def load_and_run_classification_experiment(
     benchmark_time=True,
     overwrite=False,
     predefined_resample=False,
+    subject_resample=False,
 ):
     """Load a dataset and run a classification experiment.
 
@@ -434,9 +439,16 @@ def load_and_run_classification_experiment(
         Read a predefined resample from file instead of performing a resample. If True
         the file format must include the resample_id at the end of the dataset name i.e.
         <problem_path>/<dataset>/<dataset>+<resample_id>+"_TRAIN.ts".
+    subject_resample : bool, default=False
+        Resample by subject: every subject is kept on one side of the split, with as
+        many test subjects as the default split (see ``subject_resample_indices``).
+        Needs subject IDs (<problem_path>/<dataset>/<dataset>+"_id_TRAIN.txt" and
+        "_id_TEST.txt") and a default split with no subject on both sides.
     """
     if classifier_name is None:
         classifier_name = type(classifier).__name__
+    if subject_resample and predefined_resample:
+        raise ValueError("subject_resample cannot be used with predefined_resample")
 
     build_test_file, build_train_file = _check_existing_results(
         results_path,
@@ -456,7 +468,14 @@ def load_and_run_classification_experiment(
         problem_path, dataset, resample_id, predefined_resample
     )
 
-    if resample:
+    if subject_resample:
+        subjects = load_subject_ids(problem_path, dataset)
+        if subjects is None:
+            raise ValueError(f"subject_resample needs subject ID files for {dataset}")
+        X_train, y_train, X_test, y_test = subject_resample_data(
+            X_train, y_train, X_test, y_test, subjects, resample_id
+        )
+    elif resample:
         X_train, y_train, X_test, y_test = stratified_resample_data(
             X_train, y_train, X_test, y_test, random_state=resample_id
         )
