@@ -188,6 +188,7 @@ def evaluate(
                 "use_dilation",
                 "proba_normalisation",
                 "min_per_class",
+                "channel_difference",
             )
             if k in config
         }

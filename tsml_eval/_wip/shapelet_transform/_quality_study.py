@@ -398,6 +398,21 @@ FINAL_ABLATION_ARMS = {
         "-RankRandom": {"design": "STC-Rank-Random"},
     }.items()
 }
+# STRIDER with differences between channels as a fourth representation, Multiverse
+# (CHANNEL_DIFFERENCE.md): as they are, or after dividing each channel by its spread.
+CHANNEL_DIFFERENCE_ARMS = {
+    CHECKPOINT_THREE_LEAN_CHANNELS
+    + suffix: {
+        **CHECKPOINT_THREE_LENGTH_CHANNEL_ARMS[
+            CHECKPOINT_THREE_LEAN_CHANNELS + "-LenSet"
+        ],
+        "channel_difference": rule,
+    }
+    for suffix, rule in (
+        ("-LenSet-ChanDiff", "raw"),
+        ("-LenSet-ChanDiffScaled", "scaled"),
+    )
+}
 CHECKPOINT_THREE_RESAMPLED = (
     *CHECKPOINT_THREE_RESAMPLED_STOP,
     CHECKPOINT_THREE + "-MCR3",
@@ -412,6 +427,7 @@ CHECKPOINT_THREE_RESAMPLED = (
     *CHECKPOINT_THREE_ABLATION_ARMS,
     *CHECKPOINT_THREE_ABLATION_CHANNEL_ARMS,
     *FINAL_ABLATION_ARMS,
+    *CHANNEL_DIFFERENCE_ARMS,
 )
 DRAWS_RULES = {"cbrt": 1 / 3, "sqrt": 1 / 2}
 
@@ -455,6 +471,7 @@ CHECKPOINT_THREE_ARMS = {
     **CHECKPOINT_THREE_ABLATION_ARMS,
     **CHECKPOINT_THREE_ABLATION_CHANNEL_ARMS,
     **FINAL_ABLATION_ARMS,
+    **CHANNEL_DIFFERENCE_ARMS,
     CHECKPOINT_THREE_LEAN_CHANNELS: {
         **CHECKPOINT_THREE_RANDOM_CHANNEL_ARMS[CHECKPOINT_THREE + "-MCR3"],
         **_LEAN,

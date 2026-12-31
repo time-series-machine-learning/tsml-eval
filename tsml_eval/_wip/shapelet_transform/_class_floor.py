@@ -110,6 +110,35 @@ def add_representations(X, diff=False, hilbert=False):
     return np.stack(out) if isinstance(X, np.ndarray) else out
 
 
+def channel_pairs(channels, seed):
+    """One pair a channel, linking the channels in a random ring.
+
+    Each channel is in two pairs. From three channels up the pairs are all different.
+    Two channels give both signs of their one difference.
+    """
+    ring = np.random.default_rng([seed, 11]).permutation(channels)
+    return np.column_stack((ring, np.roll(ring, -1)))
+
+
+def channel_scales(X):
+    """Standard deviation of each channel over all the cases, 1 where constant."""
+    size = sum(x.shape[1] for x in X)
+    mean = sum(x.sum(axis=1) for x in X) / size
+    square = sum(((x - mean[:, None]) ** 2).sum(axis=1) for x in X) / size
+    scale = np.sqrt(square)
+    return np.where(scale > 1e-12 * np.maximum(1, np.abs(mean)), scale, 1.0)
+
+
+def add_channel_differences(series, X, pairs, scales):
+    """Append x_a - x_b of the raw cases X, each channel divided by its scale."""
+    a, b = pairs.T
+    out = []
+    for s, x in zip(series, X):
+        x = x / scales[:, None]
+        out.append(np.concatenate((s, x[a] - x[b]), axis=0))
+    return np.stack(out) if isinstance(X, np.ndarray) else out
+
+
 def _score_rows(y, size, seed):
     """At most ``size`` cases, shared as evenly between classes as they allow."""
     counts = np.bincount(y)
@@ -361,7 +390,12 @@ class ClassFloorTransform(PoolingTransform):
         proba_normalisation=0.8,
         device=None,
         n_jobs=1,
+        channel_difference=None,
     ):
+        if channel_difference not in (None, "raw", "scaled"):
+            raise ValueError("channel_difference must be None, 'raw' or 'scaled'")
+        if channel_difference and (coupling is not None or across_views):
+            raise ValueError("channel_difference is for STRIDER's representations")
         if features not in ("both", "max", "ppv"):
             raise ValueError("features must be 'both', 'max' or 'ppv'")
         if stopping is not None and features != "both":
@@ -388,6 +422,7 @@ class ClassFloorTransform(PoolingTransform):
         self.lengths = lengths
         self.features = features
         self.device = device
+        self.channel_difference = channel_difference
         self.random_fill = random_fill
         super().__init__(
             design,
@@ -469,7 +504,16 @@ class ClassFloorTransform(PoolingTransform):
     def _represent(self, X):
         if self.coupling is not None:
             return self._append_representations(X)
-        return add_representations(X, self.diff, self.hilbert)
+        return self._views(X)
+
+    def _views(self, X):
+        """Add the representations, and the channel differences if wanted."""
+        out = add_representations(X, self.diff, self.hilbert)
+        if self.channel_difference is None or X[0].shape[0] < 2:
+            return out
+        return add_channel_differences(
+            out, X, self.channel_pairs_, self.channel_scales_
+        )
 
     def _transform(self, X, y=None):
         return self._selected(self._both_features(X, y))
@@ -479,7 +523,7 @@ class ClassFloorTransform(PoolingTransform):
             return self._lean_features(X)
         if self.coupling is not None:
             return super()._transform(self._append_representations(X), y)
-        return super()._transform(add_representations(X, self.diff, self.hilbert), y)
+        return super()._transform(self._views(X), y)
 
     def _fit_shapelets(self, X, y, cache_distance_vectors):
         return self._selected(self._fit_both(X, y, cache_distance_vectors))
@@ -522,8 +566,17 @@ class ClassFloorTransform(PoolingTransform):
             self._block_bounds = np.cumsum((0, *sizes))
             X = self._append_representations(X)
         else:
-            X = add_representations(X, self.diff, self.hilbert)
             views = 1 + self.diff + self.hilbert
+            channels = X[0].shape[0]
+            if self.channel_difference is not None and channels > 1:
+                views += 1
+                self.channel_pairs_ = channel_pairs(channels, self.random_state)
+                self.channel_scales_ = (
+                    channel_scales(X)
+                    if self.channel_difference == "scaled"
+                    else np.ones(channels)
+                )
+            X = self._views(X)
             self._channel_block = X[0].shape[0] // views
             if self.across_views:
                 # One series: a shapelet's channels are its representations.
