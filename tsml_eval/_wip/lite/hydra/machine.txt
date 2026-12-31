@@ -1,0 +1,161 @@
+commit a291427609461c076d9136e1d03c022142b564fc
+2026-12-31T09:26:27+00:00
+ 09:26:27 up 43 days, 20:58,  2 users,  load average: 2.67, 3.27, 2.10
+               total        used        free      shared  buff/cache   available
+Mem:             187          18         143           0          27         168
+Swap:              7           2           5
+Thu Dec 31 09:26:27 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 580.196.11             Driver Version: 580.196.11     CUDA Version: 13.0     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA RTX 2000 Ada Gene...    On  |   00000000:16:00.0 Off |                  Off |
+| 30%   36C    P0             19W /   70W |       2MiB /  16380MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+|   1  NVIDIA RTX 2000 Ada Gene...    On  |   00000000:34:00.0 Off |                  Off |
+| 30%   35C    P8              6W /   70W |       2MiB /  16380MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+|   2  NVIDIA RTX 2000 Ada Gene...    On  |   00000000:AC:00.0  On |                  Off |
+| 30%   29C    P8              6W /   70W |      10MiB /  16380MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+|   3  NVIDIA RTX 2000 Ada Gene...    On  |   00000000:CA:00.0 Off |                  Off |
+| 30%   28C    P8              6W /   70W |       2MiB /  16380MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+Architecture:                            x86_64
+CPU op-mode(s):                          32-bit, 64-bit
+Address sizes:                           52 bits physical, 57 bits virtual
+Byte Order:                              Little Endian
+CPU(s):                                  64
+On-line CPU(s) list:                     0-63
+Vendor ID:                               GenuineIntel
+Model name:                              Intel(R) Xeon(R) w7-3565X
+CPU family:                              6
+Model:                                   143
+Thread(s) per core:                      2
+Core(s) per socket:                      32
+Socket(s):                               1
+Stepping:                                8
+CPU(s) scaling MHz:                      20%
+CPU max MHz:                             4800.0000
+CPU min MHz:                             800.0000
+BogoMIPS:                                4992.00
+Flags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc art arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf tsc_known_freq pni pclmulqdq dtes64 monitor ds_cpl vmx smx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid dca sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb cat_l3 cat_l2 cdp_l3 intel_ppin cdp_l2 ssbd mba ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid cqm rdt_a avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb intel_pt avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves cqm_llc cqm_occup_llc cqm_mbm_total cqm_mbm_local split_lock_detect user_shstk avx_vnni avx512_bf16 wbnoinvd dtherm ida arat pln pts hwp hwp_act_window hwp_epp hwp_pkg_req vnmi avx512vbmi umip pku ospke waitpkg avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq la57 rdpid bus_lock_detect cldemote movdiri movdir64b enqcmd fsrm md_clear serialize tsxldtrk pconfig arch_lbr ibt amx_bf16 avx512_fp16 amx_tile amx_int8 flush_l1d arch_capabilities
+Virtualization:                          VT-x
+L1d cache:                               1.5 MiB (32 instances)
+L1i cache:                               1 MiB (32 instances)
+L2 cache:                                64 MiB (32 instances)
+L3 cache:                                82.5 MiB (1 instance)
+NUMA node(s):                            1
+NUMA node0 CPU(s):                       0-63
+Vulnerability Gather data sampling:      Not affected
+Vulnerability Indirect target selection: Not affected
+Vulnerability Itlb multihit:             Not affected
+Vulnerability L1tf:                      Not affected
+Vulnerability Mds:                       Not affected
+Vulnerability Meltdown:                  Not affected
+Vulnerability Mmio stale data:           Not affected
+Vulnerability Old microcode:             Vulnerable
+Vulnerability Reg file data sampling:    Not affected
+Vulnerability Retbleed:                  Not affected
+Vulnerability Spec rstack overflow:      Not affected
+Vulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl
+Vulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization
+Vulnerability Spectre v2:                Mitigation; Enhanced / Automatic IBRS; IBPB conditional; PBRSB-eIBRS SW sequence; BHI BHI_DIS_S
+Vulnerability Srbds:                     Not affected
+Vulnerability Tsa:                       Not affected
+Vulnerability Tsx async abort:           Not affected
+Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspace
+Filesystem              Type  Size  Used Avail Use% Mounted on
+/dev/mapper/sysvg-local xfs   1.7T  1.4T  346G  81% /local
+NAME    ROTA MODEL
+nvme0n1    0 PC811 SED SK hynix 2048GB
+absl-py==2.5.0
+-e git+https://github.com/aeon-toolkit/aeon.git@8ae6464be54c84b6d0b6dbfef16da0865c9a8000#egg=aeon
+astunparse==1.6.3
+blessed==1.48.0
+certifi==2026.7.22
+charset-normalizer==3.5.1
+contourpy==1.3.3
+cycler==0.12.1
+Deprecated==1.3.1
+flatbuffers==25.12.19
+fonttools==4.63.0
+gast==0.7.0
+google-pasta==0.2.0
+gpustat==1.1.1
+grpcio==1.83.0
+h5py==3.14.0
+idna==3.19
+jinxed==2.1.0
+joblib==1.5.3
+keras==3.15.1
+kiwisolver==1.5.0
+libclang==18.1.1
+llvmlite==0.46.0
+markdown-it-py==4.2.0
+matplotlib==3.11.1
+mdurl==0.1.2
+ml_dtypes==0.6.0
+namex==0.1.0
+numba==0.63.1
+numpy==2.3.5
+nvidia-cublas-cu12==12.9.2.10
+nvidia-cuda-cupti-cu12==12.9.79
+nvidia-cuda-nvcc-cu12==12.9.86
+nvidia-cuda-nvrtc-cu12==12.9.86
+nvidia-cuda-runtime-cu12==12.9.79
+nvidia-cudnn-cu12==9.24.0.43
+nvidia-cufft-cu12==11.4.1.4
+nvidia-curand-cu12==10.3.10.19
+nvidia-cusolver-cu12==11.7.5.82
+nvidia-cusparse-cu12==12.5.10.65
+nvidia-ml-py==13.610.43
+nvidia-nccl-cu12==2.31.2
+nvidia-nvjitlink-cu12==12.9.86
+opt_einsum==3.4.0
+optree==0.19.1
+packaging==26.3
+pandas==2.3.3
+pillow==12.3.0
+protobuf==7.35.1
+psutil==7.2.2
+Pygments==2.21.0
+pyparsing==3.3.2
+python-dateutil==2.9.0.post0
+pytz==2026.3.post1
+requests==2.34.2
+rich==15.0.0
+scikit-learn==1.8.0
+scipy==1.17.1
+seaborn==0.13.2
+setuptools==84.0.0
+six==1.17.0
+tensorflow==2.21.0
+termcolor==3.3.0
+threadpoolctl==3.6.0
+-e git+https://github.com/time-series-machine-learning/tsml-eval.git@49746af2a5e16ca3527142c5ad546b0f01c16e41#egg=tsml_eval
+typing_extensions==4.16.0
+tzdata==2026.3
+urllib3==2.7.0
+wcwidth==0.8.2
+wheel==0.48.0
+wrapt==2.3.0
+
+end:
+2026-12-31T13:17:49+00:00
+ 13:17:49 up 44 days, 49 min,  3 users,  load average: 0.67, 1.17, 2.22

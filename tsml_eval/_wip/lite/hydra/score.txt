@@ -1,0 +1,45 @@
+missing [('AsphaltRegularityUni_eq', 'LITE-Fast-6'), ('HandOutlines', 'LITE-Fast-6')]
+Seconds per network
+ version                  LITE-Raw-1  LITE-Memory  LITE-Fast-1  LITE-Fast-6  LITE-Fast-6-XLA
+problem                                                                                    
+ACSF1                         167.3        125.7         77.4         86.6             37.7
+AsphaltRegularityUni_eq      1460.2       1423.3       1721.9          NaN            784.5
+Coffee                        147.8         67.6          8.3          5.3              4.2
+Crop                          389.6        397.3        385.0        349.3             78.1
+ECG5000                       174.8        104.1         46.5         50.4             18.6
+EOGHorizontalSignal           330.1        259.3        234.3        271.8            107.3
+FordA                         772.5        709.6        812.5       1079.1            410.9
+HandOutlines                 1279.3       1232.6       1451.0          NaN            653.2
+ItalyPowerDemand              154.8         72.7          9.6          4.2              3.1
+ShapesAll                     238.5        183.1        147.2        185.4             74.2
+StarLightCurves               569.4        514.4        499.9        596.7            239.4
+UWaveGestureLibraryAll        440.5        407.1        423.3        500.4            202.0
+Speedup over aeon
+ version                  LITE-Raw-1  LITE-Memory  LITE-Fast-1  LITE-Fast-6  LITE-Fast-6-XLA
+problem                                                                                    
+ACSF1                           1.0         1.33         2.16         1.93             4.44
+AsphaltRegularityUni_eq         1.0         1.03         0.85          NaN             1.86
+Coffee                          1.0         2.19        17.79        27.77            35.07
+Crop                            1.0         0.98         1.01         1.12             4.99
+ECG5000                         1.0         1.68         3.76         3.47             9.38
+EOGHorizontalSignal             1.0         1.27         1.41         1.21             3.08
+FordA                           1.0         1.09         0.95         0.72             1.88
+HandOutlines                    1.0         1.04         0.88          NaN             1.96
+ItalyPowerDemand                1.0         2.13        16.05        36.49            50.60
+ShapesAll                       1.0         1.30         1.62         1.29             3.21
+StarLightCurves                 1.0         1.11         1.14         0.95             2.38
+UWaveGestureLibraryAll          1.0         1.08         1.04         0.88             2.18
+Median
+ version
+LITE-Raw-1         1.00
+LITE-Memory        1.19
+LITE-Fast-1        1.27
+LITE-Fast-6        1.25
+LITE-Fast-6-XLA    3.14
+From total time, 10 problems with every version
+version
+LITE-Raw-1         1.00
+LITE-Memory        1.19
+LITE-Fast-1        1.28
+LITE-Fast-6        1.08
+LITE-Fast-6-XLA    2.88
