@@ -1,0 +1,153 @@
+tsml-eval commit: 5c3d0b071745910ffc9d44eab2bb2f918927769c
+aeon: 276368489fb26369ff38ce7195ac449e3053bc48
+python: /local/ajb2u23/conda/env/stacking/bin/python
+data: /local/ajb2u23/Data/UCR142
+start: 2026-12-30T18:39:29+00:00
+ 18:39:29 up 43 days,  6:11,  1 user,  load average: 0.11, 0.68, 1.36
+               total        used        free      shared  buff/cache   available
+Mem:             187          17         148           0          22         169
+Swap:              7           2           5
+Architecture:                            x86_64
+CPU op-mode(s):                          32-bit, 64-bit
+Address sizes:                           52 bits physical, 57 bits virtual
+Byte Order:                              Little Endian
+CPU(s):                                  64
+On-line CPU(s) list:                     0-63
+Vendor ID:                               GenuineIntel
+Model name:                              Intel(R) Xeon(R) w7-3565X
+CPU family:                              6
+Model:                                   143
+Thread(s) per core:                      2
+Core(s) per socket:                      32
+Socket(s):                               1
+Stepping:                                8
+CPU(s) scaling MHz:                      24%
+CPU max MHz:                             4800.0000
+CPU min MHz:                             800.0000
+BogoMIPS:                                4992.00
+Flags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc art arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf tsc_known_freq pni pclmulqdq dtes64 monitor ds_cpl vmx smx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid dca sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb cat_l3 cat_l2 cdp_l3 intel_ppin cdp_l2 ssbd mba ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid cqm rdt_a avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb intel_pt avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves cqm_llc cqm_occup_llc cqm_mbm_total cqm_mbm_local split_lock_detect user_shstk avx_vnni avx512_bf16 wbnoinvd dtherm ida arat pln pts hwp hwp_act_window hwp_epp hwp_pkg_req vnmi avx512vbmi umip pku ospke waitpkg avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq la57 rdpid bus_lock_detect cldemote movdiri movdir64b enqcmd fsrm md_clear serialize tsxldtrk pconfig arch_lbr ibt amx_bf16 avx512_fp16 amx_tile amx_int8 flush_l1d arch_capabilities
+Virtualization:                          VT-x
+L1d cache:                               1.5 MiB (32 instances)
+L1i cache:                               1 MiB (32 instances)
+L2 cache:                                64 MiB (32 instances)
+L3 cache:                                82.5 MiB (1 instance)
+NUMA node(s):                            1
+NUMA node0 CPU(s):                       0-63
+Vulnerability Gather data sampling:      Not affected
+Vulnerability Indirect target selection: Not affected
+Vulnerability Itlb multihit:             Not affected
+Vulnerability L1tf:                      Not affected
+Vulnerability Mds:                       Not affected
+Vulnerability Meltdown:                  Not affected
+Vulnerability Mmio stale data:           Not affected
+Vulnerability Old microcode:             Vulnerable
+Vulnerability Reg file data sampling:    Not affected
+Vulnerability Retbleed:                  Not affected
+Vulnerability Spec rstack overflow:      Not affected
+Vulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl
+Vulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization
+Vulnerability Spectre v2:                Mitigation; Enhanced / Automatic IBRS; IBPB conditional; PBRSB-eIBRS SW sequence; BHI BHI_DIS_S
+Vulnerability Srbds:                     Not affected
+Vulnerability Tsa:                       Not affected
+Vulnerability Tsx async abort:           Not affected
+Vulnerability Vmscape:                   Mitigation; IBPB before exit to userspace
+aeon==1.6.0
+annotated-types==0.8.0
+anyio==4.16.0
+backoff==2.2.1
+blessed==1.52.0
+certifi==2026.10.23
+charset-normalizer==3.5.2
+click==8.5.1
+cloudpickle==3.1.2
+contourpy==1.4.0
+cuda-bindings==12.9.7
+cuda-pathfinder==1.6.0
+cuda-toolkit==12.6.3
+cycler==0.12.1
+Deprecated==3.0.1
+distro==1.9.0
+einops==0.8.2
+filelock==4.2.4
+fonttools==4.68.0
+fsspec==2026.9.0
+gpustat==1.1.1
+h11==0.16.0
+hf-xet==1.8.0
+httpcore2==2.16.0
+httpx2==2.16.0
+huggingface_hub==2.4.0
+idna==3.20
+Jinja2==3.1.6
+jinxed==2.1.0
+joblib==1.6.0
+kiwisolver==1.5.1
+lightgbm==4.7.0
+llvmlite==0.46.0
+MarkupSafe==3.0.3
+matplotlib==3.11.2
+mpmath==1.3.0
+narwhals==2.28.0
+networkx==3.7
+numba==0.63.1
+numpy==2.3.5
+nvidia-cublas-cu12==12.6.4.1
+nvidia-cuda-cupti-cu12==12.6.80
+nvidia-cuda-nvrtc-cu12==12.6.85
+nvidia-cuda-runtime-cu12==12.6.77
+nvidia-cudnn-cu12==9.10.2.21
+nvidia-cufft-cu12==11.3.0.4
+nvidia-cufile-cu12==1.11.1.6
+nvidia-curand-cu12==10.3.7.77
+nvidia-cusolver-cu12==11.7.1.2
+nvidia-cusparse-cu12==12.5.4.2
+nvidia-cusparselt-cu12==0.7.1
+nvidia-ml-py==13.615.71
+nvidia-nccl-cu12==2.29.3
+nvidia-nvjitlink-cu12==12.9.86
+nvidia-nvshmem-cu12==3.4.5
+nvidia-nvtx-cu12==12.6.77
+packaging @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_packaging_1785888127/work
+pandas==3.0.6
+pillow==13.0.0
+platformdirs==4.14.5
+posthog==7.86.0
+psutil==7.2.2
+pydantic==2.14.3
+pydantic-settings==2.16.2
+pydantic_core==2.50.4
+pydot==4.0.1
+pyparsing==3.3.3
+python-dateutil==4.0.0
+python-dotenv==1.2.4
+PyYAML==6.0.3
+requests==2.34.2
+safetensors==0.8.0
+scikit-learn==1.9.1
+scipy==1.17.1
+seaborn==0.13.2
+setuptools==84.2.1
+skrub==0.10.1
+sympy==1.14.0
+tabicl==2.2.0
+tabpfn==9.2.0
+tabpfn-common-utils==0.2.23
+tabpfn-extensions==0.6.3
+threadpoolctl==3.8.0
+torch==2.14.1+cu126
+tqdm==4.70.1
+triton==3.8.0
+truststore==0.10.5
+-e git+https://github.com/time-series-machine-learning/tsml-eval.git@fffc4582f69f98f7e6d82b40500a7518c662b863#egg=tsml_eval
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+tzdata==2026.6
+urllib3==2.8.0
+wcwidth==0.9.4
+wheel==0.48.0
+wrapt==2.5.2
+end: 2026-12-31T03:17:30+00:00
+ 03:17:30 up 43 days, 14:49,  0 users,  load average: 1.15, 1.12, 1.09
+               total        used        free      shared  buff/cache   available
+Mem:             187          17         147           0          23         169
+Swap:              7           2           5
