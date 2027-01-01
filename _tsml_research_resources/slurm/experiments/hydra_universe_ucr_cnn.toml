@@ -1,0 +1,33 @@
+# Universe benchmark (1 Jan 2027, Tony): "then choose a fast one for Hydra, CNN or something", and
+# "the priority is to complete classifiers on 30". CNN then FCNN, UCR 142, resamples 0 to 29, TEST
+# FILES ONLY, aeon 1.7.0, for the archive on Zenodo. Resample 0 of CNN carries on from
+# hydra_universe_ucr_deep_r0.toml. Run with hydra_universe_ucr_deep.sh: several fits share a GPU, as
+# one fit used under a tenth of it.
+
+[experiment]
+name = "universe-ucr-cnn-hydra"
+cluster = "hydra"
+resources = "gpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-universe-share"
+branch = "ajb/universe-gpu-share"
+data_dir = "{home}/Data/UCR142"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/Universe/UCR"
+numba_cache_dir = "{home}/.cache/numba-universe"
+resamples = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
+smallest_datasets_first = true
+train_files = false
+max_attempts = 4
+priority = "estimator"
+email = ""
+
+[estimators]
+DeepLearning = ["CNN", "FCNN"]
+
+[slurm]
+env_name = "tsml-eval-gpu"
+gpu_check = "tensorflow"
+memory_gb = [6, 16, 48]
+time_limit = "3-00:00:00"
+cpus_per_task = 1

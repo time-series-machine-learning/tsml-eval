@@ -1,0 +1,31 @@
+# Universe benchmark (1 Jan 2027, Tony): the other deep learners on the 142 UCR problems, resample 0,
+# TEST FILES ONLY, aeon 1.7.0, for the archive on Zenodo. After hydra_universe_ucr_cnn.toml, in
+# hydra_universe_ucr_deep.sh. DisjointCNN is left out as the slowest (Tony).
+
+[experiment]
+name = "universe-ucr-deep-r0b-hydra"
+cluster = "hydra"
+resources = "gpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-universe-share"
+branch = "ajb/universe-gpu-share"
+data_dir = "{home}/Data/UCR142"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/Universe/UCR"
+numba_cache_dir = "{home}/.cache/numba-universe"
+resamples = [0]
+smallest_datasets_first = true
+train_files = false
+max_attempts = 4
+priority = "estimator"
+email = ""
+
+[estimators]
+DeepLearning = ["IndividualLITE", "ResNet", "SingleInception", "Encoder"]
+
+[slurm]
+env_name = "tsml-eval-gpu"
+gpu_check = "tensorflow"
+memory_gb = [6, 16, 48]
+time_limit = "3-00:00:00"
+cpus_per_task = 1

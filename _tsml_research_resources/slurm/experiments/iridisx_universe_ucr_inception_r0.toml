@@ -1,0 +1,42 @@
+# Universe benchmark (1 Jan 2027, Tony): the rest of InceptionTime, UCR 142, resample 0, TEST FILES
+# ONLY, aeon 1.7.0, for the archive on Zenodo. Moved here from iridisx_universe_ucr_deep_r0.toml,
+# which trains one network at a time on a GPU; 28 problems were done there.
+
+[experiment]
+name = "universe-ucr-inception-r0"
+cluster = "iridisx"
+resources = "gpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-universe-share"
+branch = "ajb/universe-gpu-share"
+pin_commit = true
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/Universe/UCR"
+resamples = [0]
+train_files = false
+max_attempts = 3
+retry_timeouts = true
+priority = "resample"
+email = ""
+
+[estimators]
+DeepLearning = ["InceptionTime"]
+
+[slurm]
+env_name = "tsml-eval-gpu"
+mode = "farm"
+gpu_share = true
+local_dir = true
+max_jobs = 1
+node_cpus = 10                       # fits at once on a GPU
+node_memory_gb = 160
+memory_gb = [16, 40, 80]
+extra_sbatch = ["--cpus-per-task=20"]
+waves = 15                           # a whole resample in one job
+time_limit = "1-12:00:00"
+setup = [
+  'export PYTHONNOUSERSITE=1 TF_FORCE_GPU_ALLOW_GROWTH=true',
+  'export PYTHONPATH="$HOME/Code/aeon-1.7.0:$PYTHONPATH"',
+  'test "$("${PY[@]}" -c "import aeon; print(aeon.__version__, aeon.__file__)")" = "1.7.0 $HOME/Code/aeon-1.7.0/aeon/__init__.py"',
+]

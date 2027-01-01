@@ -8,7 +8,8 @@ The experiment files are the usual ones, with a cluster profile for the machine
 (clusters/hydra.toml), so results land in the same layout as on the clusters and
 can be merged by copying. Every experiment given shares one budget of CPUs, memory
 and GPUs: a task needs max(n_jobs, cpus_per_task) CPUs, its memory tier in GB, and
-one whole GPU if its resources have a gres. GPU tasks see only their own GPU
+one whole GPU if its resources have a gres (or a share of one, if --gpus gives its
+id more than once). GPU tasks see only their own GPU
 (CUDA_VISIBLE_DEVICES); CPU tasks see none.
 
 As on the clusters, a task is complete when its results file exists, so stopping
@@ -277,8 +278,11 @@ class Scheduler:
         """(cpus, memory, gpu ids) not in use."""
         cpus = self.cpus - sum(r.cpus for r in self.running)
         memory = self.memory_gb - sum(r.memory for r in self.running)
-        used = {r.gpu for r in self.running if r.gpu is not None}
-        return cpus, memory, [g for g in self.gpus if g not in used]
+        gpus = list(self.gpus)  # an id given more than once takes that many tasks
+        for r in self.running:
+            if r.gpu is not None:
+                gpus.remove(r.gpu)
+        return cpus, memory, gpus
 
     def fits(self, e, record):
         """Whether a task of e with this record could ever run on the machine."""
@@ -480,7 +484,10 @@ def main(argv=None):
         help="memory budget (default: the machine's, less 8 GB)",
     )
     parser.add_argument(
-        "--gpus", default=None, help="GPU ids to use, e.g. 0,1,2 (default: all)"
+        "--gpus",
+        default=None,
+        help="GPU ids to use, e.g. 0,1,2 (default: all). Repeat an id to run several "
+        "tasks on that GPU at once, e.g. 0,1,0,1",
     )
     parser.add_argument("--rescan", type=float, default=10, help="minutes")
     parser.add_argument("--dry-run", action="store_true")

@@ -185,6 +185,16 @@ def test_gpu_tasks_get_their_own_gpu(box):
     assert seen <= {"0", "1"}
 
 
+def test_a_repeated_gpu_id_is_shared(box):
+    e = experiment(box, ["Ok", "Ok2", "Ok3"], name="g", resources="gpu")
+    s = rl.Scheduler([e], 8, 64, ["0", "1", "0"], 10, log=lambda m: None)
+    s.scan()
+    s.launch()
+    assert sorted(r.gpu for r in s.running) == ["0", "0", "1"]
+    s.run()
+    assert s.free()[2] == ["0", "1", "0"]
+
+
 def test_gpu_experiment_without_gpus_is_too_big(box):
     e = experiment(box, ["Ok"], name="g", resources="gpu")
     run([e], gpus=())
