@@ -1,9 +1,10 @@
 # Universe benchmark (1 Jan 2027, Tony): "we can also run on CPU if they are idle". aeon
 # classifiers on the 142 UCR problems, resamples 1 to 29, TEST FILES ONLY, aeon 1.7.0, for the
 # archive on Zenodo. Hali takes the classifiers whose fits last minutes; Iridis 6 takes the short
-# ones, which suit whole nodes. Resample 0 of all of these is on Iridis.
+# ones, which suit whole nodes. Resample 0 of all of these is on Iridis. CBOSS and HC1 are in
+# hali_universe_ucr_hc1_components.toml.
 #
-# Ordinary compute nodes, one core a fit, at most 200 at once and behind other users (--nice).
+# Ordinary compute nodes, one core a fit, at most 100 at once and behind other users (--nice).
 # One classifier is finished before the next, the quickest first.
 
 [experiment]
@@ -26,14 +27,14 @@ email = ""
 [estimators]
 Hybrid = ["RIST"]
 IntervalBased = ["CIF"]
-DictionaryBased = ["CBOSS", "BOSS"]
+DictionaryBased = ["BOSS"]
 DistanceBased = ["1NN-DTW"]
 
 [slurm]
 env_name = "tsml-eval"
 memory_gb = [8, 16, 32, 64, 128]
 time_limit = "3-00:00:00"
-max_active = 200
+max_active = 100
 extra_sbatch = ["--nice=1000"]
 setup = [
   'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
