@@ -3,6 +3,8 @@
 # Every CPU classifier in aeon 1.7.0 with no result yet, resample 0, default parameters.
 # Not here: wrappers and the two ordinal classifiers; MrSEQL and MrSQM (packages not installed);
 # SAST and RSAST (resample 0 done where it fits in 60 hours and 620 GB).
+# Results go to home because scratch is close to its limit on files; move them to
+# ~/Results/Universe/UCR when there is room.
 # top_up_hours is long because a task handed to a running farm only gets the time left in it.
 
 [experiment]
@@ -15,7 +17,7 @@ branch = "ajb/universe-ucr"
 pin_commit = true
 data_dir = "{home}/Data/UCR"
 datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
-results_dir = "{home}/Results/Universe/UCR"
+results_dir = "{home}/Universe-UCR-r0"
 resamples = [0]
 smallest_datasets_first = true
 train_files = false
