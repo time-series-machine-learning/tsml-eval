@@ -23,7 +23,7 @@ priority = "resample"
 email = ""
 
 [estimators]
-DeepLearning = ["CNN", "FCNN", "ResNet", "Encoder", "DisjointCNN", "IndividualLITE", "SingleInception"]
+DeepLearning = ["CNN", "FCNN", "ResNet", "IndividualLITE", "Encoder", "SingleInception", "DisjointCNN"]
 
 [slurm]
 env_name = "tsml-eval-gpu"
