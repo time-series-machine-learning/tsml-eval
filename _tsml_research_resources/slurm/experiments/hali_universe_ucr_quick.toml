@@ -1,16 +1,18 @@
-# Universe benchmark (1 Jan 2027, Tony): "set up HALI for three days work". Quick aeon classifiers
-# on the 142 UCR problems, resamples 1 to 29, TEST FILES ONLY, aeon 1.7.0, for the archive on
-# Zenodo. Resample 0 is on Iridis. Signatures, MrSQM and MrSEQL need packages Hali does not have.
+# Universe benchmark (1 Jan 2027, Tony): "set up HALI for three days work". aeon classifiers on the
+# 142 UCR problems, resamples 1 to 29, TEST FILES ONLY, aeon 1.7.0, for the archive on Zenodo.
+# The quick ones, then RIST and 1NN-DTW. Resample 0 is on Iridis. Signatures, MrSQM and MrSEQL need
+# packages Hali does not have; CBOSS and HC1 are in hali_universe_ucr_hc1_components.toml.
 #
-# Fits of about a minute, so each job takes 16 cores and a list of 40 fits for each core.
+# Hali starts few jobs a minute for one user and its free cores have little memory, so each job
+# takes 4 cores and 16 GB, works through a long list of fits, and fits that time out are retried.
 
 [experiment]
-name = "universe-ucr-hali-quick"
+name = "universe-ucr-hali-farms"
 cluster = "hali"
 resources = "cpu"
 task = "classification"
-repo_dir = "{home}/Code/tsml-eval-universe-hali"
-branch = "ajb/universe-hali"
+repo_dir = "{home}/Code/tsml-eval-universe-farms"
+branch = "ajb/universe-hali-farms"
 pin_commit = true
 data_dir = "{home}/Data/UCR"
 datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
@@ -28,17 +30,19 @@ DictionaryBased = ["REDCOMETS", "IndividualBOSS", "IndividualTDE"]
 ConvolutionBased = ["KGMTP"]
 Vector = ["PrevalidatedRidge"]
 Other = ["Dummy"]
-DistanceBased = ["ProximityTree"]
+Hybrid = ["RIST"]
+DistanceBased = ["ProximityTree", "1NN-DTW"]
 
 [slurm]
 env_name = "tsml-eval"
+time_limit = "1-00:00:00"
 mode = "farm"
-node_cpus = 16
+node_cpus = 4
 node_memory_gb = 128
-memory_gb = [8, 16, 32, 64, 128]
-time_limit = "3-00:00:00"
-max_jobs = 8
-waves = 40
+memory_gb = [4, 16, 64, 128]
+max_jobs = 60
+waves = 80
+retry_timeouts = true
 setup = [
   'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
   'export PYTHONPATH="$HOME/Code/aeon-1.7.0:$PYTHONPATH"',

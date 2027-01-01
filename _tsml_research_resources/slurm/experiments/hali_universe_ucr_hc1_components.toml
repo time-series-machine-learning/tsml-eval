@@ -7,13 +7,16 @@
 # archive's TSF and RISE, and the results have their own folder. CBOSS is the same in both, so its
 # test files go into the archive too.
 
+# Hali starts few jobs a minute for one user and its free cores have little memory, so each job
+# takes 4 cores and 16 GB, works through a long list of fits, and fits that time out are retried.
+
 [experiment]
-name = "universe-ucr-hc1-components"
+name = "universe-ucr-hc1-farms"
 cluster = "hali"
 resources = "cpu"
 task = "classification"
-repo_dir = "{home}/Code/tsml-eval-universe-hali"
-branch = "ajb/universe-hali"
+repo_dir = "{home}/Code/tsml-eval-universe-farms"
+branch = "ajb/universe-hali-farms"
 pin_commit = true
 data_dir = "{home}/Data/UCR"
 datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
@@ -36,9 +39,14 @@ n_estimators = 500
 
 [slurm]
 env_name = "tsml-eval"
-memory_gb = [8, 16, 32, 64, 128]
-time_limit = "3-00:00:00"
-max_active = 600                     # mostly waiting: the fits are short
+time_limit = "1-00:00:00"
+mode = "farm"
+node_cpus = 4
+node_memory_gb = 128
+memory_gb = [4, 16, 64, 128]
+max_jobs = 25
+waves = 60
+retry_timeouts = true
 setup = [
   'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
   'export PYTHONPATH="$HOME/Code/aeon-1.7.0:$PYTHONPATH"',
