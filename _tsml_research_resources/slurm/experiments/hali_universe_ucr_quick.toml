@@ -1,0 +1,46 @@
+# Universe benchmark (1 Jan 2027, Tony): "set up HALI for three days work". Quick aeon classifiers
+# on the 142 UCR problems, resamples 1 to 29, TEST FILES ONLY, aeon 1.7.0, for the archive on
+# Zenodo. Resample 0 is on Iridis. Signatures, MrSQM and MrSEQL need packages Hali does not have.
+#
+# Fits of about a minute, so each job takes 16 cores and a list of 40 fits for each core.
+
+[experiment]
+name = "universe-ucr-hali-quick"
+cluster = "hali"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-universe-hali"
+branch = "ajb/universe-hali"
+pin_commit = true
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/Universe/UCR"
+resamples = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
+train_files = false
+max_attempts = 3
+priority = "estimator"
+email = ""
+
+[estimators]
+IntervalBased = ["TSF", "RISE", "STSF", "RSTSF", "IntervalForest", "RandomIntervals", "SupervisedIntervals"]
+FeatureBased = ["Catch22", "Summary", "TSFresh"]
+DictionaryBased = ["REDCOMETS", "IndividualBOSS", "IndividualTDE"]
+ConvolutionBased = ["KGMTP"]
+Vector = ["PrevalidatedRidge"]
+Other = ["Dummy"]
+DistanceBased = ["ProximityTree"]
+
+[slurm]
+env_name = "tsml-eval"
+mode = "farm"
+node_cpus = 16
+node_memory_gb = 128
+memory_gb = [8, 16, 32, 64, 128]
+time_limit = "3-00:00:00"
+max_jobs = 8
+waves = 40
+setup = [
+  'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
+  'export PYTHONPATH="$HOME/Code/aeon-1.7.0:$PYTHONPATH"',
+  'test "$("${PY[@]}" -c "import aeon; print(aeon.__version__, aeon.__file__)")" = "1.7.0 $HOME/Code/aeon-1.7.0/aeon/__init__.py"',
+]

@@ -14,8 +14,8 @@ name = "universe-ucr-litetime"
 cluster = "hali"
 resources = "gpu"
 task = "classification"
-repo_dir = "{home}/Code/tsml-eval-universe"
-branch = "ajb/universe-ucr-deep"
+repo_dir = "{home}/Code/tsml-eval-universe-hali"
+branch = "ajb/universe-hali"
 pin_commit = true
 data_dir = "{home}/Data/UCR"
 datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
@@ -39,9 +39,7 @@ node_cpus = 6                        # fits at once on a GPU: 3.3 to 4 times the
 node_memory_gb = 96
 memory_gb = [16, 32, 64]
 extra_sbatch = ["--cpus-per-task=12"]
-waves = 4
-top_up = true
-top_up_hours = 24
+waves = 20                           # no top_up: it would leave fits waiting 15 minutes
 setup = [
   'export PYTHONNOUSERSITE=1 TF_FORCE_GPU_ALLOW_GROWTH=true',
   'export PYTHONPATH="$HOME/Code/aeon-1.7.0:$PYTHONPATH"',
