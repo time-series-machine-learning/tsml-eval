@@ -17,6 +17,7 @@ convolution_based_classifiers = [
     ["multiarsenal", "multi-arsenal"],
     ["hydraclassifier", "hydra"],
     ["multirockethydraclassifier", "multirockethydra", "multirocket-hydra", "mrhydra"],
+    ["kgmtpclassifier", "kgmtp"],
 ]
 deep_learning_classifiers = [
     ["timecnnclassifier", "timecnn", "cnnclassifier", "cnn"],
@@ -194,6 +195,7 @@ feature_based_classifiers = [
     "tsfresh-nofs",
     ["tsfreshclassifier", "tsfresh"],
     ["signatureclassifier", "signatures"],
+    ["tdmvdcclassifier", "tdmvdc"],
 ]
 hybrid_classifiers = [
     ["hivecotev1", "hc1"],
@@ -210,6 +212,7 @@ hybrid_classifiers = [
     "bandpower-gear-stc-aeon",
 ]
 interval_based_classifiers = [
+    ["intervalforestclassifier", "intervalforest"],
     "rstsf-500",
     ["rstsfclassifier", "rstsf", "r-stsf"],
     "rise-500",
@@ -463,6 +466,10 @@ def _set_classifier_convolution_based(
         return MultiRocketHydraClassifier(
             random_state=random_state, n_jobs=n_jobs, **kwargs
         )
+    elif c == "kgmtpclassifier" or c == "kgmtp":
+        from aeon.classification.convolution_based import KGMTPClassifier
+
+        return KGMTPClassifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
     else:
         raise ValueError(f"UNKNOWN CLASSIFIER: {c} in get_classifier_by_name")
 
@@ -1213,6 +1220,10 @@ def _set_classifier_feature_based(
         from aeon.classification.feature_based import SignatureClassifier
 
         return SignatureClassifier(random_state=random_state, **kwargs)
+    elif c == "tdmvdcclassifier" or c == "tdmvdc":
+        from aeon.classification.feature_based import TDMVDCClassifier
+
+        return TDMVDCClassifier(n_jobs=n_jobs, **kwargs)
     else:
         raise ValueError(f"UNKNOWN CLASSIFIER: {c} in get_classifier_by_name")
 
@@ -1681,6 +1692,15 @@ def _set_classifier_interval_based(
 
         return RandomIntervalClassifier(
             random_state=random_state, n_jobs=n_jobs, **kwargs
+        )
+    elif c == "intervalforestclassifier" or c == "intervalforest":
+        from aeon.classification.interval_based import IntervalForestClassifier
+
+        return IntervalForestClassifier(
+            random_state=random_state,
+            n_jobs=n_jobs,
+            time_limit_in_minutes=fit_contract,
+            **kwargs,
         )
     elif c == "supervisedintervalclassifier" or c == "supervisedintervals":
         from aeon.classification.interval_based import SupervisedIntervalClassifier

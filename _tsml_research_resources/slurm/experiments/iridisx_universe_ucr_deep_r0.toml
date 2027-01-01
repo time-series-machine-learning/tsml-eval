@@ -1,0 +1,38 @@
+# Universe benchmark (1 Jan 2027, Tony): aeon classifiers on the 142 UCR problems, TEST FILES
+# ONLY, aeon 276368489 (the same estimator code as the 1.7.0 release), for the archive on Zenodo.
+# Deep learners with no result yet, resample 0, default parameters (LITETime is complete, and
+# InceptionTime has 28 of 142). --nice keeps these behind the MONSTER jobs already queued.
+
+[experiment]
+name = "universe-ucr-deep-r0"
+cluster = "iridisx"
+resources = "gpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-universe"
+branch = "ajb/universe-ucr"
+pin_commit = true
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/Universe/UCR"
+resamples = [0]
+smallest_datasets_first = true
+train_files = false
+max_attempts = 2
+priority = "resample"
+email = ""
+
+[estimators]
+DeepLearning = ["MLP", "CNN", "FCNN", "ResNet", "Encoder", "DisjointCNN", "IndividualLITE", "SingleInception", "InceptionTime"]
+
+[slurm]
+env_name = "tsml-eval-gpu"
+memory_gb = [32, 64, 128]
+time_limit = "1-12:00:00"
+max_active = 16
+extra_sbatch = ["--nice=1000"]
+setup = [
+  'export PYTHONNOUSERSITE=1',
+  'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+  'test "$(git -C $HOME/Code/aeon-head rev-parse HEAD)" = 276368489fb26369ff38ce7195ac449e3053bc48',
+  'git -C $HOME/Code/aeon-head diff --quiet HEAD -- aeon',
+]

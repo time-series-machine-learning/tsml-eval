@@ -1,0 +1,48 @@
+# Universe benchmark (1 Jan 2027, Tony): aeon classifiers on the 142 UCR problems, TEST FILES
+# ONLY, aeon 276368489 (the same estimator code as the 1.7.0 release), for the archive on Zenodo.
+# Every CPU classifier in aeon 1.7.0 with no result yet, resample 0, default parameters.
+# Not here: wrappers and the two ordinal classifiers; MrSEQL and MrSQM (packages not installed);
+# SAST and RSAST (resample 0 done where it fits in 60 hours and 620 GB).
+# top_up_hours is long because a task handed to a running farm only gets the time left in it.
+
+[experiment]
+name = "universe-ucr-cpu-r0"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-universe"
+branch = "ajb/universe-ucr"
+pin_commit = true
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/Universe/UCR"
+resamples = [0]
+smallest_datasets_first = true
+train_files = false
+max_attempts = 2
+priority = "resample"
+email = ""
+
+[estimators]
+ConvolutionBased = ["ROCKET", "MiniRocket", "MultiRocket", "Hydra", "KGMTP"]
+DictionaryBased = ["BOSS", "CBOSS", "IndividualBOSS", "IndividualTDE", "WEASEL", "MUSE", "REDCOMETS"]
+DistanceBased = ["1NN-DTW", "EE", "PF", "ProximityTree"]
+FeatureBased = ["Catch22", "Summary", "TSFresh", "Signatures", "TDMVDC"]
+Hybrid = ["HC1", "RIST"]
+IntervalBased = ["TSF", "RISE", "CIF", "STSF", "RSTSF", "IntervalForest", "RandomIntervals", "SupervisedIntervals"]
+Other = ["Dummy"]
+Vector = ["PrevalidatedRidge"]
+
+[slurm]
+env_name = "tsml-eval"
+max_jobs = 3
+waves = 2
+top_up = true
+top_up_hours = 48
+memory_gb = [8, 16, 32, 64, 128, 256, 620]
+setup = [
+  'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_CACHE_DIR=/tmp/nb_$USER',
+  'export PYTHONPATH="$HOME/Code/aeon-head:$PYTHONPATH"',
+  'test "$(git -C $HOME/Code/aeon-head rev-parse HEAD)" = 276368489fb26369ff38ce7195ac449e3053bc48',
+  'git -C $HOME/Code/aeon-head diff --quiet HEAD -- aeon',
+]
