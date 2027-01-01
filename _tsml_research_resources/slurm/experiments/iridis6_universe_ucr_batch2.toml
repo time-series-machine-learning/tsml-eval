@@ -1,0 +1,37 @@
+# Universe benchmark (1 Jan 2027, Tony): aeon classifiers on the 142 UCR problems, TEST FILES
+# ONLY, for the archive on Zenodo. aeon 1.7.0. Batch 2 of resamples 1 to 29: the ROCKET family,
+# moved here from batch 1 (cancelled there). Resample 0 is in ~/Universe-UCR-r0.
+#
+# No top_up: it only fills the slots that are free every 15 minutes, so with fits of a minute
+# or so a node is mostly idle. A node gets a list of 40 waves instead, then the next list.
+
+[experiment]
+name = "universe-ucr-batch2"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-universe-b2"
+branch = "ajb/universe-ucr-batch2"
+pin_commit = true
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/Universe/UCR"
+resamples = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
+train_files = false
+max_attempts = 3
+priority = "estimator"
+email = ""
+
+[estimators]
+ConvolutionBased = ["ROCKET", "MiniRocket", "MultiRocket", "Hydra"]
+
+[slurm]
+env_name = "tsml-eval"
+max_jobs = 1
+waves = 40
+memory_gb = [4, 16, 64, 256]
+setup = [
+  'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_CACHE_DIR=/tmp/nb17_$USER',
+  'export PYTHONPATH="$HOME/Code/aeon-1.7.0:$PYTHONPATH"',
+  'test "$("${PY[@]}" -c "import aeon; print(aeon.__version__, aeon.__file__)")" = "1.7.0 $HOME/Code/aeon-1.7.0/aeon/__init__.py"',
+]

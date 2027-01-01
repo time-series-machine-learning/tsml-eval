@@ -1,0 +1,39 @@
+# Universe benchmark (1 Jan 2027, Tony): aeon classifiers on the 142 UCR problems, TEST FILES
+# ONLY, for the archive on Zenodo. aeon 1.7.0. Resample 0 of the four that went wrong in
+# iridis6_universe_ucr_cpu_r0.toml:
+# - WEASEL and MUSE cannot give probabilities with their default ridge classifier, and the
+#   results files need them: run with support_probabilities=True (logistic regression).
+# - PF and ProximityTree used old copies in tsml_eval/_wip, not aeon's classes.
+
+[experiment]
+name = "universe-ucr-r0-fix"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-universe-b2"
+branch = "ajb/universe-ucr-batch2"
+pin_commit = true
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/Universe/UCR"
+resamples = [0]
+smallest_datasets_first = true
+train_files = false
+max_attempts = 3
+priority = "estimator"
+email = ""
+
+[estimators]
+DictionaryBased = ["WEASEL-Logistic", "MUSE-Logistic"]
+DistanceBased = ["ProximityTree", "PF"]
+
+[slurm]
+env_name = "tsml-eval"
+max_jobs = 1
+waves = 40
+memory_gb = [8, 32, 128, 620]
+setup = [
+  'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_CACHE_DIR=/tmp/nb17_$USER',
+  'export PYTHONPATH="$HOME/Code/aeon-1.7.0:$PYTHONPATH"',
+  'test "$("${PY[@]}" -c "import aeon; print(aeon.__version__, aeon.__file__)")" = "1.7.0 $HOME/Code/aeon-1.7.0/aeon/__init__.py"',
+]
