@@ -1,0 +1,41 @@
+# Universe benchmark (1 Jan 2027, Tony): aeon classifiers on the 142 UCR problems, TEST FILES
+# ONLY, aeon 276368489 (the same estimator code as the 1.7.0 release), for the archive on Zenodo.
+# MrSEQL 0.0.4 (PyPI wheel) and MrSQM 0.0.7 (built from the PyPI source for Python 3.12, which aeon does not
+# list as supported). Both are in ~/Code/mrseql-mrsqm-py312, outside the environment, with scikit-learn 1.7.2:
+# MrSEQL passes LogisticRegression an argument removed in 1.8.
+
+[experiment]
+name = "universe-ucr-mrseq-r0"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-universe"
+branch = "ajb/universe-ucr"
+pin_commit = true
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/Universe/UCR"
+resamples = [0]
+smallest_datasets_first = true
+train_files = false
+max_attempts = 2
+priority = "resample"
+email = ""
+
+[estimators]
+DictionaryBased = ["MrSEQL", "MrSQM"]
+
+[slurm]
+env_name = "tsml-eval"
+max_jobs = 1
+waves = 2
+top_up = true
+top_up_hours = 48
+memory_gb = [8, 16, 32, 64, 128, 256, 620]
+setup = [
+  'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_CACHE_DIR=/tmp/nb_$USER',
+  'export PYTHONPATH="$HOME/Code/mrseql-mrsqm-py312:$HOME/Code/aeon-head:$PYTHONPATH"',
+  'test "$(git -C $HOME/Code/aeon-head rev-parse HEAD)" = 276368489fb26369ff38ce7195ac449e3053bc48',
+  'git -C $HOME/Code/aeon-head diff --quiet HEAD -- aeon',
+  'python -c "import sklearn, mrseql, mrsqm; assert sklearn.__version__ == \"1.7.2\""',
+]
