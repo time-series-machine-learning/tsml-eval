@@ -1,0 +1,33 @@
+# Universe benchmark (1 Jan 2027, Tony): aeon deep learners on the 142 UCR problems, resample 0,
+# TEST FILES ONLY, default parameters, for the archive on Zenodo. aeon 1.7.0, which differs from
+# the aeon 276368489 of the Iridis runs only in its version line. Run on hydra with
+# hydra_universe_ucr_deep_r0.sh, which uses run_local.py (no Slurm). MLP and InceptionTime stay on
+# Iridis X (iridisx_universe_ucr_deep_r0.toml), so each classifier runs on one type of GPU.
+
+[experiment]
+name = "universe-ucr-deep-r0-hydra"
+cluster = "hydra"
+resources = "gpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-universe"
+branch = "ajb/universe-ucr-fill"
+data_dir = "{home}/Data/UCR142"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/Universe/UCR"
+numba_cache_dir = "{home}/.cache/numba-universe"
+resamples = [0]
+smallest_datasets_first = true
+train_files = false
+max_attempts = 2
+priority = "resample"
+email = ""
+
+[estimators]
+DeepLearning = ["CNN", "FCNN", "ResNet", "Encoder", "DisjointCNN", "IndividualLITE", "SingleInception"]
+
+[slurm]
+env_name = "tsml-eval-gpu"
+gpu_check = "tensorflow"
+memory_gb = [16, 32, 64]
+time_limit = "3-00:00:00"
+cpus_per_task = 4
