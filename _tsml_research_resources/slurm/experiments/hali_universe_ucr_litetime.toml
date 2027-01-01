@@ -35,10 +35,10 @@ mode = "farm"
 gpu_share = true
 local_dir = true
 max_jobs = 4
-node_cpus = 4                        # fits at once on a GPU
-node_memory_gb = 64
+node_cpus = 6                        # fits at once on a GPU: 3.3 to 4 times the throughput
+node_memory_gb = 96
 memory_gb = [16, 32, 64]
-extra_sbatch = ["--cpus-per-task=8"]
+extra_sbatch = ["--cpus-per-task=12"]
 waves = 4
 top_up = true
 top_up_hours = 24
