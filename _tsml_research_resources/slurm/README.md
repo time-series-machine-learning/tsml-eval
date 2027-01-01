@@ -237,6 +237,8 @@ interval_minutes = 60
 | `cpus_per_task` | CPUs per array task (e.g. 2 for GPU data loading). |
 | `gres` | GPU request, e.g. `gpu:1` or `gpu:h200:1`. Setting it makes the job a GPU job. |
 | `gpu_check` | `tensorflow`, `torch` or `none`: fail fast if the framework cannot see the GPU. |
+| `gpu_share` | Farm mode with a GPU: each job holds one GPU and trains several experiments on it at once. `node_cpus` and `node_memory_gb` are then one job's share of a node. Set `TF_FORCE_GPU_ALLOW_GROWTH=true` in `setup`. Off by default. |
+| `local_dir` | Run from a new folder on the node's own disk, removed when the job ends. Keras estimators save their best model to the working directory as they train. Off by default. |
 | `max_active` | Array mode: maximum running plus pending tasks for this experiment. |
 | `max_user_tasks` | Array mode: also cap the user's total tasks in the partition (0 = off). |
 | `max_jobs`, `node_cpus`, `node_memory_gb`, `waves` | Farm mode: node jobs at once, node size, and how many rounds of tasks each job is given. |

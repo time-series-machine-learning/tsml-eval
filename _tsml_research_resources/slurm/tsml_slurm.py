@@ -132,6 +132,12 @@ class Resources:
     env_name: str = ""
     container: str = ""  # apptainer image or sandbox; replaces conda when set
     gpu_check: str = "none"  # none, tensorflow or torch
+    # gpu_share: allow farm mode with a GPU, so node_cpus and node_memory_gb describe
+    # one job's share of a node and its slots all train on the job's GPU at once.
+    gpu_share: bool = False
+    # local_dir: run from a new folder on the node's own disk, removed at the end.
+    # Keras estimators write their best model to the working directory as they train.
+    local_dir: bool = False
     extra_sbatch: tuple[str, ...] = ()
     setup: tuple[str, ...] = ()  # extra shell lines run before the experiment
 
@@ -515,8 +521,11 @@ def validate(e):
     if not tiers or list(tiers) != sorted(set(tiers)) or tiers[0] < 1:
         raise ConfigError("memory_gb must be unique positive increasing values")
     if r.mode == "farm":
-        if r.gpu:
-            raise ConfigError("farm mode is for CPU work; use array mode for GPUs")
+        if r.gpu and not r.gpu_share:
+            raise ConfigError(
+                "farm mode is for CPU work; use array mode for GPUs, or set gpu_share "
+                "to run several experiments on one GPU"
+            )
         if tiers[-1] > r.node_memory_gb:
             raise ConfigError("memory_gb tiers cannot exceed node_memory_gb")
         if e.n_jobs > r.node_cpus:
@@ -1145,6 +1154,12 @@ def _environment_block(e, commit, threads):
         'commit=$(git -C "$aeon_dir" rev-parse HEAD)"',
         "fi",
     ]
+    if r.local_dir:
+        lines += [
+            'work=$(mktemp -d "${TMPDIR:-/tmp}/tsml-XXXXXXXX")',
+            "trap 'rm -rf \"$work\"' EXIT",
+            'cd "$work"',
+        ]
     return lines
 
 

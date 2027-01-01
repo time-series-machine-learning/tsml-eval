@@ -193,6 +193,25 @@ def test_bad_settings_are_rejected(world):
         make(world, resources="farm", extra_sections='[slurm]\ngres = "gpu:1"')
 
 
+def test_gpu_shared_by_a_farm(world):
+    e = make(
+        world,
+        resources="farm",
+        extra_sections='[slurm]\ngres = "gpu:1"\ngpu_share = true\nlocal_dir = true',
+    )
+    ts.read_datasets(e)
+    script = ts.farm_script(e, list(ts.all_tasks(e))[:3], 4, "abc", 2)
+    assert "#SBATCH --gres=gpu:1" in script
+    assert "slots=2" in script
+    assert 'CUDA_VISIBLE_DEVICES=""' not in script
+    # the commit is read in the repository before the tasks move to the local folder
+    assert script.index("git rev-parse HEAD") < script.index('cd "$work"')
+    assert script.index('cd "$work"') < script.index("task_args()")
+    assert "mktemp" not in ts.farm_script(
+        make(world, resources="farm"), list(ts.all_tasks(e))[:3], 4, "abc", 2
+    )
+
+
 def test_categories_set_results_layout(world):
     e = make(world, estimators="", extra_sections='[estimators]\nCat = ["A"]')
     ts.read_datasets(e)
