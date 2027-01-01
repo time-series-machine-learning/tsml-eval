@@ -1,7 +1,9 @@
 """Test experiment utilities."""
 
 import os
+import subprocess
 
+import aeon
 import pytest
 from aeon.classification import DummyClassifier
 from aeon.classification.compose import ClassifierEnsemble
@@ -11,6 +13,7 @@ from aeon.classification.sklearn import RotationForestClassifier
 from tsml_eval.datasets._loaders import load_minimal_chinatown
 from tsml_eval.testing.testing_utils import _TEST_OUTPUT_PATH
 from tsml_eval.utils.experiments import (
+    _aeon_version_string,
     _results_present,
     estimator_attributes_to_file,
     timing_benchmark,
@@ -103,3 +106,89 @@ def test_max_list_shape(max_list_shape):
     assert os.path.exists(test_dir + "ensemble__0_1/ensemble__0_1.txt") == (
         max_list_shape >= 2
     )
+
+
+def test_aeon_version_string_release_and_vcs(monkeypatch):
+    """Test _aeon_version_string for released wheel and PEP 610 VCS install."""
+    _aeon_version_string.cache_clear()
+    monkeypatch.setattr(aeon, "__version__", "1.7.0")
+    monkeypatch.setattr(aeon, "__file__", "/nonexistent/site-packages/aeon/__init__.py")
+    monkeypatch.setattr(
+        "tsml_eval.utils.experiments._direct_url_info", lambda _: (None, None)
+    )
+    assert _aeon_version_string() == "1.7.0"
+
+    _aeon_version_string.cache_clear()
+    monkeypatch.setattr(
+        "tsml_eval.utils.experiments._direct_url_info",
+        lambda _: ("abcdef123456", None),
+    )
+    assert _aeon_version_string() == "1.7.0 (commit abcdef123456)"
+    _aeon_version_string.cache_clear()
+
+
+def test_aeon_version_string_git_checkout(monkeypatch, tmp_path):
+    """Test _aeon_version_string appends commit on untagged or dirty git checkouts."""
+    repo = tmp_path / "aeon_repo"
+    pkg = repo / "aeon"
+    pkg.mkdir(parents=True)
+    init_py = pkg / "__init__.py"
+    init_py.write_text('__version__ = "1.7.0"\n', encoding="utf-8")
+
+    def git(*args):
+        subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+
+    git("init", "-b", "main")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.com")
+    git("add", ".")
+    git("commit", "-m", "release")
+    git("tag", "v1.7.0")
+    sha_tag = subprocess.check_output(
+        ["git", "-C", str(repo), "rev-parse", "--short=12", "HEAD"], text=True
+    ).strip()
+
+    monkeypatch.setattr(aeon, "__version__", "1.7.0")
+    monkeypatch.setattr(aeon, "__file__", str(init_py))
+    monkeypatch.setattr(
+        "tsml_eval.utils.experiments._direct_url_info", lambda _: (None, None)
+    )
+
+    # Clean exact release tag -> plain version
+    _aeon_version_string.cache_clear()
+    assert _aeon_version_string() == "1.7.0"
+
+    # Dirty release tag -> commit with -dirty
+    init_py.write_text('__version__ = "1.7.0"\n# local edit\n', encoding="utf-8")
+    _aeon_version_string.cache_clear()
+    assert _aeon_version_string() == f"1.7.0 (commit {sha_tag}-dirty)"
+
+    # New commit past release tag (even with unbumped __version__) -> commit SHA
+    git("add", ".")
+    git("commit", "-m", "dev change")
+    sha_dev = subprocess.check_output(
+        ["git", "-C", str(repo), "rev-parse", "--short=12", "HEAD"], text=True
+    ).strip()
+    _aeon_version_string.cache_clear()
+    assert _aeon_version_string() == f"1.7.0 (commit {sha_dev})"
+    _aeon_version_string.cache_clear()
+
+
+def test_aeon_version_string_ignores_other_editable_install(monkeypatch, tmp_path):
+    """Test the commit of an editable install is not given to another aeon."""
+    installed = tmp_path / "installed"
+    (installed / ".git").mkdir(parents=True)
+    used = tmp_path / "used" / "aeon" / "__init__.py"
+    used.parent.mkdir(parents=True)
+    used.write_text('__version__ = "1.7.0"\n', encoding="utf-8")
+    monkeypatch.setattr(aeon, "__version__", "1.7.0")
+    monkeypatch.setattr(aeon, "__file__", str(used))
+    monkeypatch.setattr(
+        "tsml_eval.utils.experiments._direct_url_info", lambda _: (None, installed)
+    )
+    monkeypatch.setattr(
+        "tsml_eval.utils.experiments._git_output", lambda *args: "0123456789ab"
+    )
+    _aeon_version_string.cache_clear()
+    assert _aeon_version_string() == "1.7.0"
+    _aeon_version_string.cache_clear()

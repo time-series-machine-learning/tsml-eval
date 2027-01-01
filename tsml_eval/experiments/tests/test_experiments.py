@@ -11,6 +11,7 @@ from tsml_eval.experiments import (
 )
 from tsml_eval.experiments.tests import _CLASSIFIER_RESULTS_PATH
 from tsml_eval.testing.testing_utils import _TEST_DATA_PATH, _TEST_OUTPUT_PATH
+from tsml_eval.utils.experiments import _aeon_version_string
 from tsml_eval.utils.tests.test_results_writing import _check_classification_file_format
 
 
@@ -47,6 +48,8 @@ def test_kwargs():
     test_file = f"{result_path}{classifier}/Predictions/{dataset}/testResample0.csv"
 
     assert os.path.exists(test_file)
+    with open(test_file) as f:
+        assert f"aeon version: {_aeon_version_string()}." in f.readline()
     os.remove(test_file)
 
 

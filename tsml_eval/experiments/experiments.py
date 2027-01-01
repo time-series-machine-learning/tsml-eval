@@ -43,6 +43,7 @@ from tsml_eval.estimators.clustering._sklearn import SklearnToAeonClusterer
 from tsml_eval.estimators.regression._sklearn import SklearnToAeonRegressor
 from tsml_eval.utils.datasets import load_experiment_data, load_subject_ids
 from tsml_eval.utils.experiments import (
+    _aeon_version_string,
     _check_existing_results,
     estimator_attributes_to_file,
     timing_benchmark,
@@ -289,6 +290,7 @@ def run_classification_experiment(
         f"{datetime.now().strftime('%m/%d/%Y, %H:%M:%S')}. "
         f"Encoder dictionary: {str(encoder_dict)}. "
         f"Data transformers: {str(data_transforms)}. "
+        f"aeon version: {_aeon_version_string()}. "
     )
 
     second = str(classifier.get_params()).replace("\n", " ").replace("\r", " ")

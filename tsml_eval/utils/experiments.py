@@ -7,10 +7,18 @@ __all__ = [
     "estimator_attributes_to_file",
 ]
 
+import importlib.metadata
+import json
 import os
+import subprocess
 import time
+import urllib.parse
+import urllib.request
 from collections.abc import Sequence
+from functools import lru_cache
+from pathlib import Path
 
+import aeon
 import gpustat
 import numpy as np
 from sklearn.base import BaseEstimator
@@ -252,6 +260,109 @@ def _write_list_attributes_recursive(
                 shape + 1,
                 max_list_shape,
             )
+
+
+def _git_repo_for_path(path: Path, max_parents: int = 3) -> Path | None:
+    """Locate the enclosing git repository root for a package path, if any."""
+    current = path if path.is_dir() else path.parent
+    for _ in range(max_parents + 1):
+        if (current / ".git").exists():
+            return current
+        if current.parent == current:
+            break
+        current = current.parent
+    return None
+
+
+def _git_output(repo: Path, *args: str) -> str | None:
+    """Run a read-only git command and return stdout, or None on failure."""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), *args],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return proc.stdout.strip()
+
+
+def _direct_url_info(package_name: str) -> tuple[str | None, Path | None]:
+    """Read PEP 610 direct_url.json for VCS commit or local editable path."""
+    try:
+        raw = importlib.metadata.distribution(package_name).read_text("direct_url.json")
+    except (importlib.metadata.PackageNotFoundError, OSError):
+        return None, None
+    if not raw:
+        return None, None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None, None
+
+    vcs_info = data.get("vcs_info")
+    commit = None
+    if isinstance(vcs_info, dict) and vcs_info.get("commit_id"):
+        commit = str(vcs_info["commit_id"])[:12]
+
+    local_path = None
+    url = data.get("url")
+    if isinstance(url, str) and url.startswith("file://"):
+        parsed = urllib.parse.urlparse(url)
+        local_path = Path(urllib.request.url2pathname(parsed.path))
+
+    return commit, local_path
+
+
+@lru_cache(maxsize=1)
+def _aeon_version_string() -> str:
+    """Return the installed aeon version, including git commit for dev installs.
+
+    Returns ``"<version>"`` for a standard release install or clean tagged release
+    checkout, and ``"<version> (commit <sha>)"`` (or ``<sha>-dirty``) when running
+    from a development install, VCS URL, or untagged/modified git checkout.
+    """
+    version = getattr(aeon, "__version__", None)
+    if not version:
+        try:
+            version = importlib.metadata.version("aeon")
+        except importlib.metadata.PackageNotFoundError:
+            return "unknown"
+    version = str(version).strip()
+    if "+" in version:
+        return version
+
+    direct_commit, direct_path = _direct_url_info("aeon")
+
+    aeon_file = getattr(aeon, "__file__", None)
+    repo = _git_repo_for_path(Path(aeon_file).resolve()) if aeon_file else None
+    if repo is None and direct_path is not None and aeon_file:
+        # an editable install says nothing about an aeon put before it on PYTHONPATH
+        if Path(aeon_file).resolve().is_relative_to(direct_path.resolve()):
+            repo = _git_repo_for_path(direct_path.resolve())
+
+    if repo is not None:
+        sha = _git_output(repo, "rev-parse", "--short=12", "HEAD")
+        if sha:
+            tags_raw = _git_output(repo, "tag", "--points-at", "HEAD") or ""
+            tags = {t.strip() for t in tags_raw.splitlines() if t.strip()}
+            is_exact_release_tag = (version in tags) or (f"v{version}" in tags)
+            dirty_raw = _git_output(repo, "status", "--porcelain", "--", "aeon")
+            is_dirty = bool(dirty_raw)
+            is_dev = (
+                ("dev" in version.lower()) or (not is_exact_release_tag) or is_dirty
+            )
+            if is_dev:
+                suffix = f"{sha}-dirty" if is_dirty else sha
+                return f"{version} (commit {suffix})"
+            return version
+
+    if direct_commit:
+        return f"{version} (commit {direct_commit})"
+
+    return version
 
 
 def _is_non_string_sequence(obj):
