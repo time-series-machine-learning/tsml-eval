@@ -11,8 +11,8 @@ name = "universe-ucr-hali-farms"
 cluster = "hali"
 resources = "cpu"
 task = "classification"
-repo_dir = "{home}/Code/tsml-eval-universe-farms"
-branch = "ajb/universe-hali-farms"
+repo_dir = "{home}/Code/tsml-eval-universe-farms2"
+branch = "ajb/universe-hali-farms2"
 pin_commit = true
 data_dir = "{home}/Data/UCR"
 datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
@@ -37,6 +37,7 @@ DistanceBased = ["ProximityTree", "1NN-DTW"]
 [slurm]
 env_name = "tsml-eval"
 time_limit = "1-00:00:00"
+extra_sbatch = ["--nice=10"]             # so that the supervisors, smaller jobs, go first
 mode = "farm"
 node_cpus = 4
 node_memory_gb = 128
