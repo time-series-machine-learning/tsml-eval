@@ -316,6 +316,15 @@ def _direct_url_info(package_name: str) -> tuple[str | None, Path | None]:
     return commit, local_path
 
 
+def _is_installed_aeon(aeon_file: str) -> bool:
+    """Whether the imported aeon is the installed one, not one put before it."""
+    try:
+        installed = importlib.metadata.distribution("aeon").locate_file("aeon")
+    except importlib.metadata.PackageNotFoundError:
+        return False
+    return Path(aeon_file).resolve().parent == Path(str(installed)).resolve()
+
+
 @lru_cache(maxsize=1)
 def _aeon_version_string() -> str:
     """Return the installed aeon version, including git commit for dev installs.
@@ -359,7 +368,7 @@ def _aeon_version_string() -> str:
                 return f"{version} (commit {suffix})"
             return version
 
-    if direct_commit:
+    if direct_commit and aeon_file and _is_installed_aeon(aeon_file):
         return f"{version} (commit {direct_commit})"
 
     return version

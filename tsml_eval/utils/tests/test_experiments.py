@@ -123,6 +123,13 @@ def test_aeon_version_string_release_and_vcs(monkeypatch):
         "tsml_eval.utils.experiments._direct_url_info",
         lambda _: ("abcdef123456", None),
     )
+    # the commit belongs to the installed aeon, not to one before it on PYTHONPATH
+    assert _aeon_version_string() == "1.7.0"
+
+    _aeon_version_string.cache_clear()
+    monkeypatch.setattr(
+        "tsml_eval.utils.experiments._is_installed_aeon", lambda _: True
+    )
     assert _aeon_version_string() == "1.7.0 (commit abcdef123456)"
     _aeon_version_string.cache_clear()
 
