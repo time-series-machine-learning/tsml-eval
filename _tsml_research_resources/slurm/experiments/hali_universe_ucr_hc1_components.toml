@@ -38,7 +38,7 @@ n_estimators = 500
 env_name = "tsml-eval"
 memory_gb = [8, 16, 32, 64, 128]
 time_limit = "3-00:00:00"
-max_active = 100
+max_active = 350
 setup = [
   'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
   'export PYTHONPATH="$HOME/Code/aeon-1.7.0:$PYTHONPATH"',

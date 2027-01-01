@@ -4,7 +4,7 @@
 # ones, which suit whole nodes. Resample 0 of all of these is on Iridis. CBOSS and HC1 are in
 # hali_universe_ucr_hc1_components.toml.
 #
-# Ordinary compute nodes, one core a fit, at most 100 at once.
+# Ordinary compute nodes, one core a fit, at most 350 at once (our limit is 800 cores).
 # One classifier is finished before the next, the quickest first.
 
 [experiment]
@@ -34,7 +34,7 @@ DistanceBased = ["1NN-DTW"]
 env_name = "tsml-eval"
 memory_gb = [8, 16, 32, 64, 128]
 time_limit = "3-00:00:00"
-max_active = 100
+max_active = 350
 setup = [
   'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1',
   'export PYTHONPATH="$HOME/Code/aeon-1.7.0:$PYTHONPATH"',
