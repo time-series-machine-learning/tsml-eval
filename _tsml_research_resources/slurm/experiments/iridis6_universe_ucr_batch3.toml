@@ -1,0 +1,37 @@
+# Universe benchmark (1 Jan 2027, Tony): aeon classifiers on the 142 UCR problems, TEST FILES
+# ONLY, for the archive on Zenodo. aeon 1.7.0. Batch 3 of resamples 1 to 29: Signatures, WEASEL
+# and MUSE, about 430 core hours. Resample 0 of Signatures is in ~/Universe-UCR-r0, of the other
+# two in the results folder below. WEASEL and MUSE use logistic regression so that they give
+# probabilities. No top_up, as in batch 2.
+
+[experiment]
+name = "universe-ucr-batch3"
+cluster = "iridis6"
+resources = "cpu"
+task = "classification"
+repo_dir = "{home}/Code/tsml-eval-universe-b3"
+branch = "ajb/universe-ucr-batch3"
+pin_commit = true
+data_dir = "{home}/Data/UCR"
+datasets = "{repo}/_tsml_research_resources/dataset_lists/UnivariateClassification142-Bakeoff2024.txt"
+results_dir = "{home}/Results/Universe/UCR"
+resamples = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
+train_files = false
+max_attempts = 3
+priority = "estimator"
+email = ""
+
+[estimators]
+FeatureBased = ["Signatures"]
+DictionaryBased = ["WEASEL-Logistic", "MUSE-Logistic"]
+
+[slurm]
+env_name = "tsml-eval"
+max_jobs = 1
+waves = 40
+memory_gb = [4, 16, 64, 256]
+setup = [
+  'export PYTHONNOUSERSITE=1 NUMBA_NUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_CACHE_DIR=/tmp/nb17_$USER',
+  'export PYTHONPATH="$HOME/Code/aeon-1.7.0:$PYTHONPATH"',
+  'test "$("${PY[@]}" -c "import aeon; print(aeon.__version__, aeon.__file__)")" = "1.7.0 $HOME/Code/aeon-1.7.0/aeon/__init__.py"',
+]
