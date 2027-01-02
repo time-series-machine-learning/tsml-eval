@@ -202,6 +202,7 @@ hybrid_classifiers = [
     ["hivecotev2", "hc2"],
     ["hivecotev2notde", "hc2-notde-500-pc"],
     ["ristclassifier", "rist", "rist-extrat"],
+    "rist-aeon",
     # GEAR channel and length reduction, then one HC2 component with its native
     # train estimate; bandpower- puts aeon-neuro BandPowerSeries first (needs sfreq)
     "gear-arsenal",
@@ -1261,6 +1262,10 @@ def _set_classifier_hybrid(c, random_state, n_jobs, fit_contract, checkpoint, kw
         from tsml_eval.estimators.classification.hybrid import HIVECOTEV2NoTDE
 
         return HIVECOTEV2NoTDE(random_state=random_state, n_jobs=n_jobs, **kwargs)
+    elif c == "rist-aeon":
+        from aeon.classification.hybrid import RISTClassifier
+
+        return RISTClassifier(random_state=random_state, n_jobs=n_jobs, **kwargs)
     elif c == "ristclassifier" or c == "rist" or c == "rist-extrat":
         from aeon.classification.hybrid import RISTClassifier
         from sklearn.ensemble import ExtraTreesClassifier
